@@ -1,12 +1,12 @@
 #![cfg(test)]
 
 use gpui_kit::{SharedString, SystemNotification, SystemNotificationResponse, TestAppContext};
-use protocol::client::sessions::SessionMarkRead;
-use protocol::model::{Seq, SessionId, SessionStatus, Title, WorkspaceId};
-use test_hub::{Asked, TestHub};
+use protocol::client::chats::MarkRead;
+use protocol::model::{ChatId, WorkspaceId};
+use test_hub::{Asked, TestHub, Turn};
 
 use crate::settings::open_settings;
-use crate::support::Ui;
+use crate::support::{Ui, finished_reply};
 
 fn told_of(ui: &mut Ui<'_>, workspace: &WorkspaceId) -> Vec<SystemNotification> {
     let name = ui.view().records().workspace(workspace).unwrap().label().to_string();
@@ -64,9 +64,9 @@ fn clicking_a_notification_shows_its_chat_and_reads_no_other_on_the_way(cx: &mut
     ui.wait("its workspace to show", |ui| ui.view().selected() == Some(&elsewhere));
     ui.wait("its chat to show", |ui| ui.active_chat() == clicked);
     ui.wait("the hub to be told it's read", |_| {
-        asked.last_input::<(SessionMarkRead,)>("ReadMarks.mark_read").is_some_and(|(mark,)| mark.id == clicked)
+        asked.last_input::<(MarkRead,)>("Chats.mark_read").is_some_and(|(mark,)| mark.id == clicked)
     });
-    assert_eq!(asked.count("ReadMarks.mark_read"), 1, "the chat showing there wasn't read");
+    assert_eq!(asked.count("Chats.mark_read"), 1, "the chat showing there wasn't read");
 }
 
 /// The system keeps a notification after the app that posted it has gone, such as when an update restarts it, so its
@@ -91,13 +91,13 @@ fn reading_a_chat_takes_its_notification_back(cx: &mut TestAppContext) {
     let (hub, mut ui, asked, elsewhere, _, chat) = open_with_two_chats_elsewhere(cx);
     finished_reply(&hub, &chat, "say:read me");
     let finished = told_of_saying(&mut ui, &elsewhere, "Finished");
-    assert_eq!(dock_badge(&mut ui), 1);
+    ui.wait("the workspace on the Dock’s badge", |ui| dock_badge(ui) == 1);
 
     ui.click(SharedString::from(format!("workspace-{elsewhere}")));
 
     ui.wait("its workspace to show", |ui| ui.view().selected() == Some(&elsewhere));
     ui.wait("the hub to be told it's read", |_| {
-        asked.last_input::<(SessionMarkRead,)>("ReadMarks.mark_read").is_some_and(|(mark,)| mark.id == chat)
+        asked.last_input::<(MarkRead,)>("Chats.mark_read").is_some_and(|(mark,)| mark.id == chat)
     });
     ui.wait("the notification to go", |ui| taken_back(ui, &finished));
     ui.wait("its workspace to go off the Dock's badge", |ui| dock_badge(ui) == 0);
@@ -108,18 +108,18 @@ fn showing_a_chat_that_waits_on_you_takes_its_notification_back(cx: &mut TestApp
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let reading = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let asking = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let reading = hub.chat(&workspace, Turn::Idle, Vec::new());
+    let asking = hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
     ui.bring_to_front();
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     // Each shown once, so showing it again has nothing to ask of the hub.
     ui.show_chat(&asking);
     ui.show_chat(&reading);
-    hub.update_session(&asking, |s| s.status = SessionStatus::WaitingApproval);
+    crate::support::ask_in_chat(&hub, &asking, [protocol::fixtures::to_run("cargo test")]);
     let note = told_of_saying(&mut ui, &workspace, "Waiting on you");
 
-    assert_eq!(dock_badge(&mut ui), 1);
+    ui.wait("the workspace on the Dock’s badge", |ui| dock_badge(ui) == 1);
 
     ui.show_chat(&asking);
 
@@ -127,30 +127,19 @@ fn showing_a_chat_that_waits_on_you_takes_its_notification_back(cx: &mut TestApp
     assert_eq!(dock_badge(&mut ui), 1, "showing it doesn't answer it");
 }
 
-fn open_with_two_chats_elsewhere(
-    cx: &mut TestAppContext,
-) -> (TestHub, Ui<'_>, Asked, WorkspaceId, SessionId, SessionId) {
+fn open_with_two_chats_elsewhere(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Asked, WorkspaceId, ChatId, ChatId) {
     let hub = TestHub::new();
     let asked = hub.asked();
     let project = hub.project("signals");
     let elsewhere = hub.workspace(&project, "ledger");
-    let first = hub.chat(&elsewhere, SessionStatus::Idle, Vec::new());
-    let second = hub.chat(&elsewhere, SessionStatus::Idle, Vec::new());
+    let first = hub.chat(&elsewhere, Turn::Idle, Vec::new());
+    let second = hub.chat(&elsewhere, Turn::Idle, Vec::new());
     let showing = hub.workspace(&project, "points");
-    hub.chat(&showing, SessionStatus::Idle, Vec::new());
+    hub.chat(&showing, Turn::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
     ui.bring_to_front();
     ui.wait("the other workspace to show", |ui| ui.view().selected() == Some(&showing) && ui.transcript().is_some());
     (hub, ui, asked, elsewhere, first, second)
-}
-
-fn finished_reply(hub: &TestHub, chat: &SessionId, title: &str) {
-    hub.update_session(chat, |session| {
-        let next = Seq::new(session.reply_seq.get() + 1);
-        session.reply_seq = next;
-        session.last_seq = session.last_seq.max(next);
-        session.title = Title::tidied(title);
-    });
 }
 
 /// The app's clock stands still in a test until it's moved.

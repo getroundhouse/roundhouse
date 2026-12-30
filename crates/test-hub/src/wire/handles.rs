@@ -5,10 +5,10 @@ use std::sync::{Arc, OnceLock};
 use hub::Hub;
 use parking_lot::Mutex;
 use protocol::client::ClientRequest;
-use protocol::client::chat_view::Timing;
+use protocol::client::prompts::Timing;
 use protocol::client::subscriptions::Subscribe;
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{AttachmentId, ClientMessageId, Level, SessionId};
+use protocol::event::{ChatEvent, EventBody};
+use protocol::model::{AttachmentId, ChatId, ClientMessageId, ClientRequestId, DraftToKeep, Level};
 use protocol::prompt::Prompt;
 use serde_json::Value;
 use tokio::sync::Notify;
@@ -16,7 +16,7 @@ use tokio::sync::Notify;
 use crate::runtime;
 
 /// The call a prompt goes to the hub in, sent or queued.
-pub const SUBMIT: &str = "ChatViews.submit";
+pub const SUBMIT: &str = "Prompts.submit";
 
 /// Records control requests and unary Client 7 calls on a test hub. Every clone shares the same log.
 #[derive(Clone, Default)]
@@ -54,8 +54,19 @@ impl Asked {
 
     /// The last prompt a client asked the hub to take.
     pub fn submitted(&self) -> Option<Prompt<AttachmentId>> {
-        let (_, _, prompt, _): (SessionId, ClientMessageId, Prompt<AttachmentId>, Timing) = self.last_input(SUBMIT)?;
+        let (_, _, prompt, _): (ChatId, ClientMessageId, Prompt<AttachmentId>, Timing) = self.last_input(SUBMIT)?;
         Some(prompt)
+    }
+
+    pub fn saved_composer(&self) -> Option<DraftToKeep> {
+        let (_, _, draft, _): (ChatId, ClientRequestId, DraftToKeep, i64) =
+            self.last_input("ChatDrafts.save_composer")?;
+        Some(draft)
+    }
+
+    pub fn answered_approval(&self) -> Option<protocol::client::chat_controls::Answer> {
+        let (answer,) = self.last_input("ChatControls.answer_approval")?;
+        Some(answer)
     }
 
     pub(super) fn heard_seven(&self, request: &rrpc::Request) {
@@ -74,7 +85,7 @@ fn is_of(asked: &Value, method: &str) -> bool {
     asked.get("method").and_then(Value::as_str) == Some(method)
 }
 
-/// Holds back the initial hub list, workspace notices, replies or requests until [`HeldList::let_go`].
+/// Holds back the initial hub list, workspace list updates, replies or requests until [`HeldList::let_go`].
 /// Every clone shares the same gate.
 #[derive(Clone, Default)]
 pub struct HeldList(Arc<Held>);
@@ -155,7 +166,7 @@ impl HangsUp {
     }
 }
 
-/// Tracks active subscriptions across every connection and pushes live session events through the real hub.
+/// Tracks active subscriptions across every connection and pushes live chat events through the real hub.
 #[derive(Clone, Default)]
 pub struct Following(Arc<FollowingInner>);
 
@@ -177,18 +188,17 @@ impl Following {
     pub fn count(&self, of: impl Fn(&Level) -> bool) -> usize {
         let other = self.0.levels.lock().values().filter(|level| of(level)).count();
         let Some(hub) = self.0.hub.get() else { return other };
-        other
-            + hub.session_followers().into_iter().filter(|(level, _)| of(level)).map(|(_, count)| count).sum::<usize>()
+        other + hub.view_followers().into_iter().filter(|(level, _)| of(level)).map(|(_, count)| count).sum::<usize>()
     }
 
     /// Appends `body` one second after `last`, records it through the real hub, updates `last`, and returns it.
     #[expect(clippy::expect_used, reason = "test helper panics loudly if Following is detached from a TestHub")]
-    #[expect(clippy::unwrap_used, reason = "test helper panics loudly if the session is missing")]
-    pub fn send_after(&self, last: &mut SessionEvent, body: EventBody) -> SessionEvent {
+    #[expect(clippy::unwrap_used, reason = "test helper panics loudly if the chat is missing")]
+    pub fn send_after(&self, last: &mut ChatEvent, body: EventBody) -> ChatEvent {
         let hub = self.0.hub.get().cloned().expect("Following attached to a running TestHub");
-        let session = last.session_id.clone();
+        let chat = last.chat_id.clone();
         let ts_ms = last.ts_ms + 1_000;
-        let recorded = runtime::block_on(async move { hub.seed_live_event(&session, ts_ms, body).await }).unwrap();
+        let recorded = runtime::block_on(async move { hub.seed_live_event(&chat, ts_ms, body).await }).unwrap();
         *last = recorded.clone();
         recorded
     }
@@ -200,7 +210,7 @@ impl Following {
         }
         for start in &subscribe.start {
             let level = start.subject.level();
-            if !matches!(level, Level::Session { .. }) {
+            if !matches!(level, Level::Chat { .. }) {
                 levels.insert((connection, start.subscription_id), level);
             }
         }

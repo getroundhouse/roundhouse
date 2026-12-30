@@ -39,8 +39,8 @@ async fn a_chip_gets_only_its_own_proposal_summary_and_changes_without_following
     let found = first.iter().find(|item| item.id == made.id).unwrap();
     let summary = found.summary.as_ref().unwrap();
     assert_eq!(
-        (&summary.session_id, &summary.title, summary.standing),
-        (&made.session_id, &made.current.proposed.title, ProposalStanding::Waiting)
+        (&summary.chat_id, &summary.title, summary.standing),
+        (&made.chat_id, &made.current.proposed.title, ProposalStanding::Waiting)
     );
     hub.propose(&"w".into(), "s".into(), ask("unrelated")).await.unwrap();
     let withdraw = Withdraw { id: made.id.clone(), why: "Decided already".into(), call: None };
@@ -52,10 +52,5 @@ async fn a_chip_gets_only_its_own_proposal_summary_and_changes_without_following
     assert_eq!(all.len(), 3);
     assert_eq!(all[2].id, made.id);
     assert_eq!(all[2].summary.as_ref().unwrap().standing, ProposalStanding::Withdrawn);
-    assert!(
-        !client.sent.iter().any(|frame| matches!(
-            frame,
-            HubFrame::Notice { .. } | HubFrame::Listed { listed: Listed::Session(_), .. }
-        ))
-    );
+    assert!(!client.sent.iter().any(|frame| matches!(frame, HubFrame::Notice { .. })));
 }

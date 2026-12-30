@@ -1,4 +1,5 @@
-use protocol::model::{SessionId, SetupAttempt, SetupStatus, WorkspaceStatus};
+use protocol::client::workspaces::RunningSetup;
+use protocol::model::{ChatId, SetupAttempt, SetupStatus, WorkspaceStatus};
 use serde::{Deserialize, Serialize};
 
 /// Unique within a workspace, including across restarts.
@@ -39,6 +40,12 @@ pub(crate) struct Progress {
     #[serde(default)]
     skipping_setup: bool,
     action: Option<Action>,
+}
+
+impl Progress {
+    pub(crate) fn running_setup(self) -> Option<RunningSetup> {
+        self.setup.map(|attempt| RunningSetup { attempt, skipping: self.skipping_setup })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,7 +97,7 @@ pub enum Evidence {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Risks {
     pub files: bool,
-    pub work: Vec<(SessionId, Work)>,
+    pub work: Vec<(ChatId, Work)>,
 }
 
 /// What archiving would stop in a chat.
@@ -107,7 +114,7 @@ pub enum Work {
 
 #[derive(Default)]
 pub(crate) struct Chats {
-    pub at_risk: Vec<(SessionId, Work)>,
+    pub at_risk: Vec<(ChatId, Work)>,
     pub unsettled: bool,
 }
 

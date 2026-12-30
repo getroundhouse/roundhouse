@@ -1,9 +1,9 @@
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::fixtures::{asking, question};
-use protocol::model::{DecisionDraft, SessionStatus, SoFar};
-use test_hub::TestHub;
+use protocol::model::{DecisionDraft, SoFar};
 use test_hub::events::{finished_turn, first_turn, text, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::support::{hearing, hold_option_space, let_go, ready_with, say};
 use crate::support::Ui;
@@ -15,7 +15,7 @@ fn composer_dialog_and_question_answers_pass_their_surrounding_terms_as_hints(cx
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(
         &workspace,
-        SessionStatus::Idle,
+        Turn::Idle,
         first_turn(user_prompt("Check runtime"), [text("msg-1", "Check `Tokio` runtime"), finished_turn(1, 0.01)]),
     );
     let mut ui = Ui::open_on(cx, &hub);

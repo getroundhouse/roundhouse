@@ -1,5 +1,5 @@
 //! Chips for Roundhouse and GitHub links. Each view reports what it draws in sight. The client shares subscriptions
-//! across those views for proposals, issues and pull requests. Workspace and chat chips use records it already has.
+//! across those views, including for a chat named only by a proposal.
 
 mod book;
 mod card;

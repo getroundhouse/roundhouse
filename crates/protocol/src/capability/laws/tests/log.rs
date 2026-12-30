@@ -3,7 +3,7 @@ use crate::capability::calls::{Call, CallOutput};
 use crate::capability::{
     Capabilities, Claimed, approvals, approvals as approval_claims, background as background_claims,
 };
-use crate::event::{ContentBlock, EventBody, ExitReason, SessionEvent, TaskOutcome};
+use crate::event::{ChatEvent, ContentBlock, EventBody, ExitReason, TaskOutcome};
 use crate::fixtures::{allow_once, approval_request, decided, event, typed_call, typed_command, typed_result};
 use crate::model::{RunId, Seq};
 use crate::prompt::{Prompt, PromptFrom};
@@ -21,11 +21,11 @@ pub(super) fn result(id: &str) -> ContentBlock {
 }
 
 /// An event from the agent's launch `run`, or about it, as its start and its exit are.
-pub(super) fn from_run(run: u64, seq: u64, body: EventBody) -> SessionEvent {
-    SessionEvent { run: Some(RunId::new(run)), ..event(Seq::new(seq), body) }
+pub(super) fn from_run(run: u64, seq: u64, body: EventBody) -> ChatEvent {
+    ChatEvent { run: Some(RunId::new(run)), ..event(Seq::new(seq), body) }
 }
 
-pub(super) fn from_hub(seq: u64, body: EventBody) -> SessionEvent {
+pub(super) fn from_hub(seq: u64, body: EventBody) -> ChatEvent {
     event(Seq::new(seq), body)
 }
 
@@ -93,10 +93,10 @@ pub(super) fn claims() -> Capabilities {
     }
 }
 
-pub(super) fn breaches(log: &[SessionEvent], claims: &Capabilities) -> Vec<(Law, u64)> {
+pub(super) fn breaches(log: &[ChatEvent], claims: &Capabilities) -> Vec<(Law, u64)> {
     by_run(log, |_| claims)
 }
 
-pub(super) fn by_run<'c>(log: &[SessionEvent], claims: impl Fn(RunId) -> &'c Capabilities) -> Vec<(Law, u64)> {
+pub(super) fn by_run<'c>(log: &[ChatEvent], claims: impl Fn(RunId) -> &'c Capabilities) -> Vec<(Law, u64)> {
     check(log, claims).into_iter().map(|breach| (breach.law, breach.seq.get())).collect()
 }

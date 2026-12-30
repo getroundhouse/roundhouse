@@ -2,10 +2,9 @@
 
 use gpui_kit::{SharedString, TestAppContext, px};
 use protocol::event::EventBody;
-use protocol::model::SessionStatus;
 use spec_screens::model_chats::{self, Change};
-use test_hub::TestHub;
 use test_hub::events::{finished_turn, first_turn, text, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use crate::support::Ui;
 
@@ -18,7 +17,7 @@ fn resting_on_a_turn<'a>(cx: &'a mut TestAppContext, said: &[&str]) -> (TestHub,
     events.extend(said.iter().enumerate().map(|(i, said)| text(&format!("msg-{i}"), said)));
     events.push(finished_turn(4, 0.01));
     let line = SharedString::from(format!("turn-end/event/{}/0", events.len()));
-    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    let chat = hub.chat(&workspace, Turn::Idle, events);
     hub.cached(&chat, 1);
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("its line", |ui| ui.visible(line.clone()));
@@ -65,8 +64,11 @@ fn the_card_can_explain_a_reroute_even_when_the_report_is_outside_the_loaded_log
     let mut events = model_chats::finished(Change::BeforeFirstReply);
     events.retain(|body| !matches!(body, EventBody::ModelRerouted(_)));
     let line = SharedString::from(format!("turn-end/event/{}/0", events.len()));
-    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
-    hub.update_session(&chat, |s| Change::BeforeFirstReply.on_codex(s));
+    let chat = hub.chat(&workspace, Turn::Idle, events);
+    hub.set_agent(&chat, |s| {
+        s.selection.agent = protocol::model::AgentKind::Codex;
+        s.selection.model = Change::BeforeFirstReply.codex_model();
+    });
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("its line", |ui| ui.visible(line.clone()));
     ui.hover(line);

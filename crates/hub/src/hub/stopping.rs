@@ -43,7 +43,7 @@ impl Hub {
 
     /// A worker out of reach can stay away indefinitely, and the next hub follows its setup once it's back.
     fn setup_holds_a_restart(&self) -> bool {
-        self.sessions.setting_up().iter().any(|id| !self.is_disconnected(id))
+        self.schedulers.setting_up().iter().any(|id| !self.is_disconnected(id))
     }
 
     pub(crate) fn restarting(&self) -> bool {
@@ -66,13 +66,13 @@ impl Hub {
         // Refuse new workers first, so a client still connected can't start one behind this, and refuse any that dials.
         self.shutting_down.store(true, Ordering::SeqCst);
         self.incoming.refuse_more();
-        let workers = self.refuse_workers_v7().await;
+        let workers = self.refuse_workers_v8().await;
         // One deadline for all of them, so several stuck workers don't add up.
         let deadline = tokio::time::Instant::now() + self.timers.shutdown_grace;
         let mut ending = JoinSet::new();
         for (workspace, worker) in workers {
             let hub = self.clone();
-            ending.spawn(async move { hub.stop_worker_v7(&workspace, worker, deadline).await });
+            ending.spawn(async move { hub.stop_worker_v8(&workspace, worker, deadline).await });
         }
         ending.join_all().await;
         self.end_disconnected_workers().await;
@@ -80,19 +80,19 @@ impl Hub {
         if let Err(e) = self.blocking(Store::forget_dialing_workers).await {
             warn!(name: "dialed.unforgotten", error = e.message, "Couldn't forget the workers that dialed the hub");
         }
-        self.sessions.finish().await;
+        self.schedulers.finish().await;
     }
 
     pub(crate) async fn leave_workers(self: &Arc<Self>) {
         self.shutting_down.store(true, Ordering::SeqCst);
         // Before any is left, so one that dials again at once dials the next hub, not this one.
         self.incoming.refuse_more();
-        for worker in self.worker_v7.refuse().into_values() {
+        for worker in self.worker_v8.refuse().into_values() {
             // The next hub has the instance from here on.
             worker.start().give_up();
             worker.disconnect();
         }
-        self.sessions.finish().await;
+        self.schedulers.finish().await;
     }
 }
 

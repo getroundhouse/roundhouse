@@ -10,7 +10,8 @@ use gpui_kit::{
     TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, LineText, Lined as _, Typeset as _};
-use protocol::model::{ProjectId, SectionId, Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::{ProjectId, SectionId, WorkspaceId, WorkspaceStatus};
 
 use super::drag::workspace::{self, Action, Targets};
 use super::grouping::{Group, Order};
@@ -87,9 +88,7 @@ impl Line {
             Line::Section(s) => LineId::Section(app.sidebar.sections.sections[s].id.clone()),
             Line::Empty(r) => LineId::Empty(app.records().projects()[r].id.clone()),
             Line::Project(r) => LineId::Project(app.records().projects()[r].id.clone()),
-            Line::Starting => {
-                app.starting.as_ref().and_then(|start| start.id.clone()).map_or(LineId::End, LineId::Workspace)
-            }
+            Line::Starting => app.starting.as_ref().map_or(LineId::End, |start| LineId::Workspace(start.id.clone())),
             Line::Workspace(w) | Line::Creating(w) => LineId::Workspace(app.records().workspaces()[w].id.clone()),
         }
     }
@@ -204,11 +203,11 @@ pub(crate) fn first_in(app: &AppView, project: &ProjectId, cx: &App) -> Option<W
 }
 
 /// An archived one is only in Home, and one being made is only a note until it's ready.
-pub(crate) fn lists(workspace: &Workspace) -> bool {
-    matches!(workspace.status, WorkspaceStatus::Ready | WorkspaceStatus::Archiving)
+pub(crate) fn lists(workspace: &WorkspaceRow) -> bool {
+    protocol::model::ArchiveFilter::Hide.lists(workspace.status)
 }
 
-pub(super) fn has_line(workspace: &Workspace) -> bool {
+pub(super) fn has_line(workspace: &WorkspaceRow) -> bool {
     lists(workspace) || workspace.status == WorkspaceStatus::Creating
 }
 
@@ -263,7 +262,7 @@ pub(in super::super) fn row_icon(icon: impl IconNamed, color: Hsla, window: &Win
     Icon::new(icon).sized(look::IconSize::Large, window).text_color(color)
 }
 
-fn creating(workspace: &Workspace, window: &Window, cx: &mut Context<AppView>) -> AnyElement {
+fn creating(workspace: &WorkspaceRow, window: &Window, cx: &mut Context<AppView>) -> AnyElement {
     div()
         .id(ElementId::Name(format!("creating-{}", workspace.id).into()))
         .pl(title_inset(window))

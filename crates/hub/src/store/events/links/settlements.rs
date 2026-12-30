@@ -24,7 +24,7 @@ impl Index<'_> {
     /// Nothing else can come between two failures that are the same, so the card of the later one says these too.
     pub(super) fn came_to_nothing_since(&self, previous: Seq) -> Result<(), StoreError> {
         let mut query = self.db.prepare_cached(CAME_TO_NOTHING)?;
-        let mut rows = query.query(params![self.session, seq_column(previous), seq_column(self.source.seq)])?;
+        let mut rows = query.query(params![self.chat, seq_column(previous), seq_column(self.source.seq)])?;
         // A source links one row from each member. The failure before and what started this try have the first two.
         let mut member = 2;
         while let Some(row) = rows.next()? {
@@ -44,7 +44,7 @@ impl Index<'_> {
             && self
                 .db
                 .prepare_cached("SELECT 1 FROM events WHERE session_id=? AND seq=? AND kind=? AND subagent IS NULL")?
-                .exists(params![self.session, seq_column(seq), kind])?
+                .exists(params![self.chat, seq_column(seq), kind])?
             && !self.has(owner, role)?
         {
             self.link(Some(owner), role, None, None)?;
@@ -60,7 +60,7 @@ impl Index<'_> {
                     "SELECT 1 FROM events WHERE session_id=? AND seq=? AND kind='question_asked'
                     AND CASE WHEN json_valid(body) THEN json_extract(body,'$.question_id') END=?",
                 )?
-                .exists(params![self.session, seq_column(asked), question.as_str()])?
+                .exists(params![self.chat, seq_column(asked), question.as_str()])?
         {
             self.link(Some(Occurrence { seq: asked, member: 0 }), Role::Answer, None, None)?;
         }
@@ -72,7 +72,7 @@ impl Index<'_> {
             return Ok(None);
         }
         let mut query = self.db.prepare_cached(sql)?;
-        let mut rows = query.query(params![self.session, id, seq_column(self.source.seq)])?;
+        let mut rows = query.query(params![self.chat, id, seq_column(self.source.seq)])?;
         let Some(row) = rows.next()? else { return Ok(None) };
         let seq = seq_of(row, OneValue)?;
         Ok(rows.next()?.is_none().then_some(Occurrence { seq, member: 0 }))
@@ -100,11 +100,11 @@ impl Index<'_> {
             .prepare_cached(
                 "SELECT seq FROM transcript_sources WHERE session_id=? AND source_seq=? AND source_member=0 AND role=?",
             )?
-            .query_row(params![self.session, seq_column(request.seq), name(Role::Request)], |row| seq_of(row, OneValue))
+            .query_row(params![self.chat, seq_column(request.seq), name(Role::Request)], |row| seq_of(row, OneValue))
             .optional()?;
         let Some(seq) = resolution else { return Ok(()) };
         let mut event = self.db.prepare_cached("SELECT body FROM events WHERE session_id=? AND seq=?")?;
-        let mut read = |at| event.query_row(params![self.session, seq_column(at)], |row| json_at(row, OneValue));
+        let mut read = |at| event.query_row(params![self.chat, seq_column(at)], |row| json_at(row, OneValue));
         let Some(EventBody::ApprovalRequested { asked_by, .. }) = read(request.seq)? else { return Ok(()) };
         if asked_by.as_ref() == document
             && let Some(EventBody::ApprovalResolved { decision: Some(decision), .. }) = read(seq)?

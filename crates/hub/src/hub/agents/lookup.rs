@@ -16,7 +16,7 @@ use crate::store::Store;
 pub(super) const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(45).saturating_add(CLI_PREPARATION);
 
 /// Allow time for a service to refuse a token and answer again after renewal. For a CLI lookup this also covers
-/// starting an ephemeral Worker 7 instance, preflight's own limit, and destroying the instance on cleanup.
+/// starting an ephemeral Worker 8 instance, preflight's own limit, and destroying the instance on cleanup.
 const LOOKUP: Limits = Limits { work: Duration::from_secs(60), after: Duration::from_secs(5) };
 const PREFLIGHT_AFTER: Duration = Duration::from_secs(15);
 

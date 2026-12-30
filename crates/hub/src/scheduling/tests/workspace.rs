@@ -1,11 +1,12 @@
 //! Workspace operations and chat decisions meet at the SQLite commit.
 
+use protocol::event::{EventBody, ExitReason, TurnOutcome};
 use protocol::model::{RunId, SetupStatus, StoppedBy, WorkspaceStatus};
-use protocol::worker::sessions::{EndRunOutcome, StopRequest, WorkerEvent};
-use test_worker::SessionCommand;
+use protocol::worker::executions::{EndRunOutcome, Execution, RunExit, StopRequest, WorkerEvent};
+use test_worker::ExecutionCommand;
 use waiting::task::for_signal;
 
-use super::super::{Attempt, Disposition, Ending, Hold, SessionControl, SessionStatus, SubmitError, Timing, Waiting};
+use super::super::{Attempt, ChatStatus, Disposition, Ending, Hold, ScheduleControl, SubmitError, Timing, Waiting};
 use super::bench::{Bench, claude, codex, idle, pending, queued, running, submission};
 use crate::lifecycle::{Action, Change, Evidence, Input, Phase, Risks, Work, WorkspaceHandle};
 
@@ -48,8 +49,8 @@ async fn only_the_current_setup_can_release_prompts_even_when_it_fails() {
     b.send("a").await;
     b.send("b").await;
     b.settled().await;
-    assert_eq!(b.view().waiting, Some(Waiting::Held(Hold::SetupRunning)));
-    assert_eq!(b.view().status, SessionStatus::Preparing);
+    assert_eq!(b.controls().delivery.waiting, Some(Waiting::Held(Hold::SetupRunning)));
+    assert_eq!(b.controls().activity.status, ChatStatus::Preparing);
     assert_eq!(b.log(), ["a sent", "b sent"]);
     assert_eq!(b.saved_queue(), [queued("later"), pending("a"), pending("b")]);
     assert!(workspace.apply(Input::StartSetup).await.unwrap().is_none());
@@ -59,13 +60,13 @@ async fn only_the_current_setup_can_release_prompts_even_when_it_fails() {
     let ended = workspace.change(Input::SetupEnded(next, Some(7))).await;
     assert_eq!(ended.view.setup, SetupStatus::Failed { code: Some(7) });
     b.start_of("a").await;
-    assert_eq!(b.saved().control, SessionControl::Active);
+    assert_eq!(b.saved().control, ScheduleControl::Active);
     assert_eq!(b.saved().hold, None);
     b.runs(running());
     b.accepts("a");
     b.start_of("b").await;
     b.accepts("b");
-    b.ends_its_turn();
+    b.ends_its_turn(1);
     b.start_of("later").await;
     let warned = b.log().iter().filter(|said| said.contains("setup didn't finish")).count();
     assert_eq!(warned, 1, "{:?}", b.log());
@@ -79,7 +80,7 @@ async fn a_workspace_recovers_setup_but_never_revives_the_prompt_stopped_while_i
     b.send("a").await;
     b.queue("later").await;
     b.chat.stop(StoppedBy::Person).await.unwrap();
-    assert_eq!(b.saved().control, SessionControl::Stopped);
+    assert_eq!(b.saved().control, ScheduleControl::Stopped);
     assert_eq!(b.disposition("a"), Disposition::Ended { how: Ending::Withdrawn(Attempt::NotDelivered) });
 
     let mut b = b.restart_the_hub().await;
@@ -112,7 +113,7 @@ async fn a_warning_includes_an_unopened_chat_and_releases_only_the_winning_claim
         Some(Risks { files: true, work: vec![("s".into(), Work::Turn), ("t".into(), Work::Prompt)] })
     );
     assert_eq!(b.workspace(), WorkspaceStatus::Ready);
-    assert_eq!(b.saved().control, SessionControl::Active);
+    assert_eq!(b.saved().control, ScheduleControl::Active);
     one.change(Input::Archive).await;
     assert!(two.apply(Input::Observed(first, Evidence::Blocked)).await.unwrap().is_none());
     assert_eq!(b.workspace(), WorkspaceStatus::Archiving);
@@ -124,13 +125,13 @@ async fn shutdown_waits_for_a_warm_run_and_for_the_hub_to_record_its_exit() {
     b.queue("later").await;
     let workspace = b.lifecycle().await;
     workspace.change(Input::ArchiveAnyway).await;
-    assert_eq!(b.saved().control, SessionControl::Active);
+    assert_eq!(b.saved().control, ScheduleControl::Active);
     workspace.report(Evidence::AdmissionClosed).await;
     b.told_to_stop().await;
     b.runs(idle());
     b.report(WorkerEvent::Stopped);
     let run = RunId::new(1);
-    assert_eq!(b.commanded().await.command, SessionCommand::Stop(StopRequest::End(run)));
+    assert_eq!(b.commanded().await.command, ExecutionCommand::Stop(StopRequest::End(run)));
 
     let waiting = workspace.report(Evidence::Drained).await;
     assert_eq!(waiting.view.action().unwrap().phase, Phase::Recording);
@@ -149,7 +150,33 @@ async fn shutdown_waits_for_a_warm_run_and_for_the_hub_to_record_its_exit() {
     assert_eq!((ready.status, ready.setup), (WorkspaceStatus::Ready, SetupStatus::Running));
     workspace.change(Input::SetupEnded(ready.setup_attempt().unwrap(), Some(0))).await;
     assert_eq!(b.saved_queue(), [queued("later")]);
-    assert_eq!(b.saved().control, SessionControl::Stopped);
+    assert_eq!(b.saved().control, ScheduleControl::Stopped);
+}
+
+#[tokio::test]
+async fn archiving_records_a_cancelled_reply_at_the_exit_when_the_agent_cannot_finish_the_turn() {
+    let mut bench = Bench::running_a().await;
+    let workspace = bench.lifecycle().await;
+    workspace.change(Input::ArchiveAnyway).await;
+    workspace.report(Evidence::AdmissionClosed).await;
+    bench.told_to_stop().await;
+
+    bench.report(WorkerEvent::RunExited {
+        run: RunId::new(1),
+        requested: true,
+        during_a_turn: true,
+        exit: RunExit::default(),
+    });
+    bench.runs(Execution::without_an_agent());
+    bench.report(WorkerEvent::Stopped);
+    bench.settled().await;
+
+    let id = "s".into();
+    assert_eq!(bench.store.activity(&id).unwrap().reply, Some(TurnOutcome::Cancelled));
+    let reply = crate::store::tests::chat_meta(&bench.store, &id).reading.reply_seq;
+    let events = bench.store.read_events(&id, reply, 1, u64::MAX, false).unwrap();
+    assert_eq!(events[0].seq, reply);
+    assert!(matches!(events[0].body, EventBody::AgentExited { reason: ExitReason::Requested, .. }));
 }
 
 #[tokio::test]
@@ -162,12 +189,11 @@ async fn archiving_withdraws_pending_input_in_a_chat_that_has_no_task() {
     workspace.report(Evidence::AdmissionClosed).await;
 
     waiting::task::wait("the workspace to stop a chat before a caller opens it", || {
-        b.store.saved_session(&"t".into()).unwrap().control == SessionControl::Stopped
+        b.store.saved_schedule(&"t".into()).unwrap().control == ScheduleControl::Stopped
     })
     .await;
     let other = b.owners.open(&b.store, &"t".into(), || [claude()].into()).await.unwrap();
-    for_signal("the other chat to stop", other.view().wait_for(|v| v.status == SessionStatus::Stopped)).await.unwrap();
-    let saved = b.store.saved_session(&"t".into()).unwrap();
+    let saved = b.store.saved_schedule(&"t".into()).unwrap();
     assert_eq!(saved.queue.len(), 1);
     assert_eq!(saved.queue[0].id.as_str(), "later");
     assert!(other.submit(submission("new", Timing::Now)).await.is_err());
@@ -202,7 +228,7 @@ async fn restart_during_archive_keeps_the_claim_and_never_accepts_a_result_from_
     let closing = workspace.current();
     assert_eq!(closing.phase, Phase::ClosingAdmission);
     workspace.report(Evidence::AdmissionClosed).await;
-    b.until("the chat to stop", |view| view.status == SessionStatus::Stopped).await;
+    waiting::task::wait("the chat to stop", || b.saved().control == ScheduleControl::Stopped).await;
     workspace.report(Evidence::Drained).await;
     let script = workspace.current();
 
@@ -215,7 +241,7 @@ async fn restart_during_archive_keeps_the_claim_and_never_accepts_a_result_from_
     assert_eq!(b.workspace(), WorkspaceStatus::Archiving);
     workspace.report(Evidence::Usable).await;
     assert_eq!(b.workspace(), WorkspaceStatus::Ready);
-    assert_eq!(b.saved().control, SessionControl::Stopped);
+    assert_eq!(b.saved().control, ScheduleControl::Stopped);
     assert_eq!(b.saved_queue(), [queued("later")]);
 }
 
@@ -265,7 +291,7 @@ async fn a_restart_keeps_the_workers_shutdown_report_while_the_chat_replays_its_
     b.report(WorkerEvent::Stopped);
     b.connect().await;
     workspace.phase(Phase::Script).await;
-    assert_eq!(b.saved().control, SessionControl::Stopped);
+    assert_eq!(b.saved().control, ScheduleControl::Stopped);
     assert_eq!(b.saved().handoff, None);
     assert_eq!(b.log().iter().filter(|line| *line == "steer taken").count(), 1);
 }

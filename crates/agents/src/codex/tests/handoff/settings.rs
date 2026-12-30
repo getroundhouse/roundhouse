@@ -7,8 +7,8 @@ use protocol::prompt::ModelSelection;
 use serde_json::{Value, json};
 
 use super::script::{
-    accepted, answers_and_ends, asked, echo, ended, launched, open, others, prompt, refusal, requests, started,
-    steered, until, with,
+    accepted, answers_and_ends, asked, echo, ended, final_answer, launched, open, others, prompt, refusal, requests,
+    started, steered, until, with,
 };
 use crate::AgentProcess;
 use crate::codex::tests::harness::Harness;
@@ -32,9 +32,17 @@ fn set_to(model: &str, effort: &str, speed: &str) -> Value {
 
 #[tokio::test]
 async fn an_idle_agent_starts_a_prompts_turn_with_its_settings_and_the_turn_then_takes_only_those() {
-    for (order, second, before) in [
-        ("the reply first", [accepted("two"), started("two")], &[][..]),
-        ("the start first", [started("two"), accepted("two")], &["running two, ready"]),
+    for (order, second, expected) in [
+        (
+            "the reply first",
+            [accepted("two"), started("two")],
+            &["begin working, ready, gpt-6-sol at High", "b accepted"][..],
+        ),
+        (
+            "the start first",
+            [started("two"), accepted("two")],
+            &["begin working, ready", "during working, ready, gpt-6-sol at High", "b accepted"],
+        ),
     ] {
         let rules = json!([
             {"on":"turn/start","at":1,"actions":[accepted("one"), started("one"), ended("one")]},
@@ -47,9 +55,8 @@ async fn an_idle_agent_starts_a_prompts_turn_with_its_settings_and_the_turn_then
 
         agent.hand_off(&with(&others(), "b")).await.unwrap();
 
-        let said = until(&mut h, "b accepted in two").await;
-        let taken = ["running two, ready, gpt-6-sol at High", "b accepted in two"];
-        assert_eq!(said, [before, &taken].concat(), "{order}");
+        let said = until(&mut h, "b accepted").await;
+        assert_eq!(said, expected, "{order}");
         assert_eq!(starts(&h), [set_to("gpt-6-luna", "low", "default"), set_to("gpt-6-sol", "high", "fast")]);
 
         for different in [
@@ -63,7 +70,7 @@ async fn an_idle_agent_starts_a_prompts_turn_with_its_settings_and_the_turn_then
         }
         assert_eq!(asked(&h), ["turn/start", "turn/start"]);
         agent.hand_off(&with(&others(), "d")).await.unwrap();
-        assert_eq!(until(&mut h, "d accepted in two").await, ["d accepted in two"]);
+        assert_eq!(until(&mut h, "d accepted").await, ["d accepted"]);
         assert_eq!(asked(&h), ["turn/start", "turn/start", "turn/steer"]);
         agent.stop().await;
         assert_eq!(requests(&h).iter().filter(|request| request["method"] == "thread/start").count(), 1);
@@ -89,15 +96,15 @@ async fn each_turn_is_shown_and_counted_with_what_it_runs_with_when_one_of_codex
 
         agent.hand_off(&with(&others(), "a")).await.unwrap();
 
-        let crossing = ["running own, ready", "turn ended: Success on gpt-6-luna", "idle, ready"];
+        let crossing = ["begin working, ready", "turn ended: Success on gpt-6-luna", "idle, ready"];
         assert_eq!(until(&mut h, "idle, ready").await, crossing);
         if accepted_by_codex {
             assert_eq!(
                 until(&mut h, "idle, ready, gpt-6-sol at High").await,
                 [
-                    "running one, ready",
-                    "running one, ready, gpt-6-sol at High",
-                    "a accepted in one",
+                    "begin working, ready",
+                    "during working, ready, gpt-6-sol at High",
+                    "a accepted",
                     "turn ended: Success on gpt-6-sol",
                     "idle, ready, gpt-6-sol at High",
                 ]
@@ -106,7 +113,7 @@ async fn each_turn_is_shown_and_counted_with_what_it_runs_with_when_one_of_codex
             let rejected = "a rejected: invalid thread settings override";
             assert_eq!(until(&mut h, rejected).await, [rejected]);
             agent.hand_off(&prompt("b")).await.unwrap();
-            assert_eq!(until(&mut h, "b accepted in two").await, ["running two, ready", "b accepted in two"]);
+            assert_eq!(until(&mut h, "b accepted").await, ["begin working, ready", "b accepted"]);
             assert_eq!(starts(&h)[1], set_to("gpt-6-luna", "low", "default"));
         }
         agent.stop().await;
@@ -127,7 +134,7 @@ async fn a_reroute_says_what_a_prompts_turn_ran_on_whichever_side_of_the_answer_
 
         agent.hand_off(&with(&others(), "a")).await.unwrap();
 
-        until(&mut h, "a accepted in one").await;
+        until(&mut h, "a accepted").await;
         until(&mut h, "turn ended: Success on gpt-6-terra").await;
         agent.stop().await;
     }
@@ -141,9 +148,13 @@ async fn a_prompt_codex_took_after_failing_to_say_so_runs_with_its_own_settings(
 
     agent.hand_off(&with(&others(), "a")).await.unwrap();
 
-    let said = until(&mut h, "a accepted in one").await;
-    let taken = ["running one, ready, gpt-6-sol at High", "a accepted in one"];
-    assert_eq!(said, [["a unknown", "running one, ready"], taken].concat(), "the turn alone doesn't say it was taken");
+    let said = until(&mut h, "a accepted").await;
+    let taken = ["during working, ready, gpt-6-sol at High", "a accepted"];
+    assert_eq!(
+        said,
+        [["a unknown", "begin working, ready"], taken].concat(),
+        "the turn alone doesn't say it was taken"
+    );
     let after = until(&mut h, "idle, ready, gpt-6-sol at High").await;
     assert_eq!(after, ["turn ended: Success on gpt-6-sol", "idle, ready, gpt-6-sol at High"]);
     agent.stop().await;
@@ -158,41 +169,49 @@ async fn settings_a_whole_turn_ran_with_are_kept_when_its_start_is_only_then_ans
 
     agent.hand_off(&with(&others(), "a")).await.unwrap();
     assert_eq!(
-        until(&mut h, "a accepted in one").await,
-        [
-            "running one, ready",
-            "turn ended: Success",
-            "idle, ready",
-            "idle, ready, gpt-6-sol at High",
-            "a accepted in one"
-        ]
+        until(&mut h, "a accepted").await,
+        ["begin working, ready", "turn ended: Success", "idle, ready", "idle, ready, gpt-6-sol at High", "a accepted"]
     );
 
     agent.hand_off(&prompt("b")).await.unwrap();
-    let said = until(&mut h, "b accepted in two").await;
-    assert_eq!(said, ["running two, ready, gpt-6-sol at High", "b accepted in two"]);
+    let said = until(&mut h, "b accepted").await;
+    assert_eq!(said, ["begin working, ready, gpt-6-sol at High", "b accepted"]);
     agent.stop().await;
 }
 
 #[tokio::test]
 async fn a_turn_that_follows_a_prompts_before_its_answer_is_read_is_counted_with_the_prompts_settings() {
-    let actions = [&[started("one"), ended("one"), started("own"), accepted("one")][..], &answers_and_ends("own")];
-    let (mut h, agent) = open(&json!([{"on":"turn/start","actions":actions.concat()}])).await;
+    for confirmation in [accepted("one"), echo("one", "a")] {
+        let actions = [
+            started("one"),
+            ended("one"),
+            started("own"),
+            final_answer("own", false),
+            confirmation,
+            final_answer("own", true),
+            ended("own"),
+        ];
+        let (mut h, agent) = open(&json!([{"on":"turn/start","actions":actions}])).await;
 
-    agent.hand_off(&with(&others(), "a")).await.unwrap();
+        agent.hand_off(&with(&others(), "a")).await.unwrap();
 
-    until(&mut h, "running own, ready").await;
-    let said = until(&mut h, "idle, ready, gpt-6-sol at High").await;
-    assert_eq!(
-        said,
-        [
-            "running own, ready, gpt-6-sol at High",
-            "a accepted in one",
-            "turn ended: Success on gpt-6-sol",
-            "idle, ready, gpt-6-sol at High"
-        ]
-    );
-    agent.stop().await;
+        assert_eq!(
+            until(&mut h, "idle, ready, gpt-6-sol at High").await,
+            [
+                "begin working, ready",
+                "turn ended: Success",
+                "idle, ready",
+                "begin working, ready",
+                "during working, not ready",
+                "during working, not ready, gpt-6-sol at High",
+                "a accepted",
+                "during working, ready, gpt-6-sol at High",
+                "turn ended: Success on gpt-6-sol",
+                "idle, ready, gpt-6-sol at High"
+            ]
+        );
+        agent.stop().await;
+    }
 }
 
 #[tokio::test]
@@ -219,6 +238,6 @@ async fn a_prompt_this_run_can_never_be_set_for_is_rejected_without_asking_codex
     assert!(asked(&h).is_empty());
 
     agent.hand_off(&with(&launched(), "b")).await.unwrap();
-    assert_eq!(until(&mut h, "b accepted in one").await, ["running one, ready", "b accepted in one"]);
+    assert_eq!(until(&mut h, "b accepted").await, ["begin working, ready", "b accepted"]);
     agent.stop().await;
 }

@@ -10,7 +10,9 @@ pub(super) fn follow_drafts(drafts: &Drafts, cx: &mut Context<AppView>) -> Task<
         while caught_up.recv_async().await.is_ok() {
             let shown = this.update(cx, |t, cx| {
                 for pane in t.panes.values() {
-                    pane.update(cx, WorkspacePane::take_drafts_from_elsewhere);
+                    if pane.read(cx).needs_chat_reads() {
+                        pane.update(cx, WorkspacePane::take_drafts_from_elsewhere);
+                    }
                 }
                 t.show_kept_in_draft(cx);
             });

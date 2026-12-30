@@ -11,4 +11,4 @@ mod worker_endpoint;
 mod tests;
 
 pub use error::DialError;
-pub use worker_endpoint::{Admitted, WorkerEndpoint};
+pub use worker_endpoint::WorkerEndpoint;

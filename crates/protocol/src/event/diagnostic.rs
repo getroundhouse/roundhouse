@@ -1,5 +1,5 @@
 //! Only standalone observations travel as diagnostic events. Other facts are projected
-//! from an existing session event and cannot be submitted separately.
+//! from an existing chat event and cannot be submitted separately.
 
 use serde::{Deserialize, Serialize};
 

@@ -8,17 +8,17 @@ use parking_lot::Mutex;
 use protocol::attachment::Attachment;
 use protocol::client::ApiError;
 use protocol::event::titles::{ChatTitleCheck, Reason};
-use protocol::model::{AccountSource, AgentKind, RunId, Seq, Session, SessionId, Title, WorkspaceId};
+use protocol::model::{AgentKind, ChatId, RunId, Seq, Title, WorkspaceId};
 use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use tokio::time::Instant;
 use tracing::{Instrument as _, warn};
 
 use super::requests::ChatWork;
-use crate::hub::Hub;
+use crate::hub::{ChatKey, Hub};
 use crate::jobs::{Ended, JobKind, Jobs, Limits};
 use crate::store::titles::decisions::{Attempt, ChatAttempt, WorkspaceAttempt};
-use crate::store::titles::updates::ChatInput;
-use crate::store::{Schedule, SessionLogin, Store, StoreError};
+use crate::store::titles::updates::{ChatInput, TitleAuthor};
+use crate::store::{Schedule, Store, StoreError};
 
 const GROUP: Duration = Duration::from_secs(15);
 const BETWEEN: Duration = Duration::from_secs(120);
@@ -27,13 +27,13 @@ const BETWEEN: Duration = Duration::from_secs(120);
 pub(super) const CHECK: Limits = Limits { work: Duration::from_secs(120), after: Duration::from_secs(5) };
 
 pub(in crate::hub) struct Updates {
-    initial: Jobs<SessionId>,
+    initial: Jobs<ChatId>,
     active: Mutex<Option<Active>>,
     pub(super) calls: Semaphore,
 }
 
 struct Active {
-    chats: Jobs<SessionId>,
+    chats: Jobs<ChatId>,
     workspaces: Jobs<WorkspaceId>,
     batches: HashMap<WorkspaceId, Arc<Mutex<Batch>>>,
 }
@@ -69,12 +69,12 @@ impl Updates {
 struct Batch {
     waiting: bool,
     next: Option<Instant>,
-    changes: HashMap<SessionId, (Option<Title>, Option<Title>)>,
+    changes: HashMap<ChatId, (Option<Title>, Option<Title>)>,
 }
 
 impl Batch {
     /// Only the first change schedules a job. Later ones join it without moving its deadline.
-    fn changed(&mut self, id: &SessionId, before: Option<Title>, now: Option<Title>, at: Instant) -> Option<Instant> {
+    fn changed(&mut self, id: &ChatId, before: Option<Title>, now: Option<Title>, at: Instant) -> Option<Instant> {
         let change = self.changes.entry(id.clone()).or_insert((before, None));
         change.1 = now;
         if change.0 == change.1 {
@@ -122,31 +122,56 @@ fn elapsed_ms(start: Instant) -> u64 {
 impl Hub {
     pub(super) fn first_title(
         self: &Arc<Self>,
-        chat: &Session,
+        chat: &ChatKey,
+        author: TitleAuthor,
         input: ChatInput,
-        images: Vec<(SessionId, Attachment)>,
+        images: Vec<(ChatId, Attachment)>,
         name_workspace: bool,
     ) {
         let work = ChatWork::First { input: Box::new(input), images, workspace: name_workspace };
-        self.start_check(chat, chat.agent, work, &self.title_updates.initial);
+        self.start_check(chat, author.agent, author, work, &self.title_updates.initial);
     }
 
-    pub(crate) fn turn_to_title(self: &Arc<Self>, chat: &Session, agent: AgentKind, end: Seq, run: Option<RunId>) {
+    pub(crate) async fn turn_to_title(
+        self: &Arc<Self>,
+        chat: &ChatKey,
+        agent: AgentKind,
+        end: Seq,
+        run: Option<RunId>,
+    ) {
+        if self.title_updates.active.lock().is_none() {
+            return;
+        }
+        let id = chat.chat_id.clone();
+        let author = match self.blocking(move |store| store.title_author(&id)).await {
+            Ok(author) => author,
+            Err(error) => {
+                warn!(name: "title.unchecked", chat_id = %chat.chat_id, code = ?error.code, "Couldn't read the title source");
+                return;
+            }
+        };
         let state = self.title_updates.active.lock();
         let Some(active) = state.as_ref() else { return };
-        active.chats.call_off(&chat.id);
-        self.start_check(chat, agent, ChatWork::Turn { end, run }, &active.chats);
+        active.chats.call_off(&chat.chat_id);
+        self.start_check(chat, agent, author, ChatWork::Turn { end, run }, &active.chats);
     }
 
-    fn start_check(self: &Arc<Self>, chat: &Session, agent: AgentKind, input: ChatWork, jobs: &Jobs<SessionId>) {
+    fn start_check(
+        self: &Arc<Self>,
+        chat: &ChatKey,
+        agent: AgentKind,
+        author: TitleAuthor,
+        input: ChatWork,
+        jobs: &Jobs<ChatId>,
+    ) {
         let (kind, turn, run, name_workspace) = match &input {
             ChatWork::First { workspace, .. } => (JobKind::FirstTitle, None, None, *workspace),
             ChatWork::Turn { end, run } => (JobKind::CheckTitle, Some(*end), *run, false),
         };
-        let event = || ChatTitleCheck::new(agent, chat.title_source, turn);
-        let id = chat.id.clone();
-        let (workspace, on) = (chat.workspace_id.clone(), SessionLogin::of_record(chat));
-        let unavailable = agent == AgentKind::Unknown || chat.account_source == Some(AccountSource::Unknown);
+        let event = || ChatTitleCheck::new(agent, author.source, turn);
+        let id = chat.chat_id.clone();
+        let workspace = chat.workspace_id.clone();
+        let on = author.login.filter(|_| agent != AgentKind::Unknown);
         let pending = Arc::new(AsyncMutex::new(ChatAttempt::new(event())));
         let start = Instant::now();
         let hub = Arc::downgrade(self);
@@ -155,13 +180,12 @@ impl Hub {
         let work = async move {
             let Some(hub) = worker.upgrade() else { return };
             let mut attempt = progress.lock().await;
-            attempt.reply = if unavailable {
-                Err(Reason::Unavailable)
-            } else {
-                hub.check_chat(&workspace, id, on, input, &mut attempt.evidence).await
+            attempt.reply = match on {
+                Some(on) => hub.check_chat(&workspace, id, on, input, &mut attempt.evidence).await,
+                None => Err(Reason::Unavailable),
             };
         };
-        let id = chat.id.clone();
+        let id = chat.chat_id.clone();
         let after = move |ended| async move {
             let Some(hub) = hub.upgrade() else { return };
             let Some(progress) = Arc::into_inner(pending) else { return };
@@ -170,17 +194,17 @@ impl Hub {
             hub.save_check(id, "chat", move |store, chat| store.apply_chat_title(chat, run, name_workspace, attempt))
                 .await;
         };
-        if jobs.start(kind, chat.id.clone(), CHECK, work, after).is_err() {
+        if jobs.start(kind, chat.chat_id.clone(), CHECK, work, after).is_err() {
             // The announcer is on the chat's task, so it can't wait for its own commit.
             let busy = ChatAttempt { evidence: event(), reply: Err(Reason::Busy) };
-            let save = self.clone().save_check(chat.id.clone(), "chat", move |store, chat| {
+            let save = self.clone().save_check(chat.chat_id.clone(), "chat", move |store, chat| {
                 store.apply_chat_title(chat, run, name_workspace, busy)
             });
-            tokio::spawn(save.instrument(crate::spans::session(&chat.workspace_id, &chat.id)));
+            tokio::spawn(save.instrument(crate::spans::chat(&chat.workspace_id, &chat.chat_id)));
         }
     }
 
-    pub(crate) fn chat_title_changed(self: &Arc<Self>, chat: &Session, previous: Option<Title>) {
+    pub(crate) fn chat_title_changed(self: &Arc<Self>, chat: &ChatKey, previous: Option<Title>, title: Option<Title>) {
         let mut state = self.title_updates.active.lock();
         let Some(active) = state.as_mut() else { return };
         let now = Instant::now();
@@ -191,9 +215,9 @@ impl Hub {
             return;
         }
         let batch = active.batches.entry(id.clone()).or_default().clone();
-        let Some(due) = batch.lock().changed(&chat.id, previous, chat.title.clone(), now) else { return };
+        let Some(due) = batch.lock().changed(&chat.chat_id, previous, title, now) else { return };
         let hub = Arc::downgrade(self);
-        let origin = chat.id.clone();
+        let origin = chat.chat_id.clone();
         let timer = batch.clone();
         let pending = Arc::new(AsyncMutex::new(None));
         let progress = pending.clone();
@@ -239,16 +263,16 @@ impl Hub {
 
     async fn save_check(
         self: Arc<Self>,
-        id: SessionId,
+        id: ChatId,
         target: &'static str,
         change: impl FnOnce(&Store, &mut Schedule) -> Result<(), StoreError> + Send + 'static,
     ) {
-        let saved = match self.scheduled_session(&id).await {
+        let saved = match self.scheduler(&id).await {
             Ok(owner) => owner.change(change).await,
             Err(error) => Err(error),
         };
         if let Err(error) = saved {
-            warn!(name: "title.unchecked", session_id = %id, target, code = ?ApiError::from(error).code, "Couldn't record a title check");
+            warn!(name: "title.unchecked", chat_id = %id, target, code = ?ApiError::from(error).code, "Couldn't record a title check");
         }
     }
 }

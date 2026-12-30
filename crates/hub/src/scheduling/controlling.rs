@@ -1,26 +1,38 @@
 //! What the chat's agent can be asked besides a prompt or Stop, and whether it can take it.
 
 use hub_scheduling::{Answered, Stream};
-use protocol::capability::approvals::Decision;
+use protocol::capability::approvals::{ApprovalMode, Decision};
 use protocol::capability::settings::Settings;
 use protocol::capability::{Capabilities, Control};
-use protocol::client::agent::GoalChange;
+use protocol::client::chat_controls::GoalChange;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{ApprovalId, Session, Title};
+use protocol::model::{ApprovalId, Title};
 use protocol::prompt::ModelSelection;
 use tokio::sync::oneshot;
 
 use super::controls::Asking;
 use super::dispatch::Dispatch;
-use super::handle::SessionHandle;
+use super::handle::SchedulerHandle;
 use super::link::Link;
 use super::{ControlError, SubmitError};
-use crate::session::{goal_control, refusal};
+use crate::chat::{goal_control, refusal};
 use crate::store::StoreError;
 use crate::store::operations::{Operation, Pending, Saved};
 
 /// Each returns once the agent has done what was asked, or with why it hasn't.
-impl SessionHandle {
+impl SchedulerHandle {
+    pub(crate) async fn running_chat(&self) -> Result<Option<crate::hub::ChatKey>, super::SubmitError> {
+        self.work(|dispatch, _| {
+            if dispatch.claims()?.is_none() {
+                return Ok(None);
+            }
+            let chat_id = dispatch.chat.id.clone();
+            let workspace_id = dispatch.store.chat_workspace(&chat_id)?;
+            Ok(Some(crate::hub::ChatKey { workspace_id, chat_id }))
+        })
+        .await
+    }
+
     /// An answer for an agent that can't be reached now is saved instead, and goes to it later. One with a secret in it
     /// isn't, since that's never saved, so the approval stays open.
     pub(crate) async fn decide(&self, approval: ApprovalId, decision: Decision) -> Result<(), ControlError> {
@@ -60,7 +72,7 @@ impl SessionHandle {
     pub(crate) async fn configure(
         &self,
         title: Option<Title>,
-        check: impl FnOnce(&Session) -> Result<Settings, ApiError> + Send + 'static,
+        check: impl FnOnce((ModelSelection, ApprovalMode)) -> Result<Settings, ApiError> + Send + 'static,
     ) -> Result<(), ControlError> {
         self.ask_agent(move |dispatch, link| dispatch.configure(title, check, link)).await
     }
@@ -72,10 +84,6 @@ impl SessionHandle {
             if control.allowed(&claims) { Ok(Some(Asking::of_its_run(control))) } else { Err(unsupported()) }
         })
         .await
-    }
-
-    pub(crate) async fn session(&self) -> Result<Session, SubmitError> {
-        self.work(|dispatch, _| Ok(dispatch.store.get_session(&dispatch.chat.id)?.session)).await
     }
 
     /// `read` says what to ask, or `None` if there's nothing left to do.
@@ -140,10 +148,10 @@ impl Dispatch {
     fn configure(
         &mut self,
         title: Option<Title>,
-        check: impl FnOnce(&Session) -> Result<Settings, ApiError>,
+        check: impl FnOnce((ModelSelection, ApprovalMode)) -> Result<Settings, ApiError>,
         link: Option<&Link>,
     ) -> Result<Option<Asking>, ControlError> {
-        let change = check(&self.store.get_session(&self.chat.id)?.session)?;
+        let change = check(self.store.chat_settings(&self.chat.id)?)?;
         let chooses = change.model.is_some() || change.effort.is_some() || change.speed.is_some();
         let facts = self.facts_on(link)?;
         // Sending it puts the chat on the settings it was written for.
@@ -179,7 +187,7 @@ impl Dispatch {
         if self.chat.read(&self.store)?.run().is_some() {
             return Ok(None);
         }
-        Ok(Some(ModelSelection::execution(&self.store.get_session(&self.chat.id)?.session)))
+        Ok(Some(self.store.chat_selection(&self.chat.id)?))
     }
 }
 

@@ -4,16 +4,16 @@ use parking_lot::Mutex;
 use protocol::worker::archiving::ArchivingService;
 use protocol::worker::base_images::BaseImagesService;
 use protocol::worker::connection::WorkerService;
+use protocol::worker::executions::ExecutionsService;
 use protocol::worker::link_settings::LinkSettingsService;
 use protocol::worker::one_off::OneOffsService;
 use protocol::worker::preflight::PreflightService;
 use protocol::worker::preparation::PreparationService;
 use protocol::worker::repo_url::RepositoriesService;
-use protocol::worker::sessions::SessionsService;
 use protocol::worker::setup::WorkspaceSetupService;
 use protocol::worker::terminals::TerminalsService;
 use protocol::worker::tool_proxy::ToolProxyService;
-use protocol::worker::v7::{HubToWorker, WorkerToHub, WorkerV7};
+use protocol::worker::v8::{HubToWorker, WorkerToHub, WorkerV8};
 use protocol::worker::workspaces::WorkspacesService;
 use protocol::worker::worktree_reads::WorktreeReadsService;
 use protocol::worker::worktree_watches::WorktreeWatchesService;
@@ -22,7 +22,7 @@ use rrpc::{Client, Error, Router};
 use rrpc_jobs::JobsService;
 use rrpc_runtime::{Connection, Duplex, ServerDrain, Session};
 use tokio::sync::Notify;
-use worker_session::ConnectedSessions;
+use worker_execution::ConnectedExecutions;
 
 use crate::agent::ServedChats;
 use crate::handle::WorkerHandle;
@@ -32,7 +32,7 @@ use crate::handle::WorkerHandle;
 pub(crate) struct Links(Mutex<Option<Link>>);
 
 struct Link {
-    connection: Arc<Connection<WorkerV7>>,
+    connection: Arc<Connection<WorkerV8>>,
     hub: Session,
 }
 
@@ -53,7 +53,7 @@ impl Links {
 #[derive(Clone)]
 pub(crate) struct Serves {
     pub(crate) worker: WorkerHandle,
-    pub(crate) chats: Arc<ConnectedSessions>,
+    pub(crate) chats: Arc<ConnectedExecutions>,
     pub(crate) stopping: Arc<Notify>,
 }
 
@@ -61,23 +61,32 @@ impl WorkerHandle {
     /// Serves the hub at the other end, until it closes the connection or asks the worker to stop.
     pub fn serve(&self, transport: impl Duplex) -> rrpc::Result<()> {
         let (stopping, drain) = (Arc::new(Notify::new()), ServerDrain::default());
-        let sessions = self.chats();
-        let chats = Arc::new(sessions.connect());
+        let executions = self.chats();
+        let chats = Arc::new(executions.connect());
         let router = self.router(Serves { worker: self.clone(), chats, stopping: stopping.clone() });
-        let connection = Connection::<WorkerV7>::builder(transport).serve(router).with_server_drain(drain.clone());
+        let connection = Connection::<WorkerV8>::builder(transport).serve(router).with_server_drain(drain.clone());
         let connection = Arc::new(connection.start()?);
         let mut hub = Session::new(WorkerToHub::spec());
         hub.authenticated(connection.channel())?;
         self.links.close();
         *self.links.0.lock() = Some(Link { connection: connection.clone(), hub });
+        let manual = self.executions.clone();
         tokio::spawn(async move {
             let ends = async {
                 stopping.notified().await;
-                sessions.close();
-                let _left_running = sessions.exited().await;
-                sessions.recorded().await;
-                // The hub has read the answer once this returns.
-                drain.begin_shutdown().await;
+                executions.close();
+                let _left_running = executions.exited().await;
+                executions.recorded().await;
+                // A manually driven chat holds each reply until the test drops the command.
+                // Release any the test left queued so shutdown can finish sending replies.
+                let done = drain.begin_shutdown();
+                tokio::pin!(done);
+                loop {
+                    tokio::select! {
+                        () = &mut done => break,
+                        command = manual.commanded() => drop(command),
+                    }
+                }
                 connection.close(Error::Disconnected);
             };
             tokio::select! {
@@ -117,9 +126,9 @@ impl WorkerHandle {
         WorktreeReadsService::register(router, serves.clone());
         WorktreeWritesService::register(router, serves.clone());
         WorktreeWatchesService::register(router, serves.clone());
-        let (by_hand, scripted) = (self.sessions.next_connection(), serves.chats.clone());
+        let (by_hand, scripted) = (self.executions.next_connection(), serves.chats.clone());
         let chats = ServedChats { worker: self.clone(), by_hand, scripted };
-        SessionsService::register(router, Arc::new(chats));
+        ExecutionsService::register(router, Arc::new(chats));
         TerminalsService::register(router, serves);
     }
 }

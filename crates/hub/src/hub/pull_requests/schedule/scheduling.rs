@@ -1,11 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use protocol::model::{Branches, MergeState, OwnPullRequest, PrState, Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::model::{Branches, MergeState, OwnPullRequest, PrState, WorkspaceId, WorkspaceStatus};
 use tokio::time::Instant;
 
 use super::super::Asked;
 use super::super::own::found_on_another_branch;
+use crate::store::PollWorkspace;
 
 /// Soon enough to see a check finish or the merge queue merge it within a couple of minutes.
 pub(super) const SOONEST: Duration = Duration::from_mins(2);
@@ -41,8 +42,9 @@ impl Schedule {
         Self { read_at, found: !matches!(went, Went::Failed), every }
     }
 
-    pub(super) fn due_at(self) -> Instant {
-        self.read_at + self.every
+    pub(in super::super) fn due_at(self, waited: bool, shown: bool) -> Instant {
+        let due = if waited { self.due_at_soonest() } else { self.read_at + self.every };
+        if shown { due.min(self.read_at + SHOWN) } else { due }
     }
 
     /// At the soonest however long it has come back the same, but one that failed waits longer each time, as any does.
@@ -51,8 +53,8 @@ impl Schedule {
     }
 }
 
-pub(in crate::hub) fn read_in_turn(workspace: &Workspace) -> bool {
-    workspace.status == WorkspaceStatus::Ready
+pub(in crate::hub) fn read_in_turn(status: WorkspaceStatus) -> bool {
+    status == WorkspaceStatus::Ready
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -76,25 +78,27 @@ fn moving(own: &OwnPullRequest) -> bool {
 /// another branch than the one checked out. One an agent waits on is due at the soonest even when last read as done,
 /// and one a client shows in full every [`SHOWN`] while it's not done.
 pub(in super::super) fn due<'a>(
-    listed: &'a [(Workspace, Option<PrState>, Option<Branches>)],
+    listed: &'a [(PollWorkspace, Option<PrState>, Option<Branches>)],
     schedules: &HashMap<WorkspaceId, Schedule>,
     waited: &HashSet<WorkspaceId>,
     shown: &HashSet<WorkspaceId>,
     now: Instant,
-) -> Vec<&'a Workspace> {
-    let done = |w: &Workspace, state: Option<PrState>, branches: Option<&Branches>| {
+) -> Vec<&'a PollWorkspace> {
+    let done = |w: &PollWorkspace, state: Option<PrState>, branches: Option<&Branches>| {
         matches!(state, Some(PrState::Merged | PrState::Closed))
-            && !found_on_another_branch(w, branches)
+            && !found_on_another_branch(w.pull_request_link.as_ref(), w.pull_request_branch.as_ref(), branches)
             && !waited.contains(&w.id)
-    };
-    let due_at = |w: &Workspace, schedule: &Schedule| {
-        let due_at = if waited.contains(&w.id) { schedule.due_at_soonest() } else { schedule.due_at() };
-        if shown.contains(&w.id) { due_at.min(schedule.read_at + SHOWN) } else { due_at }
     };
     let mut due: Vec<_> = listed
         .iter()
-        .filter(|(w, state, branches)| read_in_turn(w) && !done(w, *state, branches.as_ref()))
-        .map(|(w, state, _)| (w, *state, schedules.get(&w.id).map(|schedule| due_at(w, schedule))))
+        .filter(|(w, state, branches)| read_in_turn(w.status) && !done(w, *state, branches.as_ref()))
+        .map(|(w, state, _)| {
+            (
+                w,
+                *state,
+                schedules.get(&w.id).map(|schedule| schedule.due_at(waited.contains(&w.id), shown.contains(&w.id))),
+            )
+        })
         .filter(|(_, _, due_at)| due_at.is_none_or(|due_at| due_at <= now))
         .collect();
     due.sort_by_key(|(_, state, due_at)| (due_at.is_some(), *state != Some(PrState::Open), *due_at));

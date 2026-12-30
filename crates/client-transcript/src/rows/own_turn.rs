@@ -131,11 +131,17 @@ mod tests {
         };
         let mut held = client_core::records::HubRecords::default();
         held.apply_list(protocol::fixtures::chat_with_tool_servers(vec![northwind]));
+        held.apply_workspaces(
+            protocol::client::chat_lists::WorkspaceIndex {
+                workspaces: vec![protocol::fixtures::workspace_row("w").into()],
+            }
+            .into(),
+        );
         let mut task = ended(TaskKind::Command, Some("Linear_Northwind/export_issues"), TaskOutcome::Finished);
         task.task.tool = Some(TaskTool { server: "Linear_Northwind".into(), tool: "export_issues".into() });
 
         assert_eq!(
-            words(&task, &held.snapshot().tool_server_names(&"s".into())).1.into_words(),
+            words(&task, &held.snapshot().tool_server_names(&protocol::fixtures::open_chat("s"))).1.into_words(),
             "Linear (Northwind): Export issues"
         );
     }

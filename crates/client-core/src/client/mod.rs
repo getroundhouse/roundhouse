@@ -2,7 +2,9 @@ mod account;
 mod api;
 mod application;
 mod application_channel;
-mod at_level;
+
+mod chat_commands;
+pub(crate) use chat_commands::DraftAttempt;
 mod chips;
 mod commands;
 mod error;
@@ -20,16 +22,14 @@ mod lines;
 #[cfg(test)]
 mod list_watch_tests;
 mod lists;
-mod live_log;
 mod marks;
 mod older_side;
 mod open_file;
-mod open_session;
 mod open_terminal;
-mod options;
 mod passages;
 #[cfg(any(test, feature = "testing"))]
 mod pipe;
+mod transcript_reader;
 pub use application::{Scheduled, Work};
 pub use application_channel::ApplicationChannel;
 pub use lists::ListWatch;
@@ -41,6 +41,8 @@ pub(crate) mod queries;
 mod queueing;
 mod send;
 mod sent_call;
+mod spoken;
+pub(crate) use spoken::{SpeechBatch, Spoken};
 mod switches;
 mod terminals;
 mod tool_server;
@@ -49,7 +51,7 @@ mod tool_sign_in;
 pub mod transcripts;
 mod typed;
 mod updates;
-mod workspace_level;
+mod workspace_reads;
 mod workspaces;
 
 pub use api::{new_access_id, new_attachment_id, new_device_id, new_message_id, new_request_id, new_terminal_id};
@@ -62,10 +64,8 @@ pub use github_account::new_github_sign_in_id;
 pub use introduction::{ControlConnection, Introduction, Serves};
 pub use lifecycle::{Restart, restart_hub};
 pub(crate) use lines::Place;
-pub use live_log::{LiveItem, LiveLog};
 pub use older_side::OlderSide;
 pub use open_file::{OpenFile, Opening};
-pub use open_session::{OpenSession, View};
 pub use open_terminal::{OpenTerminal, Pointer, SelectBy};
 #[cfg(any(test, feature = "testing"))]
 pub use pipe::{PipeChannels, PipeClose, PipeEnd, PipeReader, PipeWriter, pipe, pipe_dialed_as};
@@ -73,10 +73,12 @@ pub(crate) use queueing::Shown;
 pub use tool_server::new_tool_server_id;
 pub use tool_server_saving::ToolServerSaving;
 pub use tool_sign_in::{new_account_sign_in_id, new_tool_sign_in_id};
+pub use transcript_reader::{TranscriptBookmark, TranscriptReader, View};
 #[cfg(any(test, feature = "testing"))]
 pub use transport::Open;
 pub use transport::{Ends, Streams, Transport};
-pub use workspace_level::FollowedWorkspace;
+pub use workspace_reads::{FollowedTerminals, FollowedWorkspace};
+pub use workspaces::new_workspace_request;
 
 #[cfg(test)]
 mod tests;

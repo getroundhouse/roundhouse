@@ -4,17 +4,15 @@ use request::ClientRequest;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ApiError, admin, attachments, feed, github_apps, hello, log, new_workspace, request, tool_server_checks,
+    ApiError, admin, attachments, feed, github_apps, hello, new_workspace, request, tool_server_checks,
     tool_server_saves, tool_sign_ins, workspaces,
 };
 use crate::attachment::Attachment;
-use crate::event::SessionEvent;
 use crate::model::{
     Account, DiffComment, FileDiff, FileOpened, FilePages, FilePatched, FileRange, GithubAccount, GithubApp,
-    GithubSignIn, HubSettings, NewWorkspaceDraft, OpenQuestion, Project, Proposal, Record, Session, Terminal,
-    Workspace, WorktreeFile, WorktreeFiles,
+    GithubSignIn, HubSettings, NewWorkspaceDraft, OpenQuestion, Project, Proposal, Record, Terminal, Workspace,
+    WorktreeFile, WorktreeFiles,
 };
-use crate::tail::{StreamDelta, Tail};
 use crate::terminal::{TerminalFitReply, TerminalPicture, TerminalUpdate};
 use crate::versions::Versions;
 
@@ -47,7 +45,7 @@ pub trait Reply: Sized + serde::Serialize + serde::de::DeserializeOwned + Send +
     fn read(response: ClientResponse) -> Result<Self, ClientResponse>;
 }
 
-/// `Ok` once the hub has done it, or, for work that goes on, such as stopping the hub or following a log, once it has
+/// `Ok` once the hub has done it, or, for work that goes on, such as stopping the hub or following a once it has
 /// begun.
 impl Reply for () {
     fn tagged(self) -> ClientResponse {
@@ -79,12 +77,10 @@ crate::rpc::shared_responses! {
     Repo(Project) => |value| vec![Record::Project(value.clone())],
     BuildLog(super::machines::BuildLog),
     Agents(admin::Agents),
-    Workspace(Workspace) => |value| vec![Record::Workspace(value.clone())],
+    Workspace(Workspace),
     FileDiff(FileDiff),
     SetupLog(workspaces::SetupLog),
-    Comment(DiffComment) => |value| vec![Record::Comment(value.clone())],
-    Session(Session) => |value| vec![Record::Session(value.clone())],
-    Events(log::Events),
+    Comment(DiffComment),
     References(super::references::References),
     OpenQuestion(OpenQuestion) => |value| vec![Record::OpenQuestion(value.clone())],
     Proposal(Proposal) => |value| vec![Record::Proposal(value.clone())],
@@ -116,7 +112,7 @@ crate::rpc::shared_responses! {
     FilePages(FilePages),
     FileRange(FileRange),
     FilePatched(FilePatched),
-    Terminal(Terminal) => |value| vec![Record::Terminal(value.clone())],
+    Terminal(Terminal),
     TerminalFit(TerminalFitReply),
     Subscribed(super::subscriptions::Subscribed),
 }
@@ -135,10 +131,10 @@ pub struct HubStatus {
     pub started_at_ms: i64,
     #[n(5)]
     pub workers: u32,
-    /// How many sessions [`crate::model::SessionStatus::counts_as_running`] is true of. A hub from before waits counts
-    /// every session at work.
+    /// Chats counted as running by the hub.
     #[n(6)]
-    pub running_sessions: u32,
+    #[serde(rename = "running_sessions")]
+    pub running_chats: u32,
     /// Including the one asking.
     #[n(7)]
     pub clients: u32,
@@ -173,8 +169,8 @@ pub struct HubStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(15)]
     pub oldest_protocol_version: Option<u32>,
-    /// Counting its own build's, since it starts one whenever something asks. The app takes no update whose hub
-    /// doesn't speak it. `None` from a hub from before this.
+    /// Includes the version this hub can start. An update must continue or explicitly retire these workers.
+    /// Older hubs omit the field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(16)]
     pub oldest_running_worker_protocol: Option<u32>,
@@ -204,7 +200,7 @@ impl HubStatus {
 
     /// A snapshot of visible work. A restart can still be waiting for a prompt handoff.
     pub fn is_idle(&self) -> bool {
-        self.running_sessions == 0 && self.running_setups == 0 && self.open_terminals == 0 && self.requests == 0
+        self.running_chats == 0 && self.running_setups == 0 && self.open_terminals == 0 && self.requests == 0
     }
 }
 
@@ -215,21 +211,6 @@ pub enum HubFrame {
         id: u64,
         #[serde(flatten)]
         outcome: ReplyOutcome,
-    },
-    // Goes at client protocol 8. Only JSON subscriptions need the variants below Reply.
-    Event {
-        subscription_id: u64,
-        event: SessionEvent,
-    },
-    /// Replaces the client's tail. Sent once the subscription has caught up with the log, and again if the client falls
-    /// too far behind.
-    Tail {
-        subscription_id: u64,
-        tail: Tail,
-    },
-    Delta {
-        subscription_id: u64,
-        delta: StreamDelta,
     },
     Notice {
         subscription_id: u64,
@@ -304,6 +285,5 @@ mod tests {
         assert_eq!(<()>::read(ClientResponse::Ok), Ok(()));
         assert_eq!(<()>::read(log.clone()), Err(log.clone()));
         assert_eq!(FileDiff::read(ClientResponse::Ok), Err(ClientResponse::Ok));
-        assert_eq!(Session::read(log.clone()), Err(log));
     }
 }

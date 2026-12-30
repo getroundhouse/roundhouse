@@ -32,6 +32,7 @@ pub(super) struct Terminals {
     views: HashMap<TerminalId, Entity<TerminalView>>,
     /// Whether a terminal is being opened, so another press doesn't open a second.
     opening: bool,
+    following: Option<client_core::FollowedTerminals>,
 }
 
 impl Terminals {
@@ -41,13 +42,17 @@ impl Terminals {
 }
 
 impl WorkspacePane {
+    pub(crate) fn follows_terminals(&self) -> bool {
+        self.terminals.following.is_some()
+    }
+
     fn open_terminals(&self) -> &[Terminal] {
         self.shown.terminals()
     }
 
     pub(super) fn terminal_in_front(&self) -> Option<&TerminalId> {
         let id = self.terminals.in_front.as_ref()?;
-        self.open_terminals().iter().any(|open| &open.id == id).then_some(id)
+        self.terminals.views.contains_key(id).then_some(id)
     }
 
     pub(super) fn view_in_front(&self) -> Option<&Entity<TerminalView>> {
@@ -66,9 +71,10 @@ impl WorkspacePane {
             let _ = this.update(cx, |t, cx| {
                 t.terminals.opening = false;
                 match opened {
-                    // Shown once the pane's records have it, which client-core took in from the reply before it came.
                     Ok(terminal) => t.show_terminal(terminal.id, cx),
-                    Err(e) => cx.emit(PaneEvent::Error(client_core::refusals::couldnt("open a terminal", &e))),
+                    Err(e) => {
+                        cx.emit(PaneEvent::Error(client_core::refusals::couldnt("open a terminal", &e)));
+                    }
                 }
             });
         })
@@ -95,13 +101,24 @@ impl WorkspacePane {
                 let open = t.linked.open_terminal(&id);
                 let view = cx.new(|cx| TerminalView::new(open, room, window, cx));
                 t.terminals.views.insert(id.clone(), view);
+                t.follow_terminals();
             }
             t.bring_terminal_to_front(id, cx);
         });
     }
 
-    /// One that isn't shown for a while is let go, as `OpenTerminal::set_shown` says.
-    pub(super) fn terminals_shown(&self, cx: &mut Context<Self>) {
+    /// A shell ending while the pane is hidden still has to release its view.
+    fn follow_terminals(&mut self) {
+        let needed = self.drawn() || !self.terminals.views.is_empty();
+        if needed && self.terminals.following.is_none() {
+            self.terminals.following = Some(self.records.follow_terminals(&self.workspace().id));
+        } else if !needed {
+            self.terminals.following = None;
+        }
+    }
+
+    pub(super) fn terminals_shown(&mut self, cx: &mut Context<Self>) {
+        self.follow_terminals();
         let shown = self.terminal_in_front().filter(|_| self.drawn() && self.showing() == Showing::Terminal);
         for (id, view) in &self.terminals.views {
             view.read(cx).open_terminal().set_shown(shown == Some(id));
@@ -141,6 +158,7 @@ impl WorkspacePane {
         if self.terminals.in_front.is_some() && self.terminal_in_front().is_none() {
             self.show_chat(cx);
         }
+        self.follow_terminals();
     }
 
     pub(super) fn focus_terminal(&self, window: &mut Window, cx: &mut Context<Self>) {

@@ -1,10 +1,10 @@
-use crate::model::{Place, Seq, SessionId, SubagentId};
+use crate::model::{ChatId, Place, Seq, SubagentId};
 
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
 pub struct Document {
     #[n(1)]
-    pub chat: SessionId,
+    pub chat: ChatId,
     #[n(2)]
     pub child: Option<SubagentId>,
 }

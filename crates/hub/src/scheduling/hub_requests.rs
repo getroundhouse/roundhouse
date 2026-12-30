@@ -8,16 +8,16 @@ use protocol::capability::approvals::{Asks, Decision, Remember, Request};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::computer::{Answer, Asked, ComputerRequest, Refusal};
 use protocol::event::About;
-use protocol::model::{ApprovalId, ClientDevice, CommandId, RunId};
+use protocol::model::{ApprovalId, CommandId, RunId};
 use protocol::worker::REVIEW_WITHIN;
-use protocol::worker::sessions::{Execution, Foreground};
+use protocol::worker::executions::TurnId;
 use tokio::sync::{oneshot, watch};
 use tokio::time::timeout;
 
+use super::SavedSchedule;
 use super::dispatch::Dispatch;
-use super::handle::SessionHandle;
+use super::handle::SchedulerHandle;
 use super::link::Link;
-use super::{SavedSession, SessionControl};
 use crate::store::StoreError;
 use crate::worker_link::WorkerLinkId;
 
@@ -26,42 +26,43 @@ use crate::worker_link::WorkerLinkId;
 pub(crate) struct RunCaller {
     pub(crate) link: WorkerLinkId,
     pub(crate) run: RunId,
+    pub(crate) observed: Option<u64>,
+}
+
+impl RunCaller {
+    pub(crate) fn turn(self) -> Option<TurnId> {
+        Some(TurnId { run: self.run, number: self.observed? })
+    }
 }
 
 #[cfg(test)]
 impl RunCaller {
-    pub(crate) fn for_chat(hub: &crate::hub::Hub, chat: &protocol::model::SessionId) -> Self {
-        let workspace = hub.store().get_session(chat).unwrap().session.workspace_id;
+    pub(crate) fn for_chat(hub: &crate::hub::Hub, chat: &protocol::model::ChatId) -> Self {
+        let workspace = hub.store().chat_workspace(chat).unwrap();
         let link = hub.running_worker(&workspace).unwrap().id();
-        let run = hub.store().saved_session(chat).unwrap().run().unwrap().id;
-        Self { link, run }
+        let run = hub.store().saved_schedule(chat).unwrap().run().unwrap().id;
+        Self { link, run, observed: hub.store().saved_schedule(chat).unwrap().turn().map(|t| t.number) }
     }
 
     /// For a tool that doesn't check it again.
     pub(crate) fn made_up() -> Self {
-        Self { link: WorkerLinkId::next(), run: RunId::new(1) }
+        Self { link: WorkerLinkId::next(), run: RunId::new(1), observed: None }
     }
-}
-
-/// Discovery and sign-in can run while an agent is starting. A tool call can beat the first prompt's
-/// acknowledgement to the hub, even though the agent is already acting on it.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Calling {
-    Agent,
-    Tool,
 }
 
 /// Held in memory, since only the call that asked for permission can act on it.
 #[derive(Default)]
 pub(super) struct Callers {
     pub(super) stops: watch::Sender<()>,
+    /// A delayed call from this run must be refused even after the worker reports no agent.
+    pub(super) last_exit: Option<RunId>,
     requests: HashMap<ApprovalId, Waiting>,
     /// Calls that came before the chat had caught up with their connection.
-    unchecked: Vec<(RunCaller, Calling, oneshot::Sender<bool>)>,
+    unchecked: Vec<(RunCaller, oneshot::Sender<bool>)>,
 }
 
 struct Waiting {
-    run: RunId,
+    turn: TurnId,
     /// `None` once it's refused but the hub has yet to record that.
     answer: Option<Reply>,
 }
@@ -71,15 +72,25 @@ enum Reply {
     Computer(Asked, oneshot::Sender<Answer>),
 }
 
-impl SessionHandle {
-    pub(crate) async fn prompted_from(&self) -> Option<ClientDevice> {
-        self.work(|dispatch, _| Ok(dispatch.chat.prompted_from().cloned())).await.ok().flatten()
+impl SchedulerHandle {
+    pub(crate) async fn can_ask(&self, caller: RunCaller) -> bool {
+        self.work(move |dispatch, link| {
+            if dispatch.is_live(caller, link)? != Some(true) {
+                return Ok(false);
+            }
+            let current = dispatch.chat.read(&dispatch.store)?.run();
+            Ok(current.and_then(|run| run.capabilities.as_ref()).is_some_and(|c| c.asking.chat_questions.is_some()))
+        })
+        .await
+        .unwrap_or(false)
     }
 
     /// Take the Stop subscription in the same step as checking the run, before any command can start.
     pub(crate) async fn computer_command(&self, caller: RunCaller) -> Result<watch::Receiver<()>, Refusal> {
         self.work(move |dispatch, link| {
-            let live = dispatch.is_live(caller, link)? == Some(true) && !dispatch.stopping()?;
+            let live = dispatch.is_live(caller, link)? == Some(true)
+                && caller.turn().is_some()
+                && dispatch.turn()? == caller.turn();
             Ok(live.then(|| dispatch.callers.stops.subscribe()))
         })
         .await
@@ -99,8 +110,7 @@ impl SessionHandle {
         let (answer, answered) = oneshot::channel();
         let opened = self
             .work(move |dispatch, link| {
-                let prompt_from = dispatch.chat.prompted_from().cloned();
-                let request = ComputerRequest { asked: asked.clone(), hub, prompt_from };
+                let request = ComputerRequest { asked: asked.clone(), hub, prompt_from: None };
                 let request =
                     Request { asks: Asks::Computer { request }, suggested: Vec::new(), always: true, why: Some(why) };
                 dispatch.propose(caller, id, About::Command(command), request, Reply::Computer(asked, answer), link)
@@ -139,18 +149,18 @@ impl SessionHandle {
             if !answer.fits(asked) {
                 return Ok(Ok(Err(Refusal::WrongScope)));
             }
-            if !dispatch.in_turn(waiting.run)? {
-                return Ok(Ok(Err(Refusal::Expired)));
-            }
+            let turn = waiting.turn;
             let closed = match admission {
                 Some((until, access)) => dispatch.store.answer_hub_request_until(
                     &mut dispatch.chat,
                     &id,
-                    answer.decision(),
+                    (turn, answer.decision()),
                     until,
                     || access.registered(),
                 )?,
-                None => Ok(dispatch.store.close_hub_request(&mut dispatch.chat, &id, Some(answer.decision()))?),
+                None => {
+                    Ok(dispatch.store.close_hub_request(&mut dispatch.chat, &id, Some((turn, answer.decision())))?)
+                }
             };
             match closed {
                 Err(error) => return Ok(Err(error)),
@@ -168,10 +178,10 @@ impl SessionHandle {
 
     /// Whether the chat is on this run, as its worker says on this connection. Waits for the chat to catch up with the
     /// connection, however long that takes.
-    pub(crate) async fn is_live(&self, caller: RunCaller, calling: Calling) -> bool {
+    pub(crate) async fn is_live(&self, caller: RunCaller) -> bool {
         let (told, live) = oneshot::channel();
         let asked = self.work(move |dispatch, _| {
-            dispatch.callers.unchecked.push((caller, calling, told));
+            dispatch.callers.unchecked.push((caller, told));
             Ok(())
         });
         asked.await.is_ok() && live.await.unwrap_or(false)
@@ -225,6 +235,7 @@ impl SessionHandle {
 }
 
 impl Dispatch {
+    /// False if it can't be decided any more.
     fn propose(
         &mut self,
         caller: RunCaller,
@@ -234,11 +245,11 @@ impl Dispatch {
         answer: Reply,
         link: Option<&Link>,
     ) -> Result<bool, StoreError> {
+        let Some(turn) = caller.turn() else { return Ok(false) };
         let open = self.is_live(caller, link)? == Some(true)
-            && self.in_turn(caller.run)?
-            && self.store.open_hub_request(&mut self.chat, &id, about, request)?;
+            && self.store.open_hub_request(&mut self.chat, turn, &id, about, request)?;
         if open {
-            self.callers.requests.insert(id, Waiting { run: caller.run, answer: Some(answer) });
+            self.callers.requests.insert(id, Waiting { turn, answer: Some(answer) });
         }
         Ok(open)
     }
@@ -246,8 +257,8 @@ impl Dispatch {
     /// False if it can't be decided any more.
     fn decide_change(&mut self, id: &ApprovalId, decision: Decision, allow: bool) -> Result<bool, StoreError> {
         let Some(waiting) = self.callers.requests.get(id) else { return Ok(false) };
-        let (run, heard) = (waiting.run, waiting.heard());
-        if !heard || !self.in_turn(run)? || !self.store.close_hub_request(&mut self.chat, id, Some(decision))? {
+        let (turn, heard) = (waiting.turn, waiting.heard());
+        if !heard || !self.store.close_hub_request(&mut self.chat, id, Some((turn, decision)))? {
             return Ok(false);
         }
         if let Some(Reply::Change(answer)) = self.callers.requests.remove(id).and_then(|waiting| waiting.answer) {
@@ -260,16 +271,19 @@ impl Dispatch {
     /// or whose run is no longer on the turn it asked in. A lost connection alone ends no request. A cancellation that
     /// can't be recorded is tried again.
     pub(super) fn settle_callers(&mut self, link: Option<&Link>) {
-        for (caller, calling, told) in std::mem::take(&mut self.callers.unchecked) {
-            match self.ready(caller, calling, link) {
+        for (caller, told) in std::mem::take(&mut self.callers.unchecked) {
+            match self.is_live(caller, link) {
                 Ok(Some(live)) => drop(told.send(live)),
-                Ok(None) if !told.is_closed() => self.callers.unchecked.push((caller, calling, told)),
+                Ok(None) if !told.is_closed() => self.callers.unchecked.push((caller, told)),
                 Ok(None) => {}
                 Err(_) => drop(told.send(false)),
             }
         }
         for (id, mut waiting) in std::mem::take(&mut self.callers.requests) {
-            if !waiting.heard() || !self.in_turn(waiting.run).unwrap_or(false) {
+            if self.chat.read(&self.store).is_ok_and(|saved| !saved.undecided.contains(&id)) {
+                continue;
+            }
+            if !waiting.heard() || self.turn().ok().flatten() != Some(waiting.turn) {
                 waiting.answer = None;
                 if self.store.close_hub_request(&mut self.chat, &id, None).is_ok() {
                     continue;
@@ -279,45 +293,28 @@ impl Dispatch {
         }
     }
 
-    fn ready(&mut self, caller: RunCaller, calling: Calling, link: Option<&Link>) -> Result<Option<bool>, StoreError> {
-        let live = self.is_live(caller, link)?;
-        if live == Some(true) && calling == Calling::Tool {
-            let saved = self.chat.read(&self.store)?;
-            if saved.handoff.is_some()
-                && saved.control == SessionControl::Active
-                && saved
-                    .execution
-                    .as_ref()
-                    .is_some_and(|e| matches!(e.foreground, Foreground::Starting | Foreground::Idle))
-            {
-                return Ok(None);
-            }
-        }
-        Ok(live)
-    }
-
     /// `None` until the chat has caught up with the caller's connection and heard of its run. A new agent can call
     /// before the worker's event about it is recorded, since nothing orders the two. Run IDs only go up, so an older
-    /// run has been replaced. With no run recorded, this can't tell a new agent from one that has exited.
+    /// run has been replaced. An exit on this connection settles calls even after the run is gone.
     fn is_live(&mut self, caller: RunCaller, link: Option<&Link>) -> Result<Option<bool>, StoreError> {
         let Some(on) = link.filter(|on| on.id >= caller.link) else { return Ok(None) };
         if on.id != caller.link {
             return Ok(Some(false));
         }
+        if self.callers.last_exit.is_some_and(|run| run >= caller.run) {
+            return Ok(Some(false));
+        }
         let facts = self.facts_on(link)?;
-        let recorded = facts.saved.execution.as_ref().and_then(|work| work.run.as_ref());
-        let heard_of = recorded.is_some_and(|current| current.id >= caller.run);
+        if caller.turn().is_some_and(|turn| facts.saved.awaiting_turn(turn)) {
+            return Ok(None);
+        }
+        let heard_of = facts.saved.run().is_some_and(|current| current.id >= caller.run);
         Ok((facts.stream == Stream::CaughtUp && heard_of).then(|| runs(facts.saved, caller.run)))
     }
 
-    fn in_turn(&mut self, run: RunId) -> Result<bool, StoreError> {
+    fn turn(&mut self) -> Result<Option<TurnId>, StoreError> {
         let saved = self.chat.read(&self.store)?;
-        let working = saved.execution.as_ref().is_some_and(Execution::in_turn);
-        Ok(working && runs(saved, run) && !self.stopping()?)
-    }
-
-    fn stopping(&mut self) -> Result<bool, StoreError> {
-        Ok(matches!(self.chat.read(&self.store)?.control, SessionControl::Stopping { .. } | SessionControl::Stopped))
+        Ok(saved.turn().filter(|turn| saved.admits(*turn)))
     }
 }
 
@@ -331,7 +328,7 @@ impl Waiting {
     }
 }
 
-fn runs(saved: &SavedSession, run: RunId) -> bool {
+fn runs(saved: &SavedSchedule, run: RunId) -> bool {
     saved.run().is_some_and(|current| current.id == run)
 }
 

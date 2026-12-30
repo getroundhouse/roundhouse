@@ -63,7 +63,7 @@ impl ProposalView {
             let _ = this.update(cx, |_, cx| cx.notify());
         });
         let this = cx.weak_entity();
-        let linked = LinkedImages::new(hub.clone(), ReadFrom::Chat(proposal.session_id.clone()), move |_, cx| {
+        let linked = LinkedImages::new(hub.clone(), ReadFrom::Chat(proposal.chat_id.clone()), move |_, cx| {
             let _ = this.update(cx, |_, cx| cx.notify());
         });
         let (changed, go_to) = (cx.weak_entity(), cx.weak_entity());

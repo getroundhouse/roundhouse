@@ -1,7 +1,7 @@
 //! A report often says a subagent's last message again. Its tab shows those words once.
 
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{Seq, SessionId, SubagentId};
+use protocol::model::{ChatId, Seq, SubagentId};
 use rusqlite::{Connection, params};
 
 use crate::store::{Columns, StoreError, columns, json_at, seq_of};
@@ -13,10 +13,10 @@ columns! { struct Said { seq, body } }
 pub(in crate::store) fn repeated_by(
     report: &str,
     conn: &Connection,
-    session: &SessionId,
+    chat: &ChatId,
     subagent: &SubagentId,
 ) -> Result<Vec<Seq>, StoreError> {
-    let message = last_message(conn, session, subagent)?;
+    let message = last_message(conn, chat, subagent)?;
     let words = message.iter().flat_map(|(_, blocks)| blocks).filter_map(text).flat_map(str::split_whitespace);
     if !words.eq(report.split_whitespace()) {
         return Ok(Vec::new());
@@ -31,7 +31,7 @@ pub(in crate::store) fn repeated_by(
 /// Oldest first. An agent can send each block of a message as an event. Without an ID, a message is one event.
 fn last_message(
     conn: &Connection,
-    session: &SessionId,
+    chat: &ChatId,
     subagent: &SubagentId,
 ) -> Result<Vec<(Seq, Vec<ContentBlock>)>, StoreError> {
     let mut query = conn.prepare_cached(&format!(
@@ -40,7 +40,7 @@ fn last_message(
         Said::LIST
     ))?;
     let c = Said::at(0);
-    let mut rows = query.query(params![session.as_str(), subagent.as_str()])?;
+    let mut rows = query.query(params![chat.as_str(), subagent.as_str()])?;
     let mut message = Vec::new();
     let mut last = None;
     while let Some(row) = rows.next()? {

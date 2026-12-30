@@ -3,9 +3,9 @@
 //! outline views.
 
 use client_core::records::Snapshot;
-use client_core::session_log::SessionLog;
+use client_core::transcript_log::TranscriptLog;
 use client_ui::LiveChip;
-use protocol::model::{CompactionLine, PromptFrom, PromptLine, Seq, SessionId};
+use protocol::model::{ChatId, CompactionLine, PromptFrom, PromptLine, Seq};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Line {
@@ -54,21 +54,21 @@ impl Line {
 
 enum PromptMilestone<'a> {
     Person,
-    Chat(&'a SessionId),
+    Chat(&'a ChatId),
     FreshContext,
 }
 
 fn classify_prompt(from: &PromptFrom) -> Option<PromptMilestone<'_>> {
     match from {
         PromptFrom::Person | PromptFrom::Unknown => Some(PromptMilestone::Person),
-        PromptFrom::Session { session } => Some(PromptMilestone::Chat(session)),
+        PromptFrom::Chat { chat } => Some(PromptMilestone::Chat(chat)),
         PromptFrom::FreshContext => Some(PromptMilestone::FreshContext),
         PromptFrom::QuestionReply { .. } | PromptFrom::ProposalResponse { .. } | PromptFrom::Follow { .. } => None,
     }
 }
 
 /// Returns the sorted outline lines and the sending chats whose records can rename or update a chip.
-pub(super) fn collect(log: &SessionLog, records: &Snapshot) -> (Vec<Line>, Vec<SessionId>) {
+pub(super) fn collect(log: &TranscriptLog, records: &Snapshot) -> (Vec<Line>, Vec<ChatId>) {
     let mut senders = Vec::new();
     let mut number = 0;
     let prompts = log.prompt_lines().filter_map(|line| {
@@ -77,13 +77,13 @@ pub(super) fn collect(log: &SessionLog, records: &Snapshot) -> (Vec<Line>, Vec<S
                 number += 1;
                 Kind::Prompt { line: line.clone(), number, sender: PromptSender::Person }
             }
-            PromptMilestone::Chat(session) => {
+            PromptMilestone::Chat(chat) => {
                 number += 1;
-                senders.push(session.clone());
+                senders.push(chat.clone());
                 Kind::Prompt {
                     line: line.clone(),
                     number,
-                    sender: PromptSender::Chat(LiveChip::of_chat(records, session)),
+                    sender: PromptSender::Chat(LiveChip::of_chat(records, chat)),
                 }
             }
             PromptMilestone::FreshContext => Kind::FreshContext(line.clone()),

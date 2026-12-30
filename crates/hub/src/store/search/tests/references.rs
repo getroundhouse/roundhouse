@@ -7,13 +7,13 @@ use protocol::model::{ArchiveFilter, Place, RevisionNumber, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::fixtures::{deadline, groups, preview, search, shown};
-use crate::store::tests::{another_workspace, idle_session, store_with_session};
+use crate::store::tests::{another_workspace, new_chat, store_with_chat};
 use crate::store::{Scan, StoreError};
 
 #[test]
 fn a_preview_counts_the_matches_left_and_later_arrivals_leave_its_offsets_alone() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let chat = "s".into();
     let query = search("sidebar");
     let from = PromptFrom::ProposalResponse {
@@ -62,13 +62,11 @@ fn a_preview_counts_the_matches_left_and_later_arrivals_leave_its_offsets_alone(
 #[test]
 fn a_preview_keeps_the_searchs_words_filters_and_spelling() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let query = search("MCP hub");
     another_workspace(&store, "z");
-    let mut chat = idle_session(1);
-    chat.session.id = "second".into();
-    chat.session.workspace_id = "z".into();
-    store.insert_session(&chat, None).unwrap();
+    let chat = new_chat("second", "z");
+    store.create_chat(&chat, crate::store::Creation::Seed).unwrap().unwrap();
     for id in ["s", "second"] {
         let rows = [(2, user_prompt("MCP hub")), (4, user_prompt("hub on the MCP")), (4, user_prompt("MPC hub"))];
         store.seed_events(&id.into(), &rows).unwrap();

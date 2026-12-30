@@ -1,19 +1,89 @@
-use hub_scheduling::testing::{idle, running};
-use protocol::client::window::{Change, INITIAL_ITEMS, Waiting, Window};
+use hub_scheduling::Timing;
+use hub_scheduling::testing::{idle, run, running, submission};
+use protocol::client::window::{Change, INITIAL_ITEMS, PromptState, SentPrompt, Waiting, Window};
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::fixtures::events::{text, user_prompt};
 use protocol::fixtures::{allow_once, approval_request, decided, request_failed, to_run};
 use protocol::model::Seq;
-use protocol::worker::sessions::WorkerEvent;
+use protocol::worker::executions::{Foreground, WorkerEvent};
+use test_worker::ScriptedExecutions;
+use waiting::task::for_signal;
 
 use super::watches::{anchor, document, next, open, request};
 use crate::hub::tests::hub_in;
 use crate::server::tests::{logs, revocable_service, the_chat};
 use crate::store::tests::turn_ended;
-use crate::store::{FromWorker, Report};
+use crate::store::{FromWorker, Report, Schedule};
 
 fn asked(waiting: &Waiting) -> Vec<Seq> {
     waiting.requests.iter().map(|item| item.order.id.seq).collect()
+}
+
+#[tokio::test]
+async fn a_new_worker_connection_leaves_the_previous_handoff_uncertain_until_the_agent_answers() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let client = hub.updates.clients.connection();
+    let (service, _revoke) = revocable_service(hub.clone(), &client);
+    let chat = the_chat(&hub).await;
+    let worker = ScriptedExecutions::default();
+    let id = document().chat;
+    worker.publish(&id, WorkerEvent::ExecutionChanged(Box::new(running())));
+    let link = worker.connect();
+    let _lost = chat.connect(link.client()).await.unwrap();
+    chat.prepared("p".into(), run().selection).await.unwrap();
+    let logged = chat.submit(submission("p", Timing::Now)).await.unwrap().at.unwrap();
+    drop(for_signal("the prompt to reach the worker", worker.commanded()).await);
+    chat.reconsider().await.unwrap();
+    let (_, mut source) = open(&service, Window::LATEST, None).await;
+    let sent = |state| [SentPrompt { id: "p".into(), logged, state }];
+    let before = next(&mut source).await;
+    assert_eq!(before.waiting.unwrap().sent, sent(PromptState::Sending));
+
+    let replacement = worker.connect();
+    let _lost = chat.connect(replacement.client()).await.unwrap();
+    let stale = next(&mut source).await;
+    assert_eq!(stale.through, before.through);
+    assert_eq!(stale.change, Change::Covered);
+    assert_eq!(stale.waiting.unwrap().sent, sent(PromptState::Uncertain));
+
+    worker.publish(&id, WorkerEvent::PromptAccepted { prompt: "p".into(), run: run().id });
+    assert!(next(&mut source).await.waiting.unwrap().sent.is_empty());
+}
+
+#[tokio::test]
+async fn a_handoff_can_change_without_a_new_log_entry_or_a_scheduler_for_the_reader() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_in(dir.path());
+    let store = hub.store();
+    let id = document().chat;
+    let mut schedule = Schedule::new(id.clone());
+    store.submit_prompt(&mut schedule, &submission("queued", Timing::Later)).unwrap();
+    let first = store.submit_prompt(&mut schedule, &submission("first", Timing::Now)).unwrap().at.unwrap();
+    store.hand_over(&mut schedule, &"first".into(), None).unwrap().unwrap();
+    let second = store.submit_prompt(&mut schedule, &submission("second", Timing::Now)).unwrap().at.unwrap();
+    let client = hub.updates.clients.connection();
+    let (service, _revoke) = revocable_service(hub.clone(), &client);
+    let window = anchor(second.get());
+    let (_, mut source) = open(&service, window, None).await;
+    let sent = |state| {
+        [
+            SentPrompt { id: "first".into(), logged: first, state },
+            SentPrompt { id: "second".into(), logged: second, state: PromptState::Pending },
+        ]
+    };
+
+    let before = next(&mut source).await;
+    assert_eq!(before.waiting.unwrap().sent, sent(PromptState::Uncertain));
+    assert!(!hub.has_scheduler(&id));
+
+    store.never_handed_over(&mut schedule).unwrap();
+    store.chat_changed(&id);
+    let after = next(&mut source).await;
+    assert_eq!(after.through, before.through);
+    assert_eq!(after.change, Change::Covered);
+    assert_eq!(after.waiting.unwrap().sent, sent(PromptState::Pending));
+    assert!(!hub.has_scheduler(&id));
 }
 
 #[tokio::test]
@@ -76,7 +146,9 @@ async fn retry_goes_with_the_next_prompt_or_a_new_turn_even_without_a_log_entry(
         assert_eq!(before.waiting.unwrap().retry, Some(failed));
 
         if new_turn {
-            let event = store.worker_event("s", WorkerEvent::ExecutionChanged(Box::new(running())));
+            let mut execution = running();
+            execution.foreground = Foreground::Running { turn: 2 };
+            let event = store.worker_event("s", WorkerEvent::ExecutionChanged(Box::new(execution)));
             chat.change(move |store, schedule| {
                 let report = store.record_worker_event(schedule, &event, FromWorker::default()).unwrap();
                 assert_eq!(report, Report::Recorded);

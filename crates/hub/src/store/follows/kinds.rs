@@ -39,7 +39,7 @@ pub(super) fn kind_columns(follow: &Follow) -> KindColumns<'_> {
         FollowOf::Start { workspace } => {
             KindColumns { kind: Kind::Start, number, until, followed: Some(workspace.as_str()) }
         }
-        FollowOf::Chat { session } => KindColumns { kind: Kind::Chat, number, until, followed: Some(session.as_str()) },
+        FollowOf::Chat { chat } => KindColumns { kind: Kind::Chat, number, until, followed: Some(chat.as_str()) },
         FollowOf::Unknown => KindColumns { kind: Kind::Unknown, number, until, followed: None },
     }
 }
@@ -52,7 +52,7 @@ pub(super) fn followed_at(row: &Row<'_>, c: &FollowColumns) -> rusqlite::Result<
             watch: row.at::<Option<String>>(c.watch)?.map(|json| json_from(c.watch, &json)).transpose()?,
         }),
         Kind::Start => FollowOf::Start { workspace: row.at::<String>(c.followed)?.into() },
-        Kind::Chat => FollowOf::Chat { session: row.at::<String>(c.followed)?.into() },
+        Kind::Chat => FollowOf::Chat { chat: row.at::<String>(c.followed)?.into() },
         Kind::Unknown => FollowOf::Unknown,
     })
 }
@@ -67,7 +67,6 @@ mod tests {
     use super::super::super::columns::OneValue;
     use super::super::super::older::store_from_before;
     use super::super::super::schema::BEFORE_FOLLOW_KINDS;
-    use super::super::super::tests::idle_session;
 
     /// Open or ended, as the store reads one, and as its chat's record lists an open one. The hub reads the pull
     /// requests of a workspace with one open, and not of one whose open follow is of another kind, which this build
@@ -75,7 +74,7 @@ mod tests {
     #[test]
     fn every_follow_kept_before_kinds_follows_pull_requests() {
         let dir = tempfile::tempdir().unwrap();
-        let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
+        let mode = serde_json::to_string(&protocol::fixtures::full_access()).unwrap();
         let chat = |id: &str, workspace: &str| {
             format!("('{id}', '{workspace}', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0)")
         };
@@ -104,7 +103,7 @@ mod tests {
         let (open, ended) = (of(7, FollowUntil::Checks), of(6, FollowUntil::Merged));
         let read = ["open", "ended", "other"].map(|id| store.follow(&id.into()).unwrap().of);
         assert_eq!(read, [open.clone(), ended, FollowOf::Unknown]);
-        let listed = store.get_session(&"s".into()).unwrap().session.follows;
+        let listed = store.open_follows(&"s".into()).unwrap();
         assert_eq!(listed.into_iter().map(|follow| follow.of).collect::<Vec<_>>(), [open]);
         assert_eq!(store.workspaces_with_follows().unwrap(), HashSet::from(["w".into()]), "not v");
     }

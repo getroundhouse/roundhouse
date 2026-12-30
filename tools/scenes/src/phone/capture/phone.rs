@@ -148,11 +148,10 @@ impl Phone {
         match hub {
             Hub::Holds(_) => {
                 self.until("the app to connect", |phone| phone.cx.update(|cx| phone.app.read(cx).is_connected(cx)));
+                self.wait_for(&id_of("workspace-search"));
             }
-            // The list stays held, so this connection never catches up.
-            Hub::NeverAnswers => {
-                self.until("the first snapshot", |phone| phone.cx.update(|cx| phone.app.read(cx).has_snapshot(cx)));
-            }
+            // The workspace subscription answers while the connection is still catching up.
+            Hub::NeverAnswers => self.wait_for(&id_of("workspace-search")),
             Hub::Unpaired | Hub::Older | Hub::Unreachable => {}
         }
     }
@@ -278,22 +277,21 @@ impl Phone {
         self.cx.update_window(self.handle, |_, window, cx| window.click(found, cx)).unwrap();
     }
 
-    #[expect(clippy::expect_used, clippy::unwrap_used, reason = "a failed step invalidates the scene")]
+    #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
     fn choose(&mut self, label: &'static str) {
-        let menu = id_of(MENU);
-        self.wait_for(&menu);
-        let (place, row) = self
-            .cx
-            .update_window(self.handle, |_, window, _| {
-                let mut found = window.find_all_by_label(label).into_iter();
-                let path =
-                    found.find(|found| found.path().contains(&menu)).expect("the row is in the menu").path().to_vec();
-                // By its place in the menu too, since two rows can say the same, such as two untitled chats.
-                (path[path.len() - 2].clone(), path[path.len() - 1].clone())
-            })
-            .unwrap();
-        let scope = menu.clone();
-        self.cx.update_window(self.handle, |_, window, cx| window.within(scope).within(place).click(row, cx)).unwrap();
+        self.until(&format!("{label} in the menu"), |phone| {
+            phone
+                .cx
+                .update_window(phone.handle, |_, window, cx| {
+                    let menu = id_of(MENU);
+                    let found = window.find_all_by_label(label).into_iter().find(|found| found.path().contains(&menu));
+                    let Some(found) = found else { return false };
+                    let [.., place, row] = found.path() else { panic!("missing menu row for {label}") };
+                    window.within(menu).within(place.clone()).click(row.clone(), cx);
+                    true
+                })
+                .unwrap()
+        });
     }
 
     /// Something drawn from what's still loading can't be tapped until it's there.

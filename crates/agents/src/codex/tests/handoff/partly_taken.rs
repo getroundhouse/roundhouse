@@ -27,7 +27,7 @@ pub(in crate::codex::tests) async fn open(steering: bool) -> (Codex, mpsc::Recei
         let giving = give(&codex, prompt("first")).await;
         assert_eq!(codex.take().await, "turn/start");
         giving.await.unwrap().unwrap();
-        heard(&mut said, "first accepted in one").await;
+        heard(&mut said, "first accepted").await;
     }
     (codex, said)
 }
@@ -62,17 +62,16 @@ async fn next_is_whole(codex: &mut Codex) {
 
 #[tokio::test(start_paused = true)]
 async fn a_prompt_partly_taken_at_the_limit_is_unknown_once_and_can_still_be_taken_whole() {
-    for (steering, method, taken) in [
-        (false, "turn/start", &["running one, ready", "a accepted in one"][..]),
-        (true, "turn/steer", &["a accepted in one"]),
-    ] {
+    for (steering, method, taken) in
+        [(false, "turn/start", &["begin working, ready", "a accepted"][..]), (true, "turn/steer", &["a accepted"])]
+    {
         let (mut codex, mut said) = open(steering).await;
         unknown_at_the_limit(&codex, &mut said).await;
         assert!(!codex.input.fill_buf().await.unwrap().is_empty(), "its start was sent");
 
         assert_eq!(codex.take().await, method);
 
-        assert_eq!(heard(&mut said, "a accepted in one").await, taken);
+        assert_eq!(heard(&mut said, "a accepted").await, taken);
         next_is_whole(&mut codex).await;
     }
 }
@@ -83,7 +82,7 @@ async fn a_prompt_codex_has_yet_to_read_changes_nothing_shown_or_counted_of_the_
         let (mut codex, mut said) = open(false).await;
         let giving = give(&codex, with(&others(), "a")).await;
         codex.say(started("own")).await;
-        assert_eq!(heard(&mut said, "running own, ready").await, ["running own, ready"]);
+        assert_eq!(heard(&mut said, "begin working, ready").await, ["begin working, ready"]);
 
         tokio::time::advance(REPLY_WAIT).await;
         waiting::task::for_signal("the prompt's sender to be told", giving).await.unwrap().unwrap();
@@ -96,8 +95,8 @@ async fn a_prompt_codex_has_yet_to_read_changes_nothing_shown_or_counted_of_the_
         let request = codex.read().await;
         if taken {
             codex.answer(&request).await;
-            let shown = heard(&mut said, "a accepted in one").await;
-            assert_eq!(shown, ["running one, ready, gpt-6-sol at High", "a accepted in one"]);
+            let shown = heard(&mut said, "a accepted").await;
+            assert_eq!(shown, ["begin working, ready, gpt-6-sol at High", "a accepted"]);
             for notification in [&[started("one")][..], &answers_and_ends("one")].concat() {
                 codex.say(notification).await;
             }
@@ -131,7 +130,7 @@ async fn one_limit_covers_a_prompt_and_its_answer() {
 
             codex.answer(&request).await;
 
-            let heard = heard(&mut said, "a accepted in one").await;
+            let heard = heard(&mut said, "a accepted").await;
             assert!(!heard.contains(&"a unknown".to_owned()), "{heard:?}");
             next_is_whole(&mut codex).await;
         }
@@ -149,7 +148,7 @@ async fn a_prompt_still_behind_another_message_at_the_limit_goes_after_it_and_le
     let refusal = codex.read().await;
     assert_eq!((&refusal["id"], &refusal["error"]["code"]), (&json!(7), &json!(-32601)));
     assert_eq!(codex.take().await, "turn/start");
-    heard(&mut said, "a accepted in one").await;
+    heard(&mut said, "a accepted").await;
     next_is_whole(&mut codex).await;
 }
 

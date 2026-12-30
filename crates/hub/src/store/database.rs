@@ -4,8 +4,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use error::StoreError;
 use parking_lot::{Mutex, MutexGuard};
-use protocol::event::SessionEvent;
-use protocol::model::{Account, AgentSessionId, Place, Rev, Seq, Session, SubagentId};
+use protocol::event::ChatEvent;
+use protocol::model::{Account, Place, Rev, Seq, SubagentId};
 use rusqlite::{Connection, Row, Transaction};
 use schema::{Database, migrate, open_connection};
 use serde::Serialize;
@@ -19,7 +19,7 @@ use crate::clock::Clock;
 use crate::error::JsonProblem;
 
 pub struct Store {
-    /// One writer, which is what gives each session a gapless sequence.
+    /// One writer, which is what gives each chat a gapless sequence.
     pub(super) writer: Mutex<Connection>,
     /// A separate connection, so a large read doesn't delay an agent's events. WAL allows this.
     pub(super) reader: Mutex<Connection>,
@@ -27,6 +27,7 @@ pub struct Store {
     pub(super) finder: Mutex<Finder>,
     pub(super) database: Database,
     pub(super) clock: Clock,
+    pub(super) chat_reads: super::chat_lists::Reads,
     pub(super) project_changes: tokio::sync::watch::Sender<()>,
     pub(super) sidebar_changes: tokio::sync::watch::Sender<()>,
     pub(super) grant_changes: tokio::sync::watch::Sender<()>,
@@ -69,16 +70,9 @@ impl Store {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct StoredSession {
-    pub session: Session,
-    /// The agent's private resume ID. Only the opened flag on the synced chat says whether to resume.
-    pub agent_session_id: Option<AgentSessionId>,
-}
-
 pub struct Appended {
-    pub event: SessionEvent,
-    /// The person sent it, so it moved when they were last active, as `Session::user_active_at_ms` says.
+    pub event: ChatEvent,
+    /// The person sent it, so it moved when they were last active, as the chat records.
     pub by_the_person: bool,
     /// When the person sent it and that changed when the account was last used.
     pub account: Option<Account>,
@@ -259,6 +253,7 @@ impl Store {
             finder: Mutex::new(Finder::new(finder)),
             database: Database::File(path.to_path_buf()),
             clock: Clock::system(),
+            chat_reads: super::chat_lists::Reads::default(),
             project_changes: tokio::sync::watch::Sender::new(()),
             sidebar_changes: tokio::sync::watch::Sender::new(()),
             grant_changes: tokio::sync::watch::Sender::new(()),

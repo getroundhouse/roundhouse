@@ -22,7 +22,7 @@ fn of_each_kind() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
         of_an_app(),
         of_an_agent(),
         of_an_account(),
-        of_a_session(),
+        of_a_chat(),
         vec![unknown],
     ]
     .concat()
@@ -48,7 +48,7 @@ fn of_a_workspace() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
             Observation::WorkspaceLines { workspace_id: "w".into(), lines, rev: Rev::new(4) },
             ObservationKey::WorkspaceLines { workspace_id: "w".into() },
             Rev::new(4),
-            Some(Level::Hub),
+            Some(Level::Workspace { id: "w".into() }),
         ),
         (
             Observation::WorkspaceChanges { workspace_id: "w".into(), changes, rev: Rev::new(5) },
@@ -81,7 +81,7 @@ fn of_github() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
             },
             ObservationKey::WorkspacePullRequest { workspace_id: "w".into() },
             Rev::new(7),
-            Some(Level::Hub),
+            Some(Level::Workspace { id: "w".into() }),
         ),
         (
             Observation::WorkspacePullRequestDetail {
@@ -124,7 +124,7 @@ fn of_a_workspace_worker() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
             Observation::WorkspaceWorkerBuild { workspace_id: "w".into(), build, rev: Rev::new(15) },
             ObservationKey::WorkspaceWorkerBuild { workspace_id: "w".into() },
             Rev::new(15),
-            Some(Level::Hub),
+            Some(Level::Workspace { id: "w".into() }),
         ),
     ]
 }
@@ -233,75 +233,75 @@ fn of_an_account() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     )]
 }
 
-fn of_a_session() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
-    vec![session_context(), session_goal(), session_todos(), session_tool_servers(), session_cache(), wait_read()]
+fn of_a_chat() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
+    vec![chat_context(), chat_goal(), chat_todos(), chat_tool_servers(), chat_cache(), wait_read()]
 }
 
-fn session_context() -> (Observation, ObservationKey, Rev, Sent) {
+fn chat_context() -> (Observation, ObservationKey, Rev, Sent) {
     let context =
         ContextUsage { used_tokens: 1, max_tokens: 2, model_tokens: None, max_set_by: None, parts: Vec::new() };
     (
-        Observation::SessionContext {
-            session_id: "s".into(),
+        Observation::ChatContext {
+            chat_id: "s".into(),
             context: Observed::AsOf { value: context, as_of_ms: 1_000 },
             rev: Rev::new(21),
         },
-        ObservationKey::SessionContext { session_id: "s".into() },
+        ObservationKey::ChatContext { chat_id: "s".into() },
         Rev::new(21),
-        Some(Level::Session { id: "s".into() }),
+        Some(Level::Chat { id: "s".into() }),
     )
 }
 
-fn session_goal() -> (Observation, ObservationKey, Rev, Sent) {
+fn chat_goal() -> (Observation, ObservationKey, Rev, Sent) {
     (
-        Observation::SessionGoal {
-            session_id: "s".into(),
+        Observation::ChatGoal {
+            chat_id: "s".into(),
             goal: Observed::AsOf { value: None, as_of_ms: 1_000 },
             rev: Rev::new(12),
         },
-        ObservationKey::SessionGoal { session_id: "s".into() },
+        ObservationKey::ChatGoal { chat_id: "s".into() },
         Rev::new(12),
-        Some(Level::Session { id: "s".into() }),
+        Some(Level::Chat { id: "s".into() }),
     )
 }
 
-fn session_todos() -> (Observation, ObservationKey, Rev, Sent) {
+fn chat_todos() -> (Observation, ObservationKey, Rev, Sent) {
     (
-        Observation::SessionTodos {
-            session_id: "s".into(),
+        Observation::ChatTodos {
+            chat_id: "s".into(),
             todos: Observed::AsOf { value: TodoList::default(), as_of_ms: 1_000 },
             rev: Rev::new(12),
         },
-        ObservationKey::SessionTodos { session_id: "s".into() },
+        ObservationKey::ChatTodos { chat_id: "s".into() },
         Rev::new(12),
-        Some(Level::Session { id: "s".into() }),
+        Some(Level::Chat { id: "s".into() }),
     )
 }
 
-fn session_tool_servers() -> (Observation, ObservationKey, Rev, Sent) {
+fn chat_tool_servers() -> (Observation, ObservationKey, Rev, Sent) {
     (
-        Observation::SessionToolServers {
-            session_id: "s".into(),
+        Observation::ChatToolServers {
+            chat_id: "s".into(),
             servers: Observed::AsOf { value: Vec::new(), as_of_ms: 1_000 },
             rev: Rev::new(22),
         },
-        ObservationKey::SessionToolServers { session_id: "s".into() },
+        ObservationKey::ChatToolServers { chat_id: "s".into() },
         Rev::new(22),
-        Some(Level::Session { id: "s".into() }),
+        Some(Level::Chat { id: "s".into() }),
     )
 }
 
-fn session_cache() -> (Observation, ObservationKey, Rev, Sent) {
+fn chat_cache() -> (Observation, ObservationKey, Rev, Sent) {
     let cache = ConversationCache { held: None, worth_telling: true };
     (
-        Observation::SessionCache {
-            session_id: "s".into(),
+        Observation::ChatCache {
+            chat_id: "s".into(),
             cache: Observed::AsOf { value: cache, as_of_ms: 1_000 },
             rev: Rev::new(13),
         },
-        ObservationKey::SessionCache { session_id: "s".into() },
+        ObservationKey::ChatCache { chat_id: "s".into() },
         Rev::new(13),
-        Some(Level::Hub),
+        Some(Level::Chat { id: "s".into() }),
     )
 }
 
@@ -315,14 +315,14 @@ fn wait_read() -> (Observation, ObservationKey, Rev, Sent) {
     };
     (
         Observation::WaitRead {
-            session_id: "s".into(),
+            chat_id: "s".into(),
             wait: "a".into(),
             read: Observed::AsOf { value: read, as_of_ms: 1 },
             rev: Rev::new(14),
         },
-        ObservationKey::WaitRead { session_id: "s".into(), wait: "a".into() },
+        ObservationKey::WaitRead { chat_id: "s".into(), wait: "a".into() },
         Rev::new(14),
-        Some(Level::Session { id: "s".into() }),
+        Some(Level::Chat { id: "s".into() }),
     )
 }
 

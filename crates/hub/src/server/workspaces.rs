@@ -1,52 +1,56 @@
+use protocol::client::chat_lists::{WorkspaceChange, WorkspaceIndex};
 use protocol::client::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade};
-use protocol::client::titles::RenameOutcome;
+use protocol::client::titles::RenameRefusal;
 use protocol::client::workspaces::{
-    RunningSetup, SetupProgress, SkipSetupRefusal, WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename,
-    WorkspaceRestore, Workspaces,
+    DetailChange, SkipSetupRefusal, WorkspaceArchive, WorkspaceDetail, WorkspaceRegenerateTitle, WorkspaceRename,
+    WorkspaceRestore, WorkspaceTerminals, Workspaces,
 };
 use protocol::client::{ApiError, ErrorCode, Outcome};
-use protocol::model::{SetupAttempt, Workspace, WorkspaceId};
-use rrpc::{Change, Context, Error, Feed, HandlerResult, Message};
-use tokio::sync::watch;
+use protocol::model::{SetupAttempt, WorkspaceId};
+use rrpc::{Context, Feed, HandlerResult, Message};
 
-use super::chats::gone;
 use super::lists::failure;
 use super::rpc::Service;
 use crate::hub::Counted;
-use crate::lifecycle::View;
 use crate::store::TitleTarget;
 
 impl Workspaces for Service {
-    async fn rename(&self, cx: Context, request: WorkspaceRename) -> HandlerResult<RenameOutcome> {
+    async fn list(&self, cx: Context) -> rrpc::Result<Feed<WorkspaceIndex, WorkspaceChange>> {
+        self.workspace_list(cx).await
+    }
+
+    async fn detail(&self, cx: Context, id: WorkspaceId) -> rrpc::Result<Feed<WorkspaceDetail, DetailChange>> {
+        self.workspace_detail(cx, id).await
+    }
+
+    async fn terminals(
+        &self,
+        cx: Context,
+        id: WorkspaceId,
+    ) -> rrpc::Result<Feed<WorkspaceTerminals, WorkspaceTerminals>> {
+        self.workspace_terminals(cx, id).await
+    }
+
+    async fn rename(&self, cx: Context, request: WorkspaceRename) -> HandlerResult<Result<(), RenameRefusal>> {
         self.rename_title(cx, TitleTarget::Workspace(request.id), &request.title).await
     }
 
     async fn create(&self, cx: Context, request: NewWorkspaceCreate) -> HandlerResult<Outcome<NewWorkspaceMade>> {
-        self.change_workspace(cx, Box::pin(self.hub.new_workspace_create(request))).await
+        self.change_workspace(cx, Box::pin(self.hub.new_workspace_create(self.access.key.clone(), request))).await
     }
 
-    async fn archive(&self, cx: Context, request: WorkspaceArchive) -> HandlerResult<Outcome<Workspace>> {
-        self.change_workspace(cx, Box::pin(self.hub.workspace_archive(request.id, request.force))).await
+    async fn archive(&self, cx: Context, request: WorkspaceArchive) -> HandlerResult<Outcome<()>> {
+        #[cfg(feature = "testing")]
+        self.wait_reply(cx.method().name).await;
+        self.change_workspace(cx, async { self.hub.workspace_archive(request.id, request.force).await.map(drop) }).await
     }
 
-    async fn restore(&self, cx: Context, request: WorkspaceRestore) -> HandlerResult<Outcome<Workspace>> {
-        self.change_workspace(cx, Box::pin(self.hub.workspace_restore(request.id))).await
+    async fn restore(&self, cx: Context, request: WorkspaceRestore) -> HandlerResult<Outcome<()>> {
+        self.change_workspace(cx, async { self.hub.workspace_restore(request.id).await.map(drop) }).await
     }
 
-    async fn regenerate_title(
-        &self,
-        cx: Context,
-        request: WorkspaceRegenerateTitle,
-    ) -> HandlerResult<Outcome<Workspace>> {
-        self.change_workspace(cx, self.hub.workspace_regenerate_title(request.id)).await
-    }
-
-    async fn running_setup(&self, _cx: Context, id: WorkspaceId) -> rrpc::Result<Feed<SetupProgress, SetupProgress>> {
-        self.access.registered()?;
-        let owner = self.hub.workspace_lifecycle(&id).await.map_err(|e| gone(&e.into()))?;
-        let mut view = owner.view();
-        let current = progress(&mut view);
-        Ok(Feed::new(current, 0).follow(Watching { service: self.clone(), view, current, sent: 0 }))
+    async fn regenerate_title(&self, cx: Context, request: WorkspaceRegenerateTitle) -> HandlerResult<Outcome<()>> {
+        self.change_workspace(cx, async { self.hub.workspace_regenerate_title(request.id).await.map(drop) }).await
     }
 
     async fn skip_setup(
@@ -77,38 +81,5 @@ impl Service {
         let result = change.await;
         self.access.authorize()?;
         cx.reply(result.into())
-    }
-}
-
-fn progress(view: &mut watch::Receiver<View>) -> SetupProgress {
-    let view = view.borrow_and_update();
-    let running = |attempt| RunningSetup { attempt, skipping: view.skipping_setup() };
-    SetupProgress { running: view.setup_attempt().map(running) }
-}
-
-struct Watching {
-    service: Service,
-    view: watch::Receiver<View>,
-    current: SetupProgress,
-    sent: u64,
-}
-
-impl rrpc::FeedSource<SetupProgress> for Watching {
-    async fn next(&mut self) -> rrpc::Result<Change<SetupProgress>> {
-        let mut revoked = self.service.access.revoked().clone();
-        loop {
-            tokio::select! {
-                biased;
-                ended = revoked.wait_for(|v| *v) => return Err(if ended.is_ok() { Error::Unauthorized } else { Error::Unavailable }),
-                changed = self.view.changed() => changed.map_err(|_| Error::Disconnected)?,
-            }
-            let now = progress(&mut self.view);
-            if now != self.current {
-                self.service.access.registered()?;
-                self.current = now;
-                self.sent += 1;
-                return Ok(Change::Value { value: now, through: self.sent });
-            }
-        }
     }
 }

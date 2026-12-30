@@ -1,4 +1,4 @@
-//! No session exists yet to add its files to, so they're kept apart from every session's.
+//! No chat exists yet to add its files to, so they're kept apart from every chat's.
 
 #[cfg(test)]
 use protocol::attachment::Attachment;

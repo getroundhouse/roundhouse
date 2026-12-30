@@ -12,6 +12,7 @@ pub struct Change {
     pub view: View,
     /// The workspace's record changed, so clients need to hear.
     pub announce: bool,
+    pub(crate) setup_changed: bool,
     pub warning: Option<Risks>,
     pub news: Judged,
 }
@@ -70,7 +71,7 @@ impl Running {
     pub(crate) async fn start(
         store: Arc<Store>,
         id: WorkspaceId,
-        sessions: WorkspaceChats,
+        schedulers: WorkspaceChats,
     ) -> Result<Self, SubmitError> {
         let reader = store.clone();
         let workspace = id.clone();
@@ -86,7 +87,7 @@ impl Running {
                 let stop = published.borrow().stopping();
                 if stop && !stopping {
                     // A failure is tried again at the next input, since the workspace waits for every chat.
-                    if let Err(error) = sessions.wake(&store, &id, chats.clone()).await {
+                    if let Err(error) = schedulers.wake(&store, &id, chats.clone()).await {
                         tracing::warn!(name: "workspace.wake_failed", workspace = %id, %error, "Couldn't wake the chats to stop");
                     } else {
                         stopping = true;
@@ -106,7 +107,7 @@ impl Running {
                     },
                 };
                 let (writer, workspace) = (store.clone(), id.clone());
-                let scheduled = sessions.clone();
+                let scheduled = schedulers.clone();
                 let changed = blocking(move || {
                     let fresh =
                         matches!(input, Input::Observed(_, Evidence::Inspected { .. })).then(|| scheduled.fresh());

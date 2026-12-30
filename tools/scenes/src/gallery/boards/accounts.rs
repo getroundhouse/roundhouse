@@ -6,7 +6,7 @@ use test_hub::TestHub;
 use super::common::{AGENTS, CODEX, OPEN, PREFS, SELECT, SMALL, STUDIO, page};
 use super::{Screen, Step, worlds};
 
-const CLAUDE_SETTINGS: &[Step] = &[Step::ClientSeven, SELECT, OPEN, AGENTS, PREFS, Step::WaitFor("skip-checks")];
+const CLAUDE_SETTINGS: &[Step] = &[SELECT, OPEN, AGENTS, PREFS, Step::WaitFor("skip-checks")];
 const PERSONAL: Step = Step::Click("account-claude-login-0002");
 const CONNECT: Step = Step::Click("accounts-connect");
 const FORM: Step = Step::WaitFor("accounts-panel");
@@ -22,7 +22,7 @@ pub(super) const EXAMPLES: &[Screen] = &[
     page(
         "agents-settings-small",
         worlds::accounts,
-        &[Step::ClientSeven, SELECT, OPEN, AGENTS, SMALL, PREFS, Step::WaitFor("skip-checks")],
+        &[SELECT, OPEN, AGENTS, SMALL, PREFS, Step::WaitFor("skip-checks")],
     ),
     page("agents-blocked", worlds::accounts::expired_work, &[SELECT, OPEN, AGENTS]),
     page("agents-blocked-settings", worlds::accounts::expired_work, CLAUDE_SETTINGS),
@@ -39,16 +39,11 @@ pub(super) const EXAMPLES: &[Screen] = &[
     page("agents-connect", worlds::accounts, &[SELECT, OPEN, AGENTS, CONNECT, FORM]),
     page("agents-empty-settings", worlds::conversation, CLAUDE_SETTINGS),
     page("agents-skip-checks", skip_checks, CLAUDE_SETTINGS),
-    page(
-        "agents-team",
-        team,
-        &[Step::ClientSeven, SELECT, STUDIO, OPEN, AGENTS, CODEX, PREFS, Step::WaitFor("codex-apps")],
-    ),
+    page("agents-team", team, &[SELECT, STUDIO, OPEN, AGENTS, CODEX, PREFS, Step::WaitFor("codex-apps")]),
     page(
         "agents-team-picker",
         team,
         &[
-            Step::ClientSeven,
             SELECT,
             STUDIO,
             OPEN,

@@ -3,11 +3,10 @@
 use gpui_kit::px;
 use protocol::event::EventBody;
 use protocol::model::{
-    CommentId, CommentRange, CommitId, DiffComment, DiffSide, FileContents, GitDiff, LineSpan, Rev, SessionStatus,
-    WorktreeFiles,
+    CommentId, CommentRange, CommitId, DiffComment, DiffSide, FileContents, GitDiff, LineSpan, Rev, WorktreeFiles,
 };
-use test_hub::TestHub;
 use test_hub::events::text;
+use test_hub::{TestHub, Turn};
 
 use super::super::frame::{COMPOSER, FILE};
 use super::super::patch;
@@ -115,7 +114,7 @@ fn removed() -> TestHub {
 fn timetable(events: Vec<EventBody>, comment: Option<(DiffSide, u32, &str)>) -> TestHub {
     let hub = TestHub::new();
     let focus = worlds::sidebar(&hub);
-    hub.chat(&focus, SessionStatus::Idle, events);
+    hub.chat(&focus, Turn::Idle, events);
     hub.set_worktree(WorktreeFiles { paths: vec![PATH.into()], folders: vec![], truncated: false });
     hub.set_base_file(PATH, FileContents::Text { text: format!("{BEFORE}{OLD}{AFTER}"), version: None });
     hub.update_all_files(|files| files.worktree_texts.write(PATH, &format!("{BEFORE}{NEW}{AFTER}")));

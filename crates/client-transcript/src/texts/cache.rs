@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use ::transcript::markdown::images_apart;
 use at::{Among, Of, Place, TextAt};
-use client_core::session_log::SessionLog;
+use client_core::transcript_log::TranscriptLog;
 use element::ProseElement;
 use gpui_kit::{AnyElement, App, ElementId, IntoElement, Task};
 use moves::Places;
@@ -267,7 +267,7 @@ impl Texts {
     /// Lets go of the texts of events the log no longer has loaded, but for those in `selected`, so a copy still has
     /// them. The subagent tab's head and foot are kept with the tab, and the end of the chat keeps the few it drew most
     /// recently, as `moves` says.
-    pub(crate) fn let_go(&self, log: &SessionLog, selected: Option<&RangeInclusive<TextAt>>) {
+    pub(crate) fn let_go(&self, log: &TranscriptLog, selected: Option<&RangeInclusive<TextAt>>) {
         let loaded = |at: &TextAt| match at.of {
             Of::Event(seq) => log.row_of(seq).is_some(),
             Of::Head | Of::Tail | Of::Foot | Of::Document(_) => true,

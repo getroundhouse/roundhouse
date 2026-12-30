@@ -77,7 +77,7 @@ impl Read {
 
     async fn run(&self, caller: &Caller<'_>, params: &Map<String, Value>) -> Result<Value, Value> {
         let input = self.input(params)?;
-        let (hub, session) = (caller.hub, caller.session);
+        let (hub, key) = (caller.hub, &caller.chat);
         let project_id = input.project_link("project")?;
         if let Some(id) = project_id.clone()
             && !hub.blocking(move |store| store.has_project(&id)).await.map_err(|e| problem("project", &e))?
@@ -92,12 +92,12 @@ impl Read {
             Kind::Projects => projects::list(caller, input.project_link("after")?).await,
             Kind::Sections => super::sections::list(caller, input.field("after")?).await,
             Kind::List => {
-                let page = hub.agent_workspaces(session, input.list(project_id)?).await.map_err(workspace_error)?;
+                let page = hub.agent_workspaces(key, input.list(project_id)?).await.map_err(workspace_error)?;
                 Ok(workspaces::list(&page))
             }
             Kind::Workspace => {
-                let read = ReadWorkspace { workspace: input.workspace(&session.workspace_id)? };
-                let workspace = hub.agent_workspace(session, read).await.map_err(workspace_error)?;
+                let read = ReadWorkspace { workspace: input.workspace(&key.workspace_id)? };
+                let workspace = hub.agent_workspace(key, read).await.map_err(workspace_error)?;
                 Ok(workspaces::workspace(&workspace))
             }
             Kind::Diff => {
@@ -106,9 +106,9 @@ impl Read {
                 files::diff(result, &read)
             }
             Kind::Chat => {
-                let read = ReadChat { chat: input.chat(&session.id)? };
+                let read = ReadChat { chat: input.chat(&key.chat_id)? };
                 let chat = hub.agent_chat(read).await.map_err(chat_error)?;
-                let can_answer = chat.standing.chat != session.id
+                let can_answer = chat.standing.chat != key.chat_id
                     && chat.waiting.iter().any(|a| matches!(a, ApprovalRead::ChatQuestions { .. }))
                     && hub.ready_workspace(&chat.workspace).await.is_ok();
                 Ok(chats::chat(&chat, can_answer))
@@ -116,7 +116,7 @@ impl Read {
             Kind::Telemetry(kind) => telemetry::read(caller, &input, kind).await,
             Kind::Diagnostics => diagnostics::current(caller, &input).await,
             Kind::Transcript => {
-                let read = match input.transcript(&session.id)? {
+                let read = match input.transcript(&key.chat_id)? {
                     Transcript::Events { messages } => return diagnostics::events(caller, &input, messages).await,
                     Transcript::Prompts(request) => hub.agent_prompts(request).await,
                     Transcript::Conversation(request) => hub.agent_transcript(request).await,

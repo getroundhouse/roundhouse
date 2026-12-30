@@ -16,7 +16,7 @@ use crate::hub::tests::NO_GITHUB;
 use crate::hub::{HubDirs, LeftAtWork};
 use crate::incoming::Endpoints;
 use crate::provider_set::ProviderSet;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{InstanceStage, Store};
 use crate::timers::Timers;
 
@@ -95,7 +95,7 @@ impl Provider for Fake {
 fn hub_with(dir: &Path, fake: Fake) -> (Arc<Hub>, Arc<Fake>) {
     let fake = Arc::new(fake);
     let providers = ProviderSet::only(fake.clone());
-    let store = Arc::new(store_with_session(dir));
+    let store = Arc::new(store_with_chat(dir));
     store.register_providers(&["fake", "gone"]).unwrap();
     let github = Github::new(github::GithubConfig::at(NO_GITHUB.to_string()));
     let endpoints = Arc::new(Endpoints::in_dir(dir, Arc::clone(&store)));

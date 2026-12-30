@@ -49,7 +49,7 @@ impl Transcript {
     pub(crate) fn load_picture(&mut self, seq: Option<Seq>, attachment: Attachment, cx: &mut Context<Self>) {
         let id = attachment.id;
         let round = self.hub.round();
-        let read = self.hub.start_reading_attachment(self.session_id.clone(), id.clone());
+        let read = self.hub.start_reading_attachment(self.chat_id.clone(), id.clone());
         cx.spawn(async move |this, cx| {
             let picture = match (attachment.media_type.bitmap(), read.recv().await) {
                 (Some(bitmap), Ok(bytes)) => {

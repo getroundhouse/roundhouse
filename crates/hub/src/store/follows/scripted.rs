@@ -6,9 +6,9 @@ use hub_scheduling::testing::running;
 use protocol::capability::Claimed;
 use protocol::capability::settings::Settings;
 use protocol::event::{EventBody, TurnOutcome};
-use protocol::model::{ClientMessageId, RunId, Seq, SessionId, StoppedBy, WorkspaceId};
+use protocol::model::{ChatId, ClientMessageId, RunId, Seq, StoppedBy, WorkspaceId};
 use protocol::prompt::PromptFrom;
-use protocol::worker::sessions::{TurnEnd, WorkerEvent};
+use protocol::worker::executions::{TurnEnd, TurnId, WorkerEvent};
 use rrpc::{Event, SourceId};
 
 use super::Judged;
@@ -30,7 +30,7 @@ impl Store {
     /// Has the chat's worker say that a turn is under way, unless it has said something already. The agent can ask
     /// questions.
     pub(crate) fn meets_its_worker(&self, chat: &str) {
-        if self.saved_session(&chat.into()).unwrap().cursor.is_none() {
+        if self.saved_schedule(&chat.into()).unwrap().cursor.is_none() {
             let mut execution = running();
             let capabilities = execution.run.as_mut().and_then(|run| run.capabilities.as_mut());
             capabilities.expect("it has started").asking.chat_questions = Some(Claimed {});
@@ -51,9 +51,9 @@ impl Store {
     /// `value` as the next event the chat's worker sends.
     pub(crate) fn worker_event(&self, chat: &str, value: WorkerEvent) -> Event<WorkerEvent, u64> {
         let first = SourceId { source: [1; 16], generation: [1; 16] };
-        let read = self.saved_session(&chat.into()).unwrap().cursor;
+        let read = self.saved_schedule(&chat.into()).unwrap().cursor;
         let (source, read) = read.map_or((first, 0), |cursor| (cursor.source, cursor.through));
-        Event { method: "Sessions.events".into(), source, position: read + 1, value }
+        Event { method: "Executions.events".into(), source, position: read + 1, value }
     }
 
     /// Hands `prompt` to the worker, which hasn't said whether its agent took it.
@@ -67,17 +67,17 @@ impl Store {
     }
 
     /// The person changes the settings while no agent has to agree.
-    pub(crate) fn configures(&self, chat: &SessionId, settings: &Settings) -> Result<(), StoreError> {
+    pub(crate) fn configures(&self, chat: &ChatId, settings: &Settings) -> Result<(), StoreError> {
         self.configure(&mut Schedule::new(chat.clone()), settings, None)
     }
 
     fn runs_an_agent(&self, chat: &str) -> bool {
-        self.saved_session(&chat.into()).unwrap().execution.is_some_and(|execution| execution.run.is_some())
+        self.saved_schedule(&chat.into()).unwrap().execution.is_some_and(|execution| execution.run.is_some())
     }
 
     pub(crate) fn stops(&self, chat: &str) -> Committed {
         let running = self.runs_an_agent(chat);
-        plays(chat, |schedule| self.stop_session(schedule, StoppedBy::Person, running))
+        plays(chat, |schedule| self.stop_chat(schedule, StoppedBy::Person, running))
     }
 
     pub(crate) fn closes(&self, chat: &str, close: bool) -> Committed {
@@ -90,8 +90,8 @@ impl Store {
         let id = WorkspaceId::from(workspace);
         self.advance_workspace(&id, Input::ArchiveAnyway, None).unwrap().expect("it was ready");
         let mut told = self.advances(&id, Evidence::AdmissionClosed);
-        for chat in self.list_sessions(&id).unwrap() {
-            told.extend(plays(chat.id.as_str(), |schedule| self.stop_for_archive(schedule, false)).told);
+        for chat in self.chats_to_stop(&id).unwrap() {
+            told.extend(plays(chat.as_str(), |schedule| self.stop_for_archive(schedule, false)).told);
         }
         let rest = [
             Evidence::Drained,
@@ -134,6 +134,10 @@ impl Store {
 }
 
 pub(crate) fn turn_ended(outcome: TurnOutcome) -> WorkerEvent {
+    turn_result(1, outcome)
+}
+
+pub(crate) fn turn_result(number: u64, outcome: TurnOutcome) -> WorkerEvent {
     let end = TurnEnd {
         outcome,
         errors: Vec::new(),
@@ -146,5 +150,5 @@ pub(crate) fn turn_ended(outcome: TurnOutcome) -> WorkerEvent {
         only_compacted: false,
         request_failed: false,
     };
-    WorkerEvent::TurnEnded { run: RunId::new(1), turn: None, end: Box::new(end) }
+    WorkerEvent::TurnEnded { turn: TurnId { run: RunId::new(1), number }, end: Box::new(end) }
 }

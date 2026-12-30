@@ -1,17 +1,17 @@
-//! A start `store_with_session`'s chat `s` asked for, of `w-lisbon`, at each step of its making.
+//! A start `store_with_chat`'s chat `s` asked for, of `w-lisbon`, at each step of its making.
 
 use std::path::Path;
 
 use protocol::attachment::{Attachment, MediaType};
 use protocol::fixtures::start_follow;
 use protocol::model::{
-    AgentKind, AskKey, FollowEnd, FollowEnded, RunId, SessionId, SetupStatus, StartedBy, Workspace, WorkspaceId,
+    AgentKind, AskKey, ChatId, FollowEnd, FollowEnded, RunId, SetupStatus, StartedBy, Workspace, WorkspaceId,
     WorkspaceStatus,
 };
-use protocol::worker::sessions::{PromptFailure, WorkerEvent};
+use protocol::worker::executions::{PromptFailure, WorkerEvent};
 
 use super::super::{PendingStart, StartRecorded};
-use crate::store::tests::{idle_session, store_with_session};
+use crate::store::tests::{new_chat, store_with_chat};
 use crate::store::{Judged, Store, WorkspacePlacement};
 
 pub(super) fn lisbon() -> Workspace {
@@ -20,7 +20,7 @@ pub(super) fn lisbon() -> Workspace {
         branch: "lisbon".into(),
         status: WorkspaceStatus::Creating,
         setup: SetupStatus::NotStarted,
-        started_by: StartedBy::Session { session_id: "s".into(), call: Some("toolu_f".into()) },
+        started_by: StartedBy::Chat { chat_id: "s".into(), call: Some("toolu_f".into()) },
         ..protocol::fixtures::workspace("w-lisbon")
     }
 }
@@ -38,7 +38,7 @@ pub(super) fn start() -> PendingStart {
         origin: None,
         effort: None,
         mode: None,
-        session: None,
+        chat: None,
     }
 }
 
@@ -62,7 +62,7 @@ fn record_carrying(store: &Store, workspace: &Workspace, call: &str, files: Vec<
     store.record_start(workspace, &placement, &start, &follow, &key(call)).unwrap()
 }
 
-/// `store_with_session`'s chat `s` started `w-lisbon`, which is being made.
+/// `store_with_chat`'s chat `s` started `w-lisbon`, which is being made.
 pub(super) fn started(dir: &Path) -> Store {
     started_with(dir, Vec::new())
 }
@@ -73,7 +73,7 @@ pub(super) fn started_carrying_notes(dir: &Path) -> Store {
 }
 
 fn started_with(dir: &Path, files: Vec<Attachment>) -> Store {
-    let store = store_with_session(dir);
+    let store = store_with_chat(dir);
     let recorded = record_carrying(&store, &lisbon(), "toolu_f", files);
     assert!(matches!(recorded, Some(StartRecorded::Started { .. })), "{recorded:?}");
     store
@@ -83,7 +83,7 @@ pub(super) fn lisbon_id() -> WorkspaceId {
     "w-lisbon".into()
 }
 
-pub(super) fn chat() -> SessionId {
+pub(super) fn chat() -> ChatId {
     "s-lisbon".into()
 }
 
@@ -99,9 +99,8 @@ pub(super) fn made(store: &Store) {
 /// Made, with its chat `s-lisbon`, before it's kept as the start's.
 pub(super) fn with_a_chat(store: &Store) {
     made(store);
-    let mut chat = idle_session(1);
-    (chat.session.id, chat.session.workspace_id) = (self::chat(), lisbon_id());
-    store.insert_session(&chat, None).unwrap();
+    let chat = new_chat(chat().as_str(), lisbon_id().as_str());
+    store.create_chat(&chat, crate::store::Creation::Seed).unwrap().unwrap();
 }
 
 /// Made, with its chat `s-lisbon` kept as the start's, before the prompt is sent.
@@ -123,7 +122,7 @@ pub(super) fn with_its_prompt_on_its_way(store: &Store) {
 }
 
 pub(super) fn takes(store: &Store) -> Judged {
-    let taken = WorkerEvent::PromptAccepted { prompt: start().prompt_id(), run: RunId::new(1), turn: None };
+    let taken = WorkerEvent::PromptAccepted { prompt: start().prompt_id(), run: RunId::new(1) };
     store.hears("s-lisbon", taken).told
 }
 

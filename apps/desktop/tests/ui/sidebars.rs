@@ -1,8 +1,8 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, Pixels, SharedString, TestAppContext, point, px, size};
-use protocol::model::{SessionStatus, WorkspaceId};
-use test_hub::TestHub;
+use protocol::model::WorkspaceId;
+use test_hub::{TestHub, Turn};
 
 use crate::support::Ui;
 
@@ -17,7 +17,7 @@ fn with_two_workspaces(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, WorkspaceId
     let project = hub.project("signals");
     let workspaces = ["ledger", "points"].map(|name| hub.workspace(&project, name));
     for workspace in &workspaces {
-        hub.chat(workspace, SessionStatus::Idle, Vec::new());
+        hub.chat(workspace, Turn::Idle, Vec::new());
     }
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the sidebar of changes", |ui| ui.has(RIGHT_EDGE));
@@ -357,7 +357,9 @@ fn either_sidebar_can_open_over_the_chat_without_changing_which_stay_open(cx: &m
     ui.press("secondary-b");
     assert!(ui.has("sidebar-add") && !ui.has(LEFT_EDGE) && !ui.has("sidebar-tab-changes"));
     ui.click(SharedString::from(format!("workspace-{other}")));
-    ui.wait("the selected workspace", |ui| ui.view().selected() == Some(&other) && !ui.has("sidebar-add"));
+    ui.wait("the selected workspace", |ui| {
+        ui.view().selected() == Some(&other) && ui.transcript().is_some() && !ui.has("sidebar-add")
+    });
 
     resize(&mut ui, wide);
     assert!(!ui.has(LEFT_EDGE) && ui.has(RIGHT_EDGE));

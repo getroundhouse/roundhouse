@@ -1,10 +1,10 @@
 use super::{Body, Document, Item};
-use crate::event::{About, EventBody, SessionEvent};
+use crate::event::{About, ChatEvent, EventBody};
 
 impl Item {
-    pub fn event(&self, document: &Document) -> SessionEvent {
-        SessionEvent {
-            session_id: document.chat.clone(),
+    pub fn event(&self, document: &Document) -> ChatEvent {
+        ChatEvent {
+            chat_id: document.chat.clone(),
             seq: self.order.id.seq,
             ts_ms: self.recorded_at_ms,
             timing: self.timing,
@@ -122,7 +122,7 @@ impl Item {
                 launch_only,
                 recovered,
                 mode,
-                agent_session_id: None,
+                agent_conversation_id: None,
                 model: None,
                 cwd: None,
                 agent_version: None,

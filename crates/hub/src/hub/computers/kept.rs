@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use parking_lot::Mutex;
 use protocol::computer::{CommandResult, End, Refusal};
-use protocol::model::{ClientDevice, CommandId, SessionId};
+use protocol::model::{ChatId, ClientDevice, CommandId};
 use tokio::sync::watch;
 use tokio::time::{Instant, timeout_at};
 
@@ -22,7 +22,7 @@ pub(super) struct Commands(Mutex<HashMap<CommandId, Arc<Command>>>);
 
 pub(super) struct Command {
     pub(super) id: CommandId,
-    pub(super) chat: SessionId,
+    pub(super) chat: ChatId,
     pub(super) on: ClientDevice,
     pub(super) line: String,
     pub(super) folder: OnceLock<String>,
@@ -83,7 +83,7 @@ impl CommandState {
 }
 
 impl Command {
-    pub(super) fn new(id: CommandId, chat: SessionId, on: ClientDevice, line: String) -> Self {
+    pub(super) fn new(id: CommandId, chat: ChatId, on: ClientDevice, line: String) -> Self {
         Self {
             id,
             chat,
@@ -141,7 +141,7 @@ impl Commands {
     }
 
     /// Only the chat that requested a command can look it up.
-    pub(super) fn of(&self, chat: &SessionId, id: &CommandId) -> Option<Arc<Command>> {
+    pub(super) fn of(&self, chat: &ChatId, id: &CommandId) -> Option<Arc<Command>> {
         self.expire();
         self.0.lock().get(id).filter(|command| command.chat == *chat).cloned()
     }

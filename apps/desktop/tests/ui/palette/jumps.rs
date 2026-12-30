@@ -3,10 +3,10 @@
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::client::records::{ArchiveChange, ChangeArchive};
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{Seq, SessionStatus};
-use test_hub::TestHub;
+use protocol::event::{ChatEvent, EventBody};
+use protocol::model::Seq;
 use test_hub::events::{finished_turn, start_turn, taken, text, turn, user_prompt, within};
+use test_hub::{TestHub, Turn};
 
 use crate::finding::FRAME;
 use crate::support::{Ui, archive_elsewhere, one_chat, open_on_the_chat, with_a_chat};
@@ -15,8 +15,8 @@ fn long() -> String {
     Vec::from_fn(50, |i| format!("Block {i}.")).join("\n\n")
 }
 
-fn jump(cx: &mut TestAppContext, events: Vec<EventBody>) -> (Ui<'_>, TestHub, SessionEvent) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+fn jump(cx: &mut TestAppContext, events: Vec<EventBody>) -> (Ui<'_>, TestHub, ChatEvent) {
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let last = hub.events_from(&chat, Seq::default()).pop().unwrap();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.press("secondary-shift-k");
@@ -26,7 +26,7 @@ fn jump(cx: &mut TestAppContext, events: Vec<EventBody>) -> (Ui<'_>, TestHub, Se
     (ui, hub, last)
 }
 
-fn deliver(ui: &mut Ui<'_>, hub: &TestHub, last: &mut SessionEvent, body: EventBody) {
+fn deliver(ui: &mut Ui<'_>, hub: &TestHub, last: &mut ChatEvent, body: EventBody) {
     hub.following().send_after(last, body);
     ui.wait("the next event", |ui| {
         ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.log().through() >= last.seq && t.window_ready())
@@ -114,7 +114,7 @@ fn opening_a_match_in_a_workspace_deleted_since_the_search_says_it_s_gone(cx: &m
     let old = hub.workspace(&project, "maple");
     let mut events = Vec::new();
     turn(&mut events, user_prompt("keep this row"), [text("a", "Sure")]);
-    hub.chat(&old, SessionStatus::Idle, events);
+    hub.chat(&old, Turn::Idle, events);
     archive_elsewhere(&hub, &old);
     let current = with_a_chat(&hub, &project, "oak");
     let mut ui = Ui::open_on(cx, &hub);
@@ -146,9 +146,9 @@ fn previewing_a_closed_chat_does_not_reopen_it_until_enter(cx: &mut TestAppConte
     turn_ending_with(&mut events, user_prompt("What should happen?"), [text("a", answer)], replied(answer, 1, 0.01));
     turn(&mut events, user_prompt("Count."), (0..700).map(|i| text(&format!("m{i}"), "count")));
     turn(&mut events, user_prompt("An unrelated request."), [text("aside", "Keep this row in view.")]);
-    let closed = hub.chat(&workspace, SessionStatus::Idle, events);
+    let closed = hub.chat(&workspace, Turn::Idle, events);
     hub.close(&closed, 4);
-    let open = hub.chat(&workspace, SessionStatus::Idle, vec![]);
+    let open = hub.chat(&workspace, Turn::Idle, vec![]);
     let gate = waiting::Gate::closed();
     let held = gate.clone();
     let connect = hub.connector_allowing(move |request| {
@@ -166,14 +166,14 @@ fn previewing_a_closed_chat_does_not_reopen_it_until_enter(cx: &mut TestAppConte
     ui.press("secondary-shift-k");
     ui.input("keep this row");
     ui.wait("the final answer", |ui| ui.has("go-to-message"));
-    assert!(!hub.session(&closed).unwrap().is_open());
+    assert!(!hub.meta(&closed).is_open());
     assert_eq!(ui.active_chat(), open);
     ui.press("enter");
     ui.wait("the reopened chat before its history arrives", |ui| {
         ui.active_chat() == closed
             && ui
                 .transcript()
-                .is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.session_id() == &closed && t.event_at(2).is_none()))
+                .is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.chat_id() == &closed && t.event_at(2).is_none()))
     });
     gate.open();
     ui.wait("the rendered reply in the reopened chat", |ui| {

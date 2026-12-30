@@ -4,6 +4,11 @@ use protocol::model::Seq;
 use super::bench::Bench;
 
 impl Bench {
+    pub(super) fn bodies(&self) -> Vec<EventBody> {
+        let events = self.store.read_events(&"s".into(), Seq::FIRST, 100, u64::MAX, false).unwrap();
+        events.into_iter().map(|event| event.body).collect()
+    }
+
     /// What the chat's log says, with each prompt by its ID. An agent starting and the diagnostics are left out,
     /// since a delivery says as much.
     pub(super) fn log(&self) -> Vec<String> {
@@ -28,7 +33,7 @@ impl Bench {
                 format!("turn ended: {outcome:?}")
             } else if let EventBody::AgentExited { reason, .. } = body {
                 format!("agent exited: {reason:?}")
-            } else if let EventBody::AgentInit { agent_session_id: Some(id), .. } = body {
+            } else if let EventBody::AgentInit { agent_conversation_id: Some(id), .. } = body {
                 format!("{id} opened")
             } else if let EventBody::Notice { message, .. } = body {
                 message.clone()

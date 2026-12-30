@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use browser::{ContextId, TargetId};
-use protocol::model::{SessionId, WorkspaceId};
+use protocol::model::{ChatId, WorkspaceId};
 use tokio::time::Instant;
 
 use crate::browser_sessions::Closed;
@@ -36,7 +36,7 @@ fn with_sessions(count: usize, at: Instant) -> Table {
 
 #[test]
 fn each_chat_acts_on_its_own_tab_in_its_workspaces_session_until_it_switches_to_another() {
-    let (now, w, (a, b)) = (Instant::now(), workspace(0), (SessionId::from("a"), SessionId::from("b")));
+    let (now, w, (a, b)) = (Instant::now(), workspace(0), (ChatId::from("a"), ChatId::from("b")));
     let mut table = with_sessions(1, now);
     table.tab_opened(&w, &context("c0"), &b, target("t-b"));
     let mut replaced = with_sessions(1, now);
@@ -60,7 +60,7 @@ fn each_chat_acts_on_its_own_tab_in_its_workspaces_session_until_it_switches_to_
 fn at_eight_sessions_another_closes_the_one_used_longest_ago_and_each_of_its_chats_is_told_once() {
     let now = Instant::now();
     let mut table = with_sessions(AT_ONCE - 1, now);
-    let (w1, b) = (workspace(1), SessionId::from("b"));
+    let (w1, b) = (workspace(1), ChatId::from("b"));
     table.tab_opened(&w1, &context("c1"), &b, target("t-b"));
     let room_before = table.make_room();
     table.opened(workspace(AT_ONCE - 1), context("c-last"), now);

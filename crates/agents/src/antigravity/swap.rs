@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use protocol::capability::approvals::ApprovalMode;
 use protocol::event::{EventBody, NoticeLevel};
-use protocol::model::AgentSessionId;
+use protocol::model::AgentConversationId;
 use tokio::sync::watch;
 use tracing::Instrument as _;
 
@@ -48,7 +48,7 @@ async fn stop_current_for_swap(shared: &Shared) -> bool {
 
 async fn spawn_swapped_child(
     shared: &Arc<Shared>,
-    session_id: &AgentSessionId,
+    session_id: &AgentConversationId,
     target_mode: ApprovalMode,
 ) -> Result<(), AgentError> {
     let args = shared.context.args(target_mode)?;

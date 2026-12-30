@@ -1,4 +1,6 @@
 mod held;
+mod references;
+mod source;
 #[cfg(test)]
 mod tests;
 mod views;

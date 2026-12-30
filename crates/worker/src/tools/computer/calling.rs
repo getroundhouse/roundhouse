@@ -11,7 +11,7 @@ use super::Computers;
 use super::chats::Unanswered;
 use super::definitions::Tool;
 use super::input::action_of;
-use crate::HubLinkV7;
+use crate::HubLinkV8;
 use crate::tools::Caller;
 use crate::tools::input::Unread;
 use crate::tools::mcp::{Called, Code, RpcError};
@@ -20,7 +20,7 @@ use crate::tools::mcp::{Called, Code, RpcError};
 /// run the hub has yet to bind on a new link denies the call but leaves the helper alone.
 pub(crate) async fn call(
     computers: &Arc<Computers>,
-    link: Option<HubLinkV7>,
+    link: Option<HubLinkV8>,
     caller: &Caller,
     params: &Map<String, Value>,
 ) -> Result<Called, RpcError> {
@@ -36,7 +36,7 @@ pub(crate) async fn call(
         return Ok(Called::failed(Unanswered::NotRunning.to_string()));
     };
     let Some(hub) = link else { return Ok(Called::failed(Unanswered::Disconnected.to_string())) };
-    let permission = hub.computer_permission(caller.session_id.clone(), run).await;
+    let permission = hub.computer_permission(caller.chat_id.clone(), run).await;
     #[cfg(any(test, feature = "testing"))]
     computers.before_acting().await;
     let refusal = match permission {

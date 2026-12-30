@@ -73,7 +73,7 @@ pub fn pull_request_wait(id: &str) -> Follow {
     let requested = PullRequestSelection::try_from(vec![PullRequestNumber::try_from(7).unwrap()]).unwrap();
     Follow {
         id: id.into(),
-        session_id: "s".into(),
+        chat_id: "s".into(),
         workspace_id: "w".into(),
         call: Some(id.into()),
         started_at_ms: 1,
@@ -106,7 +106,7 @@ pub fn pull_request_wait(id: &str) -> Follow {
 pub fn start_follow(id: &str, workspace: &str) -> Follow {
     Follow {
         id: id.into(),
-        session_id: "s".into(),
+        chat_id: "s".into(),
         workspace_id: "w".into(),
         call: Some(format!("toolu_{id}").into()),
         started_at_ms: 1,

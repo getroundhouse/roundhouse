@@ -15,8 +15,8 @@ fn blank() -> TerminalShows {
     TerminalShows { size: TerminalSize { cols: 80, rows: 24 }, bytes: Vec::new() }
 }
 
-async fn listed(hub: &Hub) -> Vec<Terminal> {
-    let mut listed = hub.records_list().await.unwrap().terminals;
+fn listed(hub: &Hub) -> Vec<Terminal> {
+    let mut listed = hub.workspace_terminals(&"w".into());
     listed.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
     listed
 }
@@ -29,7 +29,7 @@ async fn a_hub_has_the_terminals_of_a_worker_that_runs_some_already() {
 
     hub.ensure_worker(&"w".into()).await.unwrap();
 
-    let listed = listed(&hub).await;
+    let listed = listed(&hub);
     let named: Vec<_> = listed.iter().map(|record| (record.id.as_str(), record.opened_at_ms)).collect();
     assert_eq!(named, [("t", 5)]);
     assert!(hub.open_terminal(&"t".into()).is_ok());
@@ -46,12 +46,12 @@ async fn terminals_stay_while_their_worker_isnt_connected() {
     let hub = &running.hub;
     let typed = TerminalTyped { id: "t".into(), typed: Typed::Text { text: "ls".into() } };
     let refused = hub.terminal_typed(typed).err().map(|e| e.code);
-    let meanwhile = listed(hub).await;
+    let meanwhile = listed(hub);
     hub.terminals_lost(&"w".into()).await;
 
     assert_eq!(refused, Some(ErrorCode::Unavailable));
     assert_eq!(meanwhile, [opened]);
-    assert_eq!(listed(hub).await, []);
+    assert_eq!(listed(hub), []);
 }
 
 #[tokio::test]
@@ -76,7 +76,7 @@ async fn the_list_of_a_worker_that_dials_again_replaces_what_the_hub_had() {
     };
     let now = ["again", "new", "t"].map(String::from).into_iter().zip([6, 7, kept.opened_at_ms]).collect::<Vec<_>>();
     let listed = waiting::task::wait_ok_async(|| async {
-        let listed = listed(&running.hub).await;
+        let listed = listed(&running.hub);
         if named(&listed) == now { Ok(listed) } else { Err(format!("{listed:?}")) }
     })
     .await;
@@ -104,6 +104,6 @@ async fn another_workspace_can_neither_take_nor_end_a_terminal() {
     waiting::task::wait("their next terminal", || hub.open_terminal(&"u".into()).is_ok()).await;
 
     assert_eq!(refused.map_err(|e| e.code), Err(ErrorCode::Conflict));
-    assert_eq!(listed(&hub).await[0], opened);
+    assert_eq!(listed(&hub)[0], opened);
     assert!(our_worker.asked::<TerminalStop>().is_empty());
 }

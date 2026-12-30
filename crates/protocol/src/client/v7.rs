@@ -21,13 +21,10 @@ pub trait ClientToHub:
     + crate::client::agent_catalog::AgentCatalog
     + crate::client::attachments::Attachments
     + crate::client::aws::Aws
-    + crate::client::chat_view::ChatViews
     + crate::client::github_accounts::GithubLogins
     + crate::client::hub::Hub
     + crate::client::telemetry::Telemetry
     + crate::client::updates::HubUpdates
-    + crate::client::session_records::ChatRecords
-    + crate::client::sessions::ReadMarks
     + crate::client::sidebar::Sidebar
     + crate::client::roundhouse_link::RoundhouseLink
     + crate::client::switches::HubSwitches
@@ -39,7 +36,11 @@ pub trait ClientToHub:
     + crate::client::proposals::Proposals
     + crate::client::providers::Providers
     + crate::client::transcripts::Transcripts
-    + crate::client::titles::Chats
+    + crate::client::chats::Chats
+    + crate::client::prompts::Prompts
+    + crate::client::chat_drafts::ChatDrafts
+    + crate::client::chat_controls::ChatControls
+    + crate::client::voice::Voice
     + crate::client::workspaces::Workspaces
     + crate::computer::services::ComputerAccess
 {
@@ -112,6 +113,28 @@ mod tests {
         assert_eq!(rename.timeout, Some(Duration::from_secs(3)));
         assert_eq!(spec.open_timeout, Duration::from_secs(3));
         assert_eq!(spec.read_timeout, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn chat_changes_are_bounded_commands_without_a_connection_wide_order() {
+        let spec = ClientToHub::spec();
+        for name in [
+            "Chats.create",
+            "Chats.ensure_open",
+            "Chats.close",
+            "Chats.reopen",
+            "ChatControls.choose_model",
+            "ChatControls.set_mode",
+            "ChatControls.assign_account",
+            "ChatControls.change_goal",
+            "ChatControls.reload_tool_server",
+            "Voice.start",
+        ] {
+            let method = spec.method(name).unwrap();
+            assert_eq!(method.kind, rrpc::Kind::Command, "{name}");
+            assert_eq!(method.timeout, Some(crate::client_to_hub::RPC_TIMEOUT), "{name}");
+            assert!(!method.ordered, "{name}");
+        }
     }
 
     #[test]

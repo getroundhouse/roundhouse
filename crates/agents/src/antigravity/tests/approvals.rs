@@ -10,6 +10,7 @@ use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
+use super::handoff::until;
 use super::harness::Harness;
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
@@ -143,6 +144,7 @@ async fn plan_mode_asks_permission_and_marks_denied_call_results() {
     let mut plan = Harness::new(&script, super::super::claims::plan(), Start::New { conversation: None });
     let agent = plan.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("plan it")).await.unwrap();
+    assert_eq!(until(&mut plan, "begin asking, not ready").await, ["idle, ready", "begin asking, not ready"]);
     let approval_id = loop {
         if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, request, about, .. }, .. } =
             plan.next().await
@@ -171,6 +173,7 @@ async fn plan_mode_asks_permission_and_marks_denied_call_results() {
         }
     }
     assert!(saw_denied, "rejected call result must carry Denied");
+    assert_eq!(until(&mut plan, "idle, ready").await, ["idle, ready"]);
     agent.stop().await;
 }
 

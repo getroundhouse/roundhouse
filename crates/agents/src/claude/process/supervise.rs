@@ -55,7 +55,6 @@ async fn watch(
     shared: Arc<Shared>,
     output: mpsc::Sender<AgentOutput>,
 ) -> bool {
-    super::execution::report(&shared).await;
     let (ended, stderr_tail) = loop {
         let normalizer = Normalizer::launched_with(options.tools.as_ref());
         let recovered = matches!(spec.start, Start::Resume { .. }) && recovery.seed.is_some();
@@ -191,8 +190,8 @@ async fn finish(
     *shared.stdin.lock().await = None;
     shared.pending_controls.lock().clear();
     // Whoever is giving a prompt or waiting on a cancel hears that nothing more will be said.
-    shared.state.lock().handoff = None;
-    shared.moved.send_replace(());
+    shared.state.lock().await.handoff = None;
+    shared.finished.send_replace(());
     drop(files);
     let held: Vec<_> = shared.held_output.lock().drain(..).collect();
     for item in held {
@@ -200,7 +199,7 @@ async fn finish(
     }
     let Some((code, signal)) = ended else { return false };
     // The CLI never took these, and nothing will now.
-    let untaken = shared.state.lock().compacts.untaken();
+    let untaken = shared.state.lock().await.compacts.untaken();
     for prompt in untaken {
         let _ = output.send(AgentOutput::event(EventBody::PromptDropped { prompt }, None)).await;
     }

@@ -8,7 +8,7 @@ use parking_lot::Mutex;
 use protocol::client::ApiError;
 use protocol::dialing::WorkerTicket;
 use protocol::model::InstanceId;
-use protocol::worker::v7::WorkerV7;
+use protocol::worker::v8::WorkerV8;
 use providers::{
     Capabilities, Feature, Instance, InstanceState, Provider, ProviderError, Size, WorkerBuilds, WorkerEnvironment,
     WorkerLiveness, WorkerReach,
@@ -183,7 +183,7 @@ impl ProviderAsked {
     }
 }
 
-/// In-memory [`Provider`] whose workers speak Worker 7 over `tokio::io::duplex`. The hub gets its end of each through
+/// In-memory [`Provider`] whose workers speak Worker 8 over `tokio::io::duplex`. The hub gets its end of each through
 /// [`ConnectWorker`].
 pub struct InMemoryProvider {
     name: String,
@@ -381,8 +381,8 @@ async fn connected(id: &InstanceId) -> rrpc::Result<(Stdio, Stdio)> {
     let ((worker_reads, worker_writes), (hub_reads, hub_writes)) = (split(worker), split(hub));
     let (key, limits) = (format!("key-of-{id}").into_bytes(), Limits::default());
     tokio::try_join!(
-        negotiate_profile::<WorkerV7>(worker_reads, worker_writes, Side::Initiator, b"the-hub".to_vec(), limits),
-        negotiate_profile::<WorkerV7>(hub_reads, hub_writes, Side::Responder, key, limits),
+        negotiate_profile::<WorkerV8>(worker_reads, worker_writes, Side::Initiator, b"the-hub".to_vec(), limits),
+        negotiate_profile::<WorkerV8>(hub_reads, hub_writes, Side::Responder, key, limits),
     )
 }
 

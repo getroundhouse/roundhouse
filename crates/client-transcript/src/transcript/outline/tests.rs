@@ -159,9 +159,11 @@ fn follow_news_and_steering_replies_stay_out_while_fresh_retries_stay_unnumbered
 #[test]
 fn a_prompt_from_another_chat_follows_that_chats_record_and_falls_back_when_missing() {
     use client_core::records::HubRecords;
-    use protocol::model::{Record, Rev, SessionStatus, Title};
+    use protocol::client::chat_lists::Work;
+    use protocol::client::chat_references::Reference;
+    use protocol::model::Title;
 
-    let from = PromptFrom::Session { session: "s".into() };
+    let from = PromptFrom::Chat { chat: "s".into() };
     let sent = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Keep the API"), from };
     let log = crate::fixtures::log([crate::fixtures::event(Seq::new(1), sent)]);
     let mut outline = Outline::default();
@@ -171,17 +173,16 @@ fn a_prompt_from_another_chat_follows_that_chats_record_and_falls_back_when_miss
     assert!(matches!(&lines[0].kind, Kind::Prompt { number: 1, sender: PromptSender::Chat(None), .. }));
 
     let mut held = HubRecords::default();
-    let mut chat = protocol::fixtures::session("s");
+    let mut chat = protocol::fixtures::chat_reference("s");
     let mut before = empty;
     for (rev, title, status) in [
-        (1, "Review errors", SessionStatus::Idle),
-        (2, "Check public names", SessionStatus::Idle),
-        (3, "Check public names", SessionStatus::Running),
+        (1, "Review errors", Work::Idle),
+        (2, "Check public names", Work::Idle),
+        (3, "Check public names", Work::Working),
     ] {
         chat.title = Title::tidied(title);
-        chat.status = status;
-        chat.rev = Rev::new(rev);
-        held.apply_record(Record::Session(chat.clone()));
+        chat.work = status;
+        held.apply_chip_references([(chat.id.clone(), Reference::Found(chat.clone()).into())].into());
         let now = held.snapshot();
         assert!(outline.names_changed(&before, &now), "rev {rev}");
         let lines = outline.read(&log, &now);

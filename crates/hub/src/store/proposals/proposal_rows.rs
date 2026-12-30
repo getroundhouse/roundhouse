@@ -1,8 +1,8 @@
 use protocol::client::listed::ProposalListing;
 use protocol::event::LinkedImage;
 use protocol::model::{
-    AnswerProblem, AskKey, ChatNews, ClientMessageId, ClientRequestId, Proposal, ProposalId, Proposed, Response,
-    RevisionNumber, RevisionStanding, SessionId, ToolUseId, Withdrawal,
+    AnswerProblem, AskKey, ChatId, ChatNews, ClientMessageId, ClientRequestId, Proposal, ProposalId, Proposed,
+    Response, RevisionNumber, RevisionStanding, ToolUseId, Withdrawal,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -65,7 +65,7 @@ pub(in super::super) fn take_back_answer_on(
 
 /// Tells the chat's followers of the revision its agent just wrote.
 fn written_on(tx: &Transaction<'_>, proposal: &Proposal, at_ms: i64) -> Result<Judged, StoreError> {
-    let mut told = inform_on(tx, &proposal.session_id, at_ms, || {
+    let mut told = inform_on(tx, &proposal.chat_id, at_ms, || {
         let (title, omitted_chars) = preview(&proposal.current.proposed.title);
         Ok(ChatNews::Proposed {
             proposal: proposal.id.clone(),
@@ -79,26 +79,26 @@ fn written_on(tx: &Transaction<'_>, proposal: &Proposal, at_ms: i64) -> Result<J
 }
 
 impl Store {
-    pub fn proposal_asked(&self, session_id: &SessionId, key: &AskKey) -> Result<Option<Proposal>, StoreError> {
+    pub fn proposal_asked(&self, chat_id: &ChatId, key: &AskKey) -> Result<Option<Proposal>, StoreError> {
         let conn = lock(&self.reader);
         let made = conn
             .query_row(
                 "SELECT id FROM proposals WHERE session_id = ? AND ask_key = ?",
-                params![session_id.as_str(), key.as_str()],
+                params![chat_id.as_str(), key.as_str()],
                 OneValue::read::<String>,
             )
             .optional()?;
         made.map(|id| proposal_on(&conn, &id.into())).transpose()
     }
 
-    /// Records the proposal, or returns the one its session's ask with `key` made already.
+    /// Records the proposal, or returns the one its chat's ask with `key` made already.
     pub fn insert_proposal(&self, proposal: &Proposal, key: &AskKey) -> Result<(Made<Proposal>, Judged), StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let earlier = tx
             .query_row(
                 "SELECT id FROM proposals WHERE session_id = ? AND ask_key = ?",
-                params![proposal.session_id.as_str(), key.as_str()],
+                params![proposal.chat_id.as_str(), key.as_str()],
                 OneValue::read::<String>,
             )
             .optional()?;
@@ -110,7 +110,7 @@ impl Store {
             params![
                 proposal.id.as_str(),
                 proposal.workspace_id.as_str(),
-                proposal.session_id.as_str(),
+                proposal.chat_id.as_str(),
                 key.as_str(),
                 proposal.created_at_ms,
             ],
@@ -195,7 +195,7 @@ impl Store {
         })
     }
 
-    /// Numbered one past the newest it has, unless its session's ask with `key` wrote one already, or the agent has
+    /// Numbered one past the newest it has, unless its chat's ask with `key` wrote one already, or the agent has
     /// withdrawn it.
     pub fn revise_proposal(
         &self,
@@ -278,14 +278,14 @@ impl Store {
 }
 
 /// Oldest first, each with its newest revision.
-pub(in crate::store) fn proposals_of(conn: &Connection, session_id: &SessionId) -> Result<Vec<Proposal>, StoreError> {
+pub(in crate::store) fn proposals_of(conn: &Connection, chat_id: &ChatId) -> Result<Vec<Proposal>, StoreError> {
     let proposals = conn
         .prepare_cached(&format!(
             "SELECT {} FROM {PROPOSAL_WITH_NEWEST}
                  WHERE p.session_id = ? ORDER BY p.created_at_ms, p.rowid",
             proposal_columns()
         ))?
-        .query_map([session_id.as_str()], proposal_from_row)?
+        .query_map([chat_id.as_str()], proposal_from_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     proposals.into_iter().map(|proposal| with_summaries(conn, proposal)).collect()
 }
@@ -295,7 +295,7 @@ impl Store {
     pub(crate) fn pending_proposals(
         &self,
         project: Option<&protocol::model::ProjectId>,
-    ) -> Result<std::collections::HashMap<SessionId, Vec<protocol::worker::reads::ProposalAt>>, StoreError> {
+    ) -> Result<std::collections::HashMap<ChatId, Vec<protocol::worker::reads::ProposalAt>>, StoreError> {
         use protocol::worker::reads::ProposalAt;
 
         use super::super::{ByColumn, columns};
@@ -312,8 +312,8 @@ impl Store {
         let c = Keys::at(0);
         let mut pending = std::collections::HashMap::new();
         while let Some(row) = rows.next()? {
-            let session = SessionId::from(row.at::<String>(c.session_id)?);
-            pending.entry(session).or_insert_with(Vec::new).push(ProposalAt {
+            let chat = ChatId::from(row.at::<String>(c.session_id)?);
+            pending.entry(chat).or_insert_with(Vec::new).push(ProposalAt {
                 proposal: row.at::<String>(c.id)?.into(),
                 revision: RevisionNumber(row.at(c.number)?),
             });
@@ -321,7 +321,7 @@ impl Store {
         Ok(pending)
     }
 
-    pub(crate) fn pending_for_agent(&self, id: &SessionId) -> Result<Vec<Proposal>, StoreError> {
+    pub(crate) fn pending_for_agent(&self, id: &ChatId) -> Result<Vec<Proposal>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!(
             "SELECT {} FROM {PROPOSAL_WITH_NEWEST}

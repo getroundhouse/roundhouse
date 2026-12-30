@@ -196,8 +196,8 @@ impl<W: Waiter> LinkedImages<W> {
         let (renderer, reading) = (cx.svg_renderer(), source.clone());
         let loading = cx.background_spawn(async move {
             let bytes = match reading {
-                Source::Kept { session, id } => hub.read_attachment(&session, &id).ok(),
-                Source::Video { session, id } => return video(VideoSource::Kept { hub, session, id }),
+                Source::Kept { chat, id } => hub.read_attachment(&chat, &id).ok(),
+                Source::Video { chat, id } => return video(VideoSource::Kept { hub, chat, id }),
                 Source::Worktree { workspace, path } => {
                     match hub
                         .call(WorkspaceFileRead { id: workspace.clone(), path: path.as_str().into() })

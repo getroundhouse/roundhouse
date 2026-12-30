@@ -1,11 +1,10 @@
 //! The worker sends a change of model as a report but the end of a turn as an event. They must arrive in order.
 
-use protocol::capability::settings::Settings;
 use protocol::event::{EventBody, TokenUsage};
 use protocol::model::{AgentKind, ModelName};
 use serde_json::json;
 
-use crate::support::{TestDaemon, git, wait_for_turn_end};
+use crate::support::{TestDaemon, git, reply_at};
 
 #[test]
 fn a_codex_reroute_reaches_the_chat_and_a_client_reading_only_the_finished_turn() {
@@ -42,9 +41,9 @@ fn a_codex_reroute_reaches_the_chat_and_a_client_reading_only_the_finished_turn(
 
     let repo = test_hub::add_checkout(&client, &daemon.repo());
     let workspace = test_hub::create_workspace(&client, &repo.id).unwrap();
-    let session = client.session_create(&workspace.id, AgentKind::Codex, Settings::default(), None).unwrap();
-    client.session_prompt(&session.id, "read the project", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    let chat = test_hub::create_chat(&client, &workspace.id, AgentKind::Codex);
+    client.chat_prompt(&chat, "read the project", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat, 1);
     let reports: Vec<_> = events
         .iter()
         .filter_map(|event| match &event.body {
@@ -60,8 +59,8 @@ fn a_codex_reroute_reaches_the_chat_and_a_client_reading_only_the_finished_turn(
     let end = events.iter().find(|event| matches!(event.body, EventBody::TurnEnded { .. })).unwrap();
     drop(client);
 
-    let (page, _) = daemon.client().session_read(&session.id, end.seq, 1, false).unwrap();
-    let EventBody::TurnEnded { models, reroutes, tokens, .. } = &page[0].body else { panic!("expected the card") };
+    let end = reply_at(&daemon, &chat, end.seq);
+    let EventBody::TurnEnded { models, reroutes, tokens, .. } = &end.body else { panic!("expected the card") };
     assert_eq!(reroutes.as_slice(), std::slice::from_ref(*route));
     assert_eq!(models, &[from, to]);
     assert_eq!(

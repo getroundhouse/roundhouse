@@ -1,9 +1,9 @@
-use protocol::model::{Record, Session, SessionId, Title, TitleSource, Workspace, WorkspaceId};
+use protocol::model::{ChatId, Title, TitleSource, Workspace, WorkspaceId};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
-use super::super::sessions::session_from_row;
 use super::super::workspaces::workspace_from_row;
-use super::super::{MadeByRequest, Saved, Store, StoreError, StoredSession, lock, text_of};
+use super::super::{MadeByRequest, Saved, Store, StoreError, lock, text_of};
+use crate::store::Chat;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retitle<'a> {
@@ -33,13 +33,13 @@ impl Store {
         self.retitle(TitleTarget::Workspace(id.clone()), title, how, workspace_from_row)
     }
 
-    pub fn retitle_session(
+    pub(crate) fn retitle_chat(
         &self,
-        id: &SessionId,
+        id: &ChatId,
         title: &Title,
         how: Retitle<'_>,
-    ) -> Result<Retitled<Session>, StoreError> {
-        self.retitle(TitleTarget::Chat(id.clone()), title, how, session)
+    ) -> Result<Retitled<Chat>, StoreError> {
+        self.retitle(TitleTarget::Chat(id.clone()), title, how, Chat::from_row)
     }
 
     fn retitle<T>(
@@ -52,21 +52,36 @@ impl Store {
         let mut writer = lock(&self.writer);
         let tx = writer.transaction()?;
         let result = target.write(&tx, title, how, from_row)?;
-        self.commit_rpc(tx, || match target {
-            TitleTarget::Workspace(id) => Saved::Workspace(id),
-            TitleTarget::Chat(id) => Saved::Session(id),
+        let workspace = match &target {
+            TitleTarget::Chat(id) if result.changed => Some(super::super::chats::workspace_of(&tx, id)?),
+            TitleTarget::Workspace(_) | TitleTarget::Chat(_) => None,
+        };
+        self.commit_rpc(tx, || match &target {
+            TitleTarget::Workspace(id) => Saved::Workspace(id.clone()),
+            TitleTarget::Chat(id) => Saved::Chat(id.clone()),
         })?;
+        if result.changed {
+            match target {
+                TitleTarget::Workspace(id) => self.workspace_row_changed(&id),
+                TitleTarget::Chat(id) => {
+                    if let Some(workspace) = workspace {
+                        self.chat_list_changed(&id, &workspace);
+                    }
+                }
+            }
+        }
         Ok(result)
     }
 }
 
-pub(super) fn session(row: &Row<'_>) -> rusqlite::Result<Session> {
-    session_from_row(row).map(|stored| stored.session)
+pub(crate) enum Renamed {
+    Workspace(Box<Workspace>),
+    Chat(Chat),
 }
 
 pub(crate) enum TitleTarget {
     Workspace(WorkspaceId),
-    Chat(SessionId),
+    Chat(ChatId),
 }
 
 struct Table<'a> {
@@ -79,17 +94,17 @@ struct Table<'a> {
 impl TitleTarget {
     fn table(&self) -> Table<'_> {
         match self {
+            Self::Chat(id) => Table { id: id.as_str(), name: "chats", kind: "chat", select: Chat::select },
             Self::Workspace(id) => {
                 Table { id: id.as_str(), name: "workspaces", kind: "workspace", select: Workspace::select }
             }
-            Self::Chat(id) => Table { id: id.as_str(), name: "chats", kind: "session", select: StoredSession::select },
         }
     }
 
-    pub(super) fn by_hand(&self, tx: &Transaction<'_>, title: &Title) -> Result<Retitled<Record>, StoreError> {
+    pub(super) fn by_hand(&self, tx: &Transaction<'_>, title: &Title) -> Result<Retitled<Renamed>, StoreError> {
         self.write(tx, title, Retitle::ByHand, |row| match self {
-            Self::Workspace(_) => workspace_from_row(row).map(Record::Workspace),
-            Self::Chat(_) => session(row).map(Record::Session),
+            Self::Workspace(_) => workspace_from_row(row).map(Box::new).map(Renamed::Workspace),
+            Self::Chat(_) => Chat::from_row(row).map(Renamed::Chat),
         })
     }
 

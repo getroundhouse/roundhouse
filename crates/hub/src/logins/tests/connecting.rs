@@ -8,10 +8,10 @@ use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::model::{Account, HubSettings, Reserve};
 
 use super::super::*;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 pub(super) fn logins_in(dir: &Path) -> (Arc<Logins>, Arc<Store>) {
-    let store = Arc::new(store_with_session(dir));
+    let store = Arc::new(store_with_chat(dir));
     (Arc::new(Logins::new(store.clone(), dir)), store)
 }
 

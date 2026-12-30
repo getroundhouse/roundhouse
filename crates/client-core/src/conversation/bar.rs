@@ -1,4 +1,5 @@
-use protocol::model::{DeviceId, Session};
+use protocol::client::chat_controls::{ChatControlState, ChatStatus};
+use protocol::model::DeviceId;
 use protocol::tail::Tail;
 
 use super::needs::Needs;
@@ -35,23 +36,29 @@ pub struct Bar {
 
 impl Bar {
     /// `this` is `None` on a client that isn't a device, such as the command line.
-    pub fn saw(&mut self, session: &Session, this: Option<&DeviceId>) {
-        match session.interaction.device() {
-            Some(device) if Some(&device.id) == this => self.had_it = true,
+    pub fn saw(&mut self, speaker: Option<&DeviceId>, this: Option<&DeviceId>) {
+        match speaker {
+            Some(device) if Some(device) == this => self.had_it = true,
             Some(_) => {}
             None => self.had_it = false,
         }
     }
 
     /// Call [`Self::saw`] with the record first.
-    pub fn shows(&self, session: &Session, tail: &Tail, this: Option<&DeviceId>, here: &HereNow) -> Shows {
-        let Some(device) = session.interaction.device() else {
+    pub fn shows(&self, chat: &ChatControlState, tail: &Tail, this: Option<&DeviceId>, here: &HereNow) -> Shows {
+        let Some(device) = chat.interaction.device() else {
             return Shows::Composer;
         };
-        let working = session
-            .status
-            .in_turn()
-            .then(|| Stage::Working { line: tail.covering.as_deref().map(|covering| covering.line.text.clone()) });
+        let working = match chat.activity.status {
+            ChatStatus::Preparing
+            | ChatStatus::Starting
+            | ChatStatus::Working
+            | ChatStatus::WaitingApproval
+            | ChatStatus::Stopping(false) => {
+                Some(Stage::Working { line: tail.covering.as_deref().map(|covering| covering.line.text.clone()) })
+            }
+            ChatStatus::Idle | ChatStatus::Failed | ChatStatus::Stopped | ChatStatus::Stopping(true) => None,
+        };
         if Some(&device.id) == this {
             // Until both are ready, the bar says what's missing, whatever the agent is doing.
             let stage = if !here.needs.ready() {

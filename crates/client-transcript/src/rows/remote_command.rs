@@ -64,7 +64,7 @@ fn opened(command: &Command, toggle: &Toggle, window: &Window, cx: &App) -> Div 
     let access = ChatAccess {
         id: toggle.key.element("access"),
         hub: toggle.shared.hub.clone(),
-        chat: toggle.shared.session.clone(),
+        chat: toggle.shared.chat.clone(),
         device: command.on.id.clone(),
         computer: Some(command.on.name.clone().into()),
         changed: Rc::new(move |cx| {

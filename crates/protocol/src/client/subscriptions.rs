@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ApiError;
-use crate::model::{Level, ProposalId, ReferenceAsk, Seq, SessionId, TerminalId, WorkspaceId};
+use crate::model::{Level, ProposalId, ReferenceAsk, TerminalId};
 
 /// A connection can show more chips than fit in a window, including those on a proposal page.
 pub const MOST_PROPOSALS_SHOWN: usize = 200;
@@ -37,16 +37,6 @@ impl Subscription {
 pub enum Subject {
     /// Sends a [`Listed::Hub`](super::listed::Listed::Hub), then every notice at the hub's level.
     Hub,
-    /// Sends a [`Listed::Workspace`](super::listed::Listed::Workspace), queued before the reply, then every notice at
-    /// the workspace's level.
-    Workspace { id: WorkspaceId },
-    /// Sends the session records, events from `from`, the tail, then each event, delta and notice at this level.
-    Session {
-        id: SessionId,
-        /// `None` starts at the first event.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        from: Option<LogFrom>,
-    },
     /// Sends `HubFrame::TerminalPicture` frames, the first fresh and whole, with at most one on its way at a time. Its
     /// shell's end comes as a `HubFrame::Terminal`.
     Terminal { id: TerminalId },
@@ -63,24 +53,12 @@ impl Subject {
     pub fn level(&self) -> Level {
         match self {
             Subject::Hub => Level::Hub,
-            Subject::Workspace { id } => Level::Workspace { id: id.clone() },
-            Subject::Session { id, .. } => Level::Session { id: id.clone() },
             Subject::Terminal { id } => Level::Terminal { id: id.clone() },
             Subject::Reference { reference } => Level::Reference { reference: reference.clone() },
             Subject::Proposal { id } => Level::Proposal { id: id.clone() },
             Subject::Unknown => Level::Unknown,
         }
     }
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(tag = "by", rename_all = "snake_case")]
-pub enum LogFrom {
-    /// Every event.
-    Seq { seq: Seq },
-    /// One a newer client sent, which the hub refuses as unsupported.
-    #[serde(other)]
-    Unknown,
 }
 
 /// Every start not refused is going, and every stop is done.
@@ -90,9 +68,8 @@ pub struct Subscribed {
     pub refused: Vec<Refused>,
 }
 
-/// `Unsupported` for a level or a `from` the hub doesn't know, `NotFound` for a workspace or a session it doesn't have
-/// or a terminal that isn't open, and `InvalidRequest` for an ID that follows something else, or for more issues and
-/// pull requests on one connection than [`MOST_REFERENCES_SHOWN`](super::github::MOST_REFERENCES_SHOWN).
+/// Unknown levels are unsupported. A missing terminal returns `NotFound`. A reused ID for another subject
+/// or a connection over its chip limit returns `InvalidRequest`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Refused {
     pub subscription_id: u64,

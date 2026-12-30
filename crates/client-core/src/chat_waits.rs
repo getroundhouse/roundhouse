@@ -1,59 +1,49 @@
 //! Why a chat's prompts and its Stop haven't gone yet, worded for the person. The hub decides all of it.
 
-use protocol::client::chat_view::{ChatStatus, ChatView, Failure, Hold, PromptState, PromptView, Waiting};
-use protocol::model::{QueuedPrompt, Seq, Session};
+use protocol::client::chat_controls::{ChatControlState, ChatStatus, Hold, Suspension, Waiting};
+use protocol::client::queue::Queue;
+use protocol::client::window::{PromptState, SentPrompt};
+use protocol::model::Seq;
 
 /// Whether the hub is still getting ready what the agent starts with. It's usually over in a moment, so it's worded
 /// only once it's `lasting`, which whoever shows it times.
-pub fn may_pass(view: &ChatView) -> bool {
-    view.waiting == Some(Waiting::Preparing)
+pub fn may_pass(view: &ChatControlState) -> bool {
+    view.delivery.waiting == Some(Waiting::Preparing)
 }
 
 /// What each prompt still on its way waits for, by its place in the transcript. One that should go in a moment has
 /// nothing to say. `agent` is what the person calls the chat's agent. See [`may_pass`] for `lasting`.
-pub fn of_prompts(view: &ChatView, agent: &str, lasting: bool) -> Vec<(Seq, String)> {
-    let mut sent = view.prompts.iter().filter_map(|prompt| match prompt {
-        PromptView::Sent { logged, state, .. } => Some((*logged, *state)),
-        PromptView::Queued(_) => None,
-    });
-    let Some((first, state)) = sent.next() else { return Vec::new() };
-    let what = match state {
+pub fn of_prompts(view: &ChatControlState, sent: &[SentPrompt], agent: &str, lasting: bool) -> Vec<(Seq, String)> {
+    let Some((first, rest)) = sent.split_first() else { return Vec::new() };
+    let what = match first.state {
         PromptState::Uncertain => Some(format!("confirmation from {agent}")),
         PromptState::Sending => None,
         PromptState::Pending => waited_for(view, agent, lasting),
     };
     let Some(what) = what else { return Vec::new() };
-    let behind = sent.map(|(logged, _)| (logged, "Waiting for the prompt before it".to_string()));
-    std::iter::once((first, format!("Waiting for {what}"))).chain(behind).collect()
-}
-
-/// The prompts the person can still change, in order.
-pub fn queued(view: &ChatView) -> impl Iterator<Item = &QueuedPrompt> {
-    view.prompts.iter().filter_map(|prompt| match prompt {
-        PromptView::Queued(prompt) => Some(prompt),
-        PromptView::Sent { .. } => None,
-    })
+    let behind = rest.iter().map(|prompt| (prompt.logged, "Waiting for the prompt before it".to_string()));
+    std::iter::once((first.logged, format!("Waiting for {what}"))).chain(behind).collect()
 }
 
 /// Why the queue doesn't move by itself. `None` while it only waits its turn.
-pub fn of_queue(view: &ChatView, agent: &str, lasting: bool) -> Option<String> {
-    queued(view).next()?;
-    let why = if matches!(view.status, ChatStatus::Stopping(_)) {
+pub fn of_queue(view: &ChatControlState, queue: &Queue, agent: &str, lasting: bool) -> Option<String> {
+    if queue.chat != view.id || queue.rows.is_empty() {
+        return None;
+    }
+    let why = if matches!(view.activity.status, ChatStatus::Stopping(_)) {
         "waiting for the agent to stop".to_string()
-    } else if matches!(view.status, ChatStatus::Stopped) {
+    } else if matches!(view.activity.status, ChatStatus::Stopped) {
         "waiting since the agent stopped".to_string()
-    } else if let Some(failure) = &view.suspended {
+    } else if let Some(failure) = &view.delivery.suspended {
         let since = match failure {
-            Failure::Turn { .. } => "the turn failed",
-            Failure::Launch { .. } => "the agent couldn’t start",
-            Failure::Exit { .. } => "the agent exited",
-            Failure::Interrupted => "the turn was interrupted",
-            Failure::Unknown => "something went wrong",
+            Suspension::Turn => "the turn failed",
+            Suspension::Launch => "the agent couldn’t start",
+            Suspension::Exit => "the agent exited",
+            Suspension::Interrupted => "the turn was interrupted",
+            Suspension::Unknown => "something went wrong",
         };
         format!("waiting since {since}")
-    } else if view.prompts.iter().any(|prompt| matches!(prompt, PromptView::Sent { .. }))
-        || view.waiting == Some(Waiting::TurnEnd)
-    {
+    } else if view.delivery.has_pending || view.delivery.waiting == Some(Waiting::TurnEnd) {
         return None;
     } else {
         format!("waiting for {}", waited_for(view, agent, lasting)?)
@@ -61,7 +51,7 @@ pub fn of_queue(view: &ChatView, agent: &str, lasting: bool) -> Option<String> {
     Some(format!("Queued, {why}"))
 }
 
-/// The composer offers Stop only during a turn.
+/// When the composer offers Stop, including while a prompt is on its way.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StopOffer {
     #[default]
@@ -72,13 +62,14 @@ pub enum StopOffer {
 }
 
 impl StopOffer {
-    /// Until the first `view` arrives, the record says enough to draw the right buttons.
-    pub fn of(chat: &Session, view: Option<&ChatView>) -> Self {
-        match view.map(|v| &v.status) {
-            Some(ChatStatus::Stopping(None)) => Self::Pending,
-            Some(ChatStatus::Stopping(Some(_))) => Self::Retry,
-            status if status.map_or_else(|| chat.status.in_turn(), ChatStatus::in_turn) => Self::Available,
-            _ => Self::Hidden,
+    pub fn of(view: &ChatControlState) -> Self {
+        match &view.activity.status {
+            ChatStatus::Stopping(false) => Self::Pending,
+            ChatStatus::Stopping(true) => Self::Retry,
+            ChatStatus::Preparing | ChatStatus::Starting | ChatStatus::Working | ChatStatus::WaitingApproval => {
+                Self::Available
+            }
+            ChatStatus::Idle | ChatStatus::Stopped | ChatStatus::Failed => Self::Hidden,
         }
     }
 
@@ -89,20 +80,20 @@ impl StopOffer {
 }
 
 /// Explain a Stop only if it needs a connection or failed.
-pub fn of_stop(view: &ChatView) -> Option<String> {
-    let ChatStatus::Stopping(failed) = &view.status else { return None };
+pub fn of_stop(view: &ChatControlState) -> Option<String> {
+    let ChatStatus::Stopping(failed) = &view.activity.status else { return None };
     match failed {
-        Some(_) => Some("The agent may still be working. Press Stop to try again.".into()),
-        None if view.waiting == Some(Waiting::Connection) => {
+        true => Some("The agent may still be working. Press Stop to try again.".into()),
+        false if view.delivery.waiting == Some(Waiting::Connection) => {
             Some("Waiting to reconnect. The agent may still be working.".into())
         }
-        None => None,
+        false => None,
     }
 }
 
 /// Follows "Waiting for". `None` for what usually passes in a moment, and for a reason this build can't name.
-fn waited_for(view: &ChatView, agent: &str, lasting: bool) -> Option<String> {
-    let what = match view.waiting? {
+fn waited_for(view: &ChatControlState, agent: &str, lasting: bool) -> Option<String> {
+    let what = match view.delivery.waiting? {
         Waiting::Held(hold) => match hold {
             Hold::ChatClosed => "the chat to be reopened",
             Hold::WorkspaceUnavailable => "the workspace to be available",
@@ -135,45 +126,25 @@ fn waited_for(view: &ChatView, agent: &str, lasting: bool) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use protocol::model::{AgentKind, AskingToCompact, SessionStatus};
-    use protocol::prompt::{Prompt, PromptFrom};
 
     use super::*;
 
-    fn view(status: ChatStatus, waiting: Option<Waiting>, prompts: Vec<PromptView>) -> ChatView {
-        ChatView {
-            status,
-            stale: false,
-            prompts,
-            unconfirmed: Vec::new(),
-            waiting,
-            suspended: None,
-            tasks: Vec::new(),
-            agent: AgentKind::Codex,
-            steering: None,
-            switch_refused: None,
-            compacting: AskingToCompact::NothingToCompact,
-        }
+    fn view(status: ChatStatus, waiting: Option<Waiting>) -> ChatControlState {
+        let mut chat = protocol::fixtures::open_chat("s");
+        chat.activity.status = status;
+        chat.delivery.waiting = waiting;
+        chat
     }
 
-    fn sent(at: u64, state: PromptState) -> PromptView {
-        PromptView::Sent { id: format!("m{at}").as_str().into(), logged: Seq::new(at), state }
-    }
-
-    fn next() -> PromptView {
-        PromptView::Queued(QueuedPrompt {
-            intent: None,
-            client_msg_id: "q".into(),
-            prompt: Prompt::new("next"),
-            from: PromptFrom::Person,
-            compaction: None,
-        })
+    fn sent(at: u64, state: PromptState) -> SentPrompt {
+        SentPrompt { id: format!("m{at}").as_str().into(), logged: Seq::new(at), state }
     }
 
     #[test]
     fn the_first_prompt_says_what_it_waits_for_and_those_after_wait_for_it() {
-        let two = |state| vec![sent(3, state), next(), sent(5, PromptState::Pending)];
-        let said = |waiting, state| of_prompts(&view(ChatStatus::Preparing, Some(waiting), two(state)), "Codex", false);
+        let two = |state| [sent(3, state), sent(5, PromptState::Pending)];
+        let said =
+            |waiting, state| of_prompts(&view(ChatStatus::Preparing, Some(waiting)), &two(state), "Codex", false);
         let both = |first: &str| {
             vec![(Seq::new(3), first.to_string()), (Seq::new(5), "Waiting for the prompt before it".to_string())]
         };
@@ -190,43 +161,52 @@ mod tests {
 
     #[test]
     fn what_the_agent_starts_with_is_named_only_once_it_takes_long() {
-        let chat = view(ChatStatus::Preparing, Some(Waiting::Preparing), vec![sent(3, PromptState::Pending)]);
-        assert!(may_pass(&chat) && of_prompts(&chat, "Codex", false).is_empty());
-        assert_eq!(of_prompts(&chat, "Codex", true)[0].1, "Waiting for what Codex needs to start");
+        let chat = view(ChatStatus::Preparing, Some(Waiting::Preparing));
+        let prompts = [sent(3, PromptState::Pending)];
+        assert!(may_pass(&chat) && of_prompts(&chat, &prompts, "Codex", false).is_empty());
+        assert_eq!(of_prompts(&chat, &prompts, "Codex", true)[0].1, "Waiting for what Codex needs to start");
     }
 
     #[test]
     fn the_queue_says_why_it_holds_but_not_that_it_waits_its_turn() {
-        let said = |status, waiting| of_queue(&view(status, waiting, vec![next()]), "Codex", false);
+        let next = protocol::model::QueuedPrompt {
+            client_msg_id: "q".into(),
+            revision: 0,
+            prompt: protocol::prompt::Prompt::new("next"),
+            from: protocol::prompt::PromptFrom::Person,
+            compaction: None,
+        };
+        let mut queue = Queue { chat: "s".into(), rows: vec![(&next).into()], next: None };
+        let said = |status, waiting| of_queue(&view(status, waiting), &queue, "Codex", false);
 
         assert_eq!(said(ChatStatus::Working, Some(Waiting::TurnEnd)), None);
-        for cause in [None, Some("still running".into())] {
-            assert_eq!(said(ChatStatus::Stopping(cause), None).unwrap(), "Queued, waiting for the agent to stop");
+        for failed in [false, true] {
+            assert_eq!(said(ChatStatus::Stopping(failed), None).unwrap(), "Queued, waiting for the agent to stop");
         }
         assert_eq!(said(ChatStatus::Stopped, None).unwrap(), "Queued, waiting since the agent stopped");
         assert_eq!(
             said(ChatStatus::Idle, Some(Waiting::Goal)).unwrap(),
             "Queued, waiting for the goal to be met or cleared"
         );
-        let mut failed = view(ChatStatus::Working, Some(Waiting::TurnEnd), vec![next()]);
-        failed.suspended = Some(Failure::Exit { code: None, signal: None });
-        assert_eq!(of_queue(&failed, "Codex", false).unwrap(), "Queued, waiting since the agent exited");
-        let behind = vec![next(), sent(4, PromptState::Pending)];
-        assert_eq!(of_queue(&view(ChatStatus::Preparing, Some(Waiting::Connection), behind), "Codex", false), None);
-        assert_eq!(of_queue(&view(ChatStatus::Stopped, None, Vec::new()), "Codex", false), None, "nothing's queued");
+        let mut failed = view(ChatStatus::Working, Some(Waiting::TurnEnd));
+        failed.delivery.suspended = Some(Suspension::Exit);
+        assert_eq!(of_queue(&failed, &queue, "Codex", false).unwrap(), "Queued, waiting since the agent exited");
+        let mut behind = view(ChatStatus::Preparing, Some(Waiting::Connection));
+        behind.delivery.has_pending = true;
+        assert_eq!(of_queue(&behind, &queue, "Codex", false), None);
+        queue.rows.clear();
+        assert_eq!(of_queue(&view(ChatStatus::Stopped, None), &queue, "Codex", false), None, "nothing's queued");
     }
 
     #[test]
-    fn the_composer_uses_the_record_only_until_the_chat_view_arrives() {
-        let chat = Session { status: SessionStatus::Running, ..protocol::fixtures::session("s") };
-        let offer = |status| StopOffer::of(&chat, Some(&view(status, None, Vec::new())));
-        assert_eq!(StopOffer::of(&chat, None), StopOffer::Available);
+    fn the_composer_offers_stop_and_retry_from_the_chat_controls() {
+        let offer = |status| StopOffer::of(&view(status, None));
         assert_eq!(offer(ChatStatus::Idle), StopOffer::Hidden);
         assert!(!offer(ChatStatus::Working).blocks_send());
-        let pending = offer(ChatStatus::Stopping(None));
+        let pending = offer(ChatStatus::Stopping(false));
         assert_eq!(pending, StopOffer::Pending);
         assert!(pending.blocks_send());
-        let retry = offer(ChatStatus::Stopping(Some("still running".into())));
+        let retry = offer(ChatStatus::Stopping(true));
         assert_eq!(retry, StopOffer::Retry);
         assert!(retry.blocks_send());
         assert!(!offer(ChatStatus::Stopped).blocks_send());
@@ -234,21 +214,19 @@ mod tests {
 
     #[test]
     fn only_a_stop_that_failed_or_needs_a_connection_has_a_hint() {
-        let said = |failed: Option<&str>, waiting| {
-            of_stop(&view(ChatStatus::Stopping(failed.map(str::to_string)), waiting, Vec::new()))
-        };
+        let said = |failed, waiting| of_stop(&view(ChatStatus::Stopping(failed), waiting));
 
         assert_eq!(
-            said(Some("couldn't confirm exit within 5 s"), Some(Waiting::StopAgain)).as_deref(),
+            said(true, Some(Waiting::StopAgain)).as_deref(),
             Some("The agent may still be working. Press Stop to try again.")
         );
         assert_eq!(
-            said(None, Some(Waiting::Connection)).as_deref(),
+            said(false, Some(Waiting::Connection)).as_deref(),
             Some("Waiting to reconnect. The agent may still be working.")
         );
-        assert_eq!(said(None, Some(Waiting::Replay)), None);
-        assert_eq!(said(None, Some(Waiting::StopOutcome)), None);
-        assert_eq!(said(None, None), None);
-        assert_eq!(of_stop(&view(ChatStatus::Working, None, Vec::new())), None);
+        assert_eq!(said(false, Some(Waiting::Replay)), None);
+        assert_eq!(said(false, Some(Waiting::StopOutcome)), None);
+        assert_eq!(said(false, None), None);
+        assert_eq!(of_stop(&view(ChatStatus::Working, None)), None);
     }
 }

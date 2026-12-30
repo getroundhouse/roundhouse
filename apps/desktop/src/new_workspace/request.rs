@@ -4,20 +4,20 @@ use protocol::attachment::Attachment;
 use protocol::capability::approvals::ApprovalMode;
 #[cfg(any(test, feature = "testing"))]
 use protocol::capability::settings::Effort;
+use protocol::client::new_workspace::NewWorkspaceCreate;
+use protocol::model::ProjectId;
 #[cfg(any(test, feature = "testing"))]
-use protocol::model::{AgentKind, ModelName};
-use protocol::model::{NewWorkspaceDraftToKeep, ProjectId};
+use protocol::model::{AgentKind, ModelName, NewWorkspaceDraftToKeep};
 use protocol::prompt::Prompt;
 
 #[derive(Debug)]
 pub struct Request {
     pub project: ProjectId,
-    pub section: Option<protocol::model::SectionId>,
+    pub creation: NewWorkspaceCreate,
     /// Includes the local files to give back if creation fails.
     pub prompt: Prompt<FileToSend>,
     /// Files the hub keeps for the pane that hadn't been read back yet, which come before the prompt's.
     pub coming_back: Vec<Attachment>,
-    pub made_of: NewWorkspaceDraftToKeep,
 }
 
 #[cfg(any(test, feature = "testing"))]
@@ -43,6 +43,6 @@ impl Request {
             speed: None,
         };
         let coming_back = Vec::new();
-        Self { project, section: None, prompt, coming_back, made_of }
+        Self { project, creation: client_core::new_workspace_request(made_of, None), prompt, coming_back }
     }
 }

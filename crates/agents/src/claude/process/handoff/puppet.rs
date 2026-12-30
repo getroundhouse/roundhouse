@@ -6,13 +6,14 @@ use std::sync::Arc;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::{Effort, Settings};
 use protocol::model::{AgentKind, ModelName};
-use protocol::prompt::{ModelSelection, Prompt};
+use protocol::prompt::ModelSelection;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::unix::pipe;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+pub(super) use crate::testing::prompt;
 use crate::{AgentError, AgentOptions, AgentOutput, AgentProcess, Handoff, NotHandedOff};
 
 const PUPPET: &str = "mkfifo said heard\ncat said &\nexec cat > heard";
@@ -25,10 +26,6 @@ pub(super) struct Cli {
     said: pipe::Sender,
     launched: ModelSelection,
     _dir: tempfile::TempDir,
-}
-
-pub(super) fn prompt(id: &str) -> Handoff {
-    Handoff { id: id.into(), prompt: Prompt::new(id), context: None }
 }
 
 pub(super) fn launched() -> ModelSelection {
@@ -75,15 +72,15 @@ pub(super) async fn open() -> Cli {
     cli
 }
 
-/// A CLI running a turn, and what it calls it.
+/// A CLI running a turn and the UUID of its first prompt.
 pub(super) async fn in_a_turn() -> (Cli, String) {
     let mut cli = open().await;
     let giving = cli.give(prompt("first"));
     let turn = cli.prompted("first").await;
     cli.takes(&turn).await;
     giving.await.unwrap().unwrap();
-    let shown = cli.until(&format!("first accepted in {turn}")).await;
-    assert_eq!(shown, [format!("running {turn}, ready"), format!("first accepted in {turn}")]);
+    let shown = cli.until("first accepted").await;
+    assert_eq!(shown, ["begin working, ready", "first accepted"]);
     (cli, turn)
 }
 

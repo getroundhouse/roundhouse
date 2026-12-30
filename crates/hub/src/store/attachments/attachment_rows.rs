@@ -1,5 +1,5 @@
 use protocol::attachment::{Attachment, MAX_PER_PROMPT};
-use protocol::model::{AttachmentId, SessionId, WorkspaceId};
+use protocol::model::{AttachmentId, ChatId, WorkspaceId};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::super::new_workspace_draft::read_draft_file;
@@ -16,64 +16,52 @@ pub enum AddedBy {
 }
 
 impl Store {
-    /// Adds the attachment to the session, unless it has one with its ID already. Returns the one recorded, so adding
+    /// Adds the attachment to the chat, unless it has one with its ID already. Returns the one recorded, so adding
     /// the same ID again returns the first.
     pub fn add_attachment(
         &self,
-        session_id: &SessionId,
+        chat_id: &ChatId,
         attachment: &Attachment,
         by: AddedBy,
     ) -> Result<Attachment, StoreError> {
         let conn = lock(&self.writer);
-        // Under the writer's lock, so a session deleted meanwhile is found missing rather than failing the insert.
-        let session: Option<i64> =
-            conn.query_row("SELECT 1 FROM chats WHERE id = ?", [session_id.as_str()], OneValue::read).optional()?;
-        if session.is_none() {
-            return Err(StoreError::NotFound { kind: "session", id: session_id.to_string() });
+        // Under the writer's lock, so a chat deleted meanwhile is found missing rather than failing the insert.
+        let chat: Option<i64> =
+            conn.query_row("SELECT 1 FROM chats WHERE id = ?", [chat_id.as_str()], OneValue::read).optional()?;
+        if chat.is_none() {
+            return Err(StoreError::NotFound { kind: "chat", id: chat_id.to_string() });
         }
-        add_on(&conn, session_id, attachment, by, self.clock.now_ms())?;
-        read_attachment(&conn, session_id, &attachment.id)?.ok_or_else(|| not_found(&attachment.id))
+        add_on(&conn, chat_id, attachment, by, self.clock.now_ms())?;
+        read_attachment(&conn, chat_id, &attachment.id)?.ok_or_else(|| not_found(&attachment.id))
     }
 
-    pub fn attachment(&self, session_id: &SessionId, id: &AttachmentId) -> Result<Option<Attachment>, StoreError> {
-        read_attachment(&lock(&self.reader), session_id, id)
+    pub fn attachment(&self, chat_id: &ChatId, id: &AttachmentId) -> Result<Option<Attachment>, StoreError> {
+        read_attachment(&lock(&self.reader), chat_id, id)
     }
 
     /// Where the worker put `id` in the worktree, if a prompt has carried it there.
-    pub fn attachment_placed_at(
-        &self,
-        session_id: &SessionId,
-        id: &AttachmentId,
-    ) -> Result<Option<String>, StoreError> {
+    pub fn attachment_placed_at(&self, chat_id: &ChatId, id: &AttachmentId) -> Result<Option<String>, StoreError> {
         let placed: Option<Option<String>> = lock(&self.reader)
             .query_row(
                 "SELECT placed_at FROM attachments WHERE session_id = ? AND id = ?",
-                params![session_id.as_str(), id.as_str()],
+                params![chat_id.as_str(), id.as_str()],
                 OneValue::read,
             )
             .optional()?;
         placed.ok_or_else(|| not_found(id))
     }
 
-    pub fn set_attachment_placed_at(
-        &self,
-        session_id: &SessionId,
-        id: &AttachmentId,
-        path: &str,
-    ) -> Result<(), StoreError> {
+    pub fn set_attachment_placed_at(&self, chat_id: &ChatId, id: &AttachmentId, path: &str) -> Result<(), StoreError> {
         let changed = lock(&self.writer).execute(
             "UPDATE attachments SET placed_at = ? WHERE session_id = ? AND id = ?",
-            params![path, session_id.as_str(), id.as_str()],
+            params![path, chat_id.as_str(), id.as_str()],
         )?;
         if changed == 0 { Err(not_found(id)) } else { Ok(()) }
     }
 
     /// Oldest first across the workspace's chats, as [`Store::workspace_prompt_lines`] lists the prompts, then in the
     /// order each prompt carried them.
-    pub fn workspace_prompt_images(
-        &self,
-        workspace_id: &WorkspaceId,
-    ) -> Result<Vec<(SessionId, Attachment)>, StoreError> {
+    pub fn workspace_prompt_images(&self, workspace_id: &WorkspaceId) -> Result<Vec<(ChatId, Attachment)>, StoreError> {
         let conn = lock(&self.reader);
         columns! {
             struct ImageColumns { session_id = "e.session_id", attachment = "a.value" }
@@ -91,16 +79,16 @@ impl Store {
         while let Some(row) = rows.next()? {
             let attachment: Attachment = serde_json::from_str(&row.at::<String>(c.attachment)?)?;
             if attachment.media_type.is_bitmap() {
-                images.push((SessionId::from(row.at::<String>(c.session_id)?), attachment));
+                images.push((ChatId::from(row.at::<String>(c.session_id)?), attachment));
             }
         }
         Ok(images)
     }
 
-    /// The attachments `ids` names, in the same order. Fails on the first the session doesn't have.
-    pub fn attachments(&self, session_id: &SessionId, ids: &[AttachmentId]) -> Result<Vec<Attachment>, StoreError> {
+    /// The attachments `ids` names, in the same order. Fails on the first the chat doesn't have.
+    pub fn attachments(&self, chat_id: &ChatId, ids: &[AttachmentId]) -> Result<Vec<Attachment>, StoreError> {
         let conn = lock(&self.reader);
-        ids.iter().map(|id| required_attachment(&conn, session_id, id)).collect()
+        ids.iter().map(|id| required_attachment(&conn, chat_id, id)).collect()
     }
 
     pub(crate) fn file(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<Option<Attachment>, StoreError> {
@@ -108,13 +96,13 @@ impl Store {
     }
 
     /// Whether the agent added `id` to what it's kept for, as an image or a video its text points to, rather than a
-    /// client. Only a session's file can be one the agent added.
+    /// client. Only a chat's file can be one the agent added.
     pub(crate) fn added_by_agent(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<bool, StoreError> {
-        let FileFor::Session(session_id) = kept_for else { return Ok(false) };
+        let FileFor::Chat(chat_id) = kept_for else { return Ok(false) };
         let by_client: Option<bool> = lock(&self.reader)
             .query_row(
                 "SELECT by_client FROM attachments WHERE session_id = ? AND id = ?",
-                params![session_id.as_str(), id.as_str()],
+                params![chat_id.as_str(), id.as_str()],
                 OneValue::read,
             )
             .optional()?;
@@ -129,7 +117,7 @@ impl Store {
         by: AddedBy,
     ) -> Result<Attachment, StoreError> {
         match kept_for {
-            FileFor::Session(session_id) => self.add_attachment(session_id, file, by),
+            FileFor::Chat(chat_id) => self.add_attachment(chat_id, file, by),
             FileFor::NewWorkspace => self.add_new_workspace_draft_file(file),
             // Recorded in the start, with the rest of what it was asked for, and never one at a time.
             FileFor::Start(_) => Err(not_found(&file.id)),
@@ -139,7 +127,7 @@ impl Store {
     /// Lets go of the file `id` if a client added it. Says whether it did, so the caller lets go of its bytes too.
     pub(crate) fn let_go_of_file(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<bool, StoreError> {
         match kept_for {
-            FileFor::Session(session_id) => self.let_go_of_attachment(session_id, id),
+            FileFor::Chat(chat_id) => self.let_go_of_attachment(chat_id, id),
             FileFor::NewWorkspace => self.let_go_of_new_workspace_draft_file(id),
             // Let go of with the start, as `crate::store::FilesLetGo` says.
             FileFor::Start(_) => Ok(false),
@@ -147,10 +135,10 @@ impl Store {
     }
 }
 
-/// Adds the attachment to the session on `conn`, unless it has one with its ID already.
+/// Adds the attachment to the chat on `conn`, unless it has one with its ID already.
 pub(in super::super) fn add_on(
     conn: &Connection,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     attachment: &Attachment,
     by: AddedBy,
     at_ms: i64,
@@ -159,7 +147,7 @@ pub(in super::super) fn add_on(
         "INSERT INTO attachments (session_id, id, name, media_type, size_bytes, created_at_ms, by_client)
          VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session_id, id) DO NOTHING",
         params![
-            session_id.as_str(),
+            chat_id.as_str(),
             attachment.id.as_str(),
             attachment.name,
             text_of(&attachment.media_type),
@@ -173,7 +161,7 @@ pub(in super::super) fn add_on(
 
 fn file_on(conn: &Connection, kept_for: &FileFor, id: &AttachmentId) -> Result<Option<Attachment>, StoreError> {
     match kept_for {
-        FileFor::Session(session_id) => read_attachment(conn, session_id, id),
+        FileFor::Chat(chat_id) => read_attachment(conn, chat_id, id),
         FileFor::NewWorkspace => read_draft_file(conn, id),
         // No client reads a start's files.
         FileFor::Start(_) => Ok(None),
@@ -210,13 +198,13 @@ pub(in super::super) fn file_from_row(row: &Row<'_>, id: &AttachmentId) -> rusql
 
 pub(in super::super) fn read_attachment(
     conn: &Connection,
-    session_id: &SessionId,
+    chat_id: &ChatId,
     id: &AttachmentId,
 ) -> Result<Option<Attachment>, StoreError> {
     let attachment = conn
         .query_row(
             &format!("SELECT {} FROM attachments WHERE session_id = ? AND id = ?", FileColumns::LIST),
-            params![session_id.as_str(), id.as_str()],
+            params![chat_id.as_str(), id.as_str()],
             |row| file_from_row(row, id),
         )
         .optional()?;
@@ -225,10 +213,10 @@ pub(in super::super) fn read_attachment(
 
 pub(in super::super) fn required_attachment(
     conn: &Connection,
-    session: &SessionId,
+    chat: &ChatId,
     id: &AttachmentId,
 ) -> Result<Attachment, StoreError> {
-    read_attachment(conn, session, id)?.ok_or_else(|| not_found(id))
+    read_attachment(conn, chat, id)?.ok_or_else(|| not_found(id))
 }
 
 fn not_found(id: &AttachmentId) -> StoreError {

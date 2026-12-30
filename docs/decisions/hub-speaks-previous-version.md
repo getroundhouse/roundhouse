@@ -1,6 +1,6 @@
 # Only the hub speaks the previous protocol version
 
-**Status:** Decided.
+**Status:** Decided. [Approved worker transitions](retiring-workers-on-update.md) can interrupt work during an automatic update.
 **First recorded:** 2026-11-11, in #518.
 
 The hub speaks the current and the previous version of each protocol. Clients, workers and providers speak only one version. The hub is the only one that meets another version in both directions: a client talks only to hubs, a worker only to the hub that started it, and a provider only to the hub that runs it. So the code for an old version is in one place, and only until the next break.

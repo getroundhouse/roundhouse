@@ -1,7 +1,7 @@
 //! A lost reply can mean a command started. Look it up by its job ID without submitting it again.
 
 use protocol::computer::{ClientCommand, ClientTarget, CommandResult, Refusal};
-use protocol::model::{AskKey, SessionId};
+use protocol::model::{AskKey, ChatId};
 use rrpc::Admission;
 use rrpc_jobs::{Job, JobsClient, Phase};
 use uuid::Uuid;
@@ -14,7 +14,7 @@ use super::offers::Offers;
 const LOOKS: usize = 20;
 
 /// Repeating a call watches the same job. Reusing a key for a different command or target starts a new one.
-pub(super) fn job_id(chat: &SessionId, key: &AskKey, asked: &CommandAsked) -> Result<Job<ClientCommand>, Refusal> {
+pub(super) fn job_id(chat: &ChatId, key: &AskKey, asked: &CommandAsked) -> Result<Job<ClientCommand>, Refusal> {
     let inputs = (&asked.device, &asked.command, &asked.folder);
     let bytes = rrpc::encode((chat, key.as_str(), inputs)).map_err(|_| Refusal::Unsupported)?;
     Ok(Job::from_id(Uuid::new_v5(&Uuid::NAMESPACE_OID, &bytes).into_bytes()))

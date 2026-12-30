@@ -24,7 +24,7 @@ use crate::hub::{AgentOffer, Hub, HubDirs};
 use crate::incoming::Endpoints;
 use crate::machine_environment::MachineEnvironment;
 use crate::provider_set::ProviderSet;
-use crate::store::tests::{open_in, store_with_session};
+use crate::store::tests::{open_in, store_with_chat};
 use crate::timers::Timers;
 
 pub(super) fn catalog(model: &'static str, label: &'static str) -> ModelCatalog {
@@ -85,7 +85,7 @@ pub(super) fn hub_with_offers(
     agents: Vec<AgentOffer>,
     extra: Vec<Arc<dyn Provider>>,
 ) -> Arc<Hub> {
-    let store = Arc::new(if again { open_in(dir) } else { store_with_session(dir) });
+    let store = Arc::new(if again { open_in(dir) } else { store_with_chat(dir) });
     let local = memory_provider(ProviderName::LOCAL, WorkerEnvironment::HUB_MACHINE);
     let mut names = vec![local.name().to_owned()];
     names.extend(extra.iter().map(|provider| provider.name().to_owned()));

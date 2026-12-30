@@ -50,7 +50,7 @@ pub(in super::super) async fn call(caller: &Caller<'_>) -> Called {
 }
 
 pub(super) async fn read(caller: &Caller<'_>) -> Result<Value, ApiError> {
-    let workspace = &caller.session.workspace_id;
+    let workspace = &caller.chat.workspace_id;
     let (project, aws) =
         tokio::try_join!(caller.hub.project_for_agent(workspace), caller.hub.aws_for_agent(workspace))?;
     let mut read = describe(&project);

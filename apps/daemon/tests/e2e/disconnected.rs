@@ -9,9 +9,7 @@ use hub::Timers;
 use protocol::event::EventBody;
 
 use crate::carrying_on::{assert_one_agent_said_it_all_once, count};
-use crate::support::{
-    Gate, TestDaemon, assistant_text, is_alive, read_all, started_pid, wait_for_turn_end, wait_until,
-};
+use crate::support::{Gate, TestDaemon, assistant_text, is_alive, started_pid, wait_until};
 
 fn through_a_provider() -> TestDaemon {
     let quick = Timers { before_serving: Duration::from_millis(100), ..Timers::FOR_TESTS };
@@ -24,11 +22,11 @@ fn through_a_provider() -> TestDaemon {
 fn a_worker_that_dials_after_the_next_hub_serves_carries_on_with_its_agent() {
     let mut daemon = through_a_provider();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let tool = Gate::new(&daemon, "tool");
-    client.session_prompt(&session.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
-    wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
+    client.chat_prompt(&chat.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
+    wait_until("the agent to start its tool", || assistant_text(&daemon.events(&chat.id)) == "before");
+    let agent = started_pid(&daemon.events(&chat.id)).unwrap();
     drop(client);
 
     daemon.kill_hub();
@@ -36,14 +34,16 @@ fn a_worker_that_dials_after_the_next_hub_serves_carries_on_with_its_agent() {
     daemon.start_hub();
 
     let client = daemon.client();
-    // Following the chat makes it in the hub before its agent's worker has dialed.
-    let _following = client.follow_session(&session.id, protocol::model::Seq::new(1)).unwrap();
+
+    let _following = client
+        .snapshot(|api: protocol::client::chat_controls::ChatControlsClient| api.state(chat.id.clone()).watch())
+        .unwrap();
     // The hub served without the worker, and left its workspace as it was.
     assert_eq!(client.hub_status().unwrap().workers, 0, "the worker dialed within before_serving");
     assert!(is_alive(agent), "the next hub ended an agent whose worker hadn't dialed yet");
     wait_until("the worker to dial the next hub", || client.hub_status().unwrap().workers == 1);
     tool.open();
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
     assert_one_agent_said_it_all_once(&events, "beforeafter");
 }
 
@@ -52,18 +52,17 @@ fn a_worker_that_dials_after_the_next_hub_serves_carries_on_with_its_agent() {
 fn a_prompt_sent_before_the_worker_dials_goes_to_its_agent_once_it_has() {
     let mut daemon = through_a_provider();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:first");
+    let agent = started_pid(&daemon.events(&chat.id)).unwrap();
     drop(client);
 
     daemon.kill_hub();
     daemon.start_hub();
     let client = daemon.client();
     assert_eq!(client.hub_status().unwrap().workers, 0, "the worker dialed within before_serving");
-    client.session_prompt(&session.id, "say:during", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 2);
+    client.chat_prompt(&chat.id, "say:during", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 2);
 
     assert!(is_alive(agent), "the agent was replaced");
     assert_eq!(count(&events, |b| matches!(b, EventBody::AgentStarted { .. })), 1, "{events:#?}");
@@ -76,10 +75,9 @@ fn a_prompt_sent_before_the_worker_dials_goes_to_its_agent_once_it_has() {
 fn stopping_the_hub_ends_a_worker_that_never_dialed_it() {
     let mut daemon = through_a_provider();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:first");
+    let agent = started_pid(&daemon.events(&chat.id)).unwrap();
     let worker = daemon.worker_pid();
     drop(client);
 

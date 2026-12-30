@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use protocol::model::{AskKey, SessionId};
+use protocol::model::{AskKey, ChatId};
 use protocol::worker::BrowserAnswer;
 use tokio::sync::OnceCell;
 use tokio::time::Instant;
@@ -17,7 +17,7 @@ const KEPT_FOR: Duration = Duration::from_mins(10);
 /// only, as the tab it acted on is.
 #[derive(Default)]
 pub(super) struct Answered {
-    calls: Mutex<HashMap<(SessionId, AskKey), Call>>,
+    calls: Mutex<HashMap<(ChatId, AskKey), Call>>,
 }
 
 struct Call {
@@ -30,7 +30,7 @@ impl Answered {
     /// way waits for. A call with no key is done each time.
     pub(super) async fn once(
         &self,
-        chat: &SessionId,
+        chat: &ChatId,
         key: Option<AskKey>,
         doing: impl Future<Output = BrowserAnswer>,
     ) -> BrowserAnswer {
@@ -68,7 +68,7 @@ mod tests {
                 BrowserAnswer::said(said)
             }
         };
-        let (a, b) = (SessionId::from("a"), SessionId::from("b"));
+        let (a, b) = (ChatId::from("a"), ChatId::from("b"));
         let key = || Some(AskKey::from("k"));
 
         let (first, again) =

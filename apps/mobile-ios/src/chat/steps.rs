@@ -6,7 +6,7 @@ use super::view::ChatView;
 impl ChatView {
     pub(super) fn sync_steps(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
         let Some(shown) = &mut self.shown else { return };
-        let todos = records.todos(&shown.session).filter(|list| !list.items.is_empty());
+        let todos = records.todos(&shown.chat.id).filter(|list| !list.items.is_empty());
         let list_changed = shown.todos.as_ref() != todos;
         let state_changed = shown.steps.sync(todos);
         if list_changed {
@@ -20,7 +20,7 @@ impl ChatView {
     pub(super) fn steps_tray(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let shown = self.shown.as_ref()?;
         let todos = shown.todos.as_ref()?;
-        let working = shown.session.status.in_turn();
+        let working = shown.chat.controls.in_turn();
         let this = cx.weak_entity();
         let section = client_ui::steps_tray(
             todos,

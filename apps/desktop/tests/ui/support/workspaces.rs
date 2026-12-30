@@ -45,9 +45,9 @@ impl<'a> Ui<'a> {
         self.view().records().projects()[0].id.clone()
     }
 
-    pub(crate) fn worktree(&self, id: &WorkspaceId) -> PathBuf {
-        let view = self.view();
-        let workspace = view.records().workspace(id).unwrap();
-        PathBuf::from(workspace.path.clone().unwrap())
+    pub(crate) fn worktree(&mut self, id: &WorkspaceId) -> PathBuf {
+        let path = |ui: &Ui| ui.view().records().workspace_detail(id).and_then(|detail| detail.path.clone());
+        self.wait("the worktree path", |ui| path(ui).is_some());
+        PathBuf::from(path(self).unwrap())
     }
 }

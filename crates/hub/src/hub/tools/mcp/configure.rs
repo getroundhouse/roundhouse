@@ -30,7 +30,7 @@ pub(super) async fn once<A: DeserializeOwned + Serialize>(
     let key = key_of(call_of(params).as_ref(), &caller.key);
     let retry = Retry::Keyed { method, key: key.as_str(), scope: None };
     let made = async {
-        let attempt = caller.hub.settings_writes.enter(Some(caller.session.id.as_str()), retry, false, &asked)?;
+        let attempt = caller.hub.settings_writes.enter(Some(caller.chat.chat_id.as_str()), retry, false, &asked)?;
         let attempt = attempt.ok_or_else(|| crate::error::internal("a change to settings needs a key"))?;
         attempt.run(async || change(asked).await).await
     };

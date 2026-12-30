@@ -5,7 +5,7 @@ use protocol::capability::Report;
 use protocol::client::ApiError;
 use protocol::fixtures::limits::share;
 use protocol::model::limits::{A_WEEK, Limit};
-use protocol::model::{AccountId, AgentAccount, SessionId, WorkspaceId};
+use protocol::model::{AccountId, AgentAccount, ChatId, WorkspaceId};
 use protocol::prompt::Prompt;
 
 use crate::hub::Hub;
@@ -29,7 +29,7 @@ pub(super) fn without_when(limits: &[Limit]) -> Vec<Limit> {
     limits.iter().map(|limit| Limit { heard_at_ms: None, ..limit.clone() }).collect()
 }
 
-pub(super) async fn a_turn_hearing(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId, limits: Vec<Limit>) {
+pub(super) async fn a_turn_hearing(hub: &Arc<Hub>, asked: &Asked, chat: &ChatId, limits: Vec<Limit>) {
     a_turn(hub, asked, chat, Prompt::new("go"), None).await;
     if !limits.is_empty() {
         the_agent_reports(hub, asked, chat, Report::AccountLimits { limits, complete: false, gone: Vec::new() }).await;
@@ -49,9 +49,9 @@ pub(super) fn observed(hub: &Hub, id: &AccountId) -> Observed {
     Observed { id: id.clone(), identity, limits }
 }
 
-pub(super) async fn named(hub: &Hub, chat: &SessionId, holds: impl Fn(&Observed) -> bool) -> Observed {
+pub(super) async fn named(hub: &Hub, chat: &ChatId, holds: impl Fn(&Observed) -> bool) -> Observed {
     let named = || {
-        let named = hub.store.get_session(chat).unwrap().session.account;
+        let named = crate::store::tests::control_state(&hub.store, chat).agent.account.id;
         let recorded = named.as_ref().filter(|id| hub.store.account(id).unwrap().is_some());
         let account = recorded.map(|id| observed(hub, id));
         account.filter(&holds).ok_or_else(|| format!("the chat names {named:?}"))

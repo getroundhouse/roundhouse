@@ -1,8 +1,7 @@
 use std::time::Instant;
 
-use protocol::client::HubNotice;
-use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{Chats, ChatsClient, RenameOutcome};
+use protocol::client::chats::{ChatRename, Chats, ChatsClient};
+use protocol::client::titles::RenameRefusal;
 use protocol::client::v7::ClientToHub;
 use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
 use protocol::model::{Title, TitleSource};
@@ -12,8 +11,8 @@ use super::{WAIT, hold_writer, pause_edit, revocable_service};
 use crate::hub::tests::hub_in;
 use crate::server::rpc::Service;
 
-fn chat(title: &str) -> SessionRename {
-    SessionRename { id: "s".into(), title: title.into() }
+fn chat(title: &str) -> ChatRename {
+    ChatRename { id: "s".into(), title: title.into() }
 }
 
 fn workspace(title: &str) -> WorkspaceRename {
@@ -28,33 +27,41 @@ async fn a_manual_title_changes_once_and_a_later_edit_replaces_it() {
     let chats = ChatsClient::new(api.clone());
     let workspaces = WorkspacesClient::new(api);
     let first = chats.rename(chat("  Alpha\n one ")).await.unwrap();
-    let stored = hub.store().get_session(&"s".into()).unwrap().session;
+    let stored = hub.store().chat(&"s".into()).unwrap();
     assert_eq!(stored.title_source, TitleSource::ByHand);
     assert_eq!(stored.title.as_deref(), Some("Alpha one"));
-    assert_eq!(first, RenameOutcome::Renamed);
-    let mut feed = hub.subscribe_feed();
+    assert_eq!(first, Ok(()));
+    let mut feed = hub.store().watch_chat(&"s".into());
     assert_eq!(chats.rename(chat("Alpha one")).await.unwrap(), first);
-    assert!(feed.try_recv().is_err());
-    assert_eq!(chats.rename(chat("Beta")).await.unwrap(), RenameOutcome::Renamed);
-    let notice = feed.try_recv().unwrap();
-    let HubNotice::Session(row) = notice.as_ref() else { panic!() };
+    assert!(!feed.has_changed().unwrap());
+    assert_eq!(chats.rename(chat("Beta")).await.unwrap(), Ok(()));
+    assert!(feed.has_changed().unwrap());
+    feed.borrow_and_update();
+    let row = hub.store().chat(&"s".into()).unwrap();
     assert_eq!(row.title.as_deref(), Some("Beta"));
     assert!(row.rev > stored.rev);
-    assert!(feed.try_recv().is_err());
+    assert!(!feed.has_changed().unwrap());
 
+    let missing = WorkspaceRename { id: "missing".into(), title: "x".into() };
+    assert_eq!(workspaces.rename(missing).await.unwrap(), Err(RenameRefusal::Missing));
+    let picker = hub.store().watch_chats(&"w".into());
+    let index = hub.store().watch_index();
+    let directory = index.waiting();
     let long = "界".repeat(Title::MOST_TYPED_CHARS);
-    assert_eq!(workspaces.rename(workspace(&format!("  {long}\n"))).await.unwrap(), RenameOutcome::Renamed);
+    assert_eq!(workspaces.rename(workspace(&format!("  {long}\n"))).await.unwrap(), Ok(()));
+    assert!(directory.has_changed().unwrap());
+    assert!(!picker.has_changed().unwrap());
     let before = hub.store().current_rev().unwrap();
     for (text, refusal) in [
-        (" \n\u{200b} ".to_string(), RenameOutcome::EmptyTitle),
-        (format!("{long}x"), RenameOutcome::TitleTooLong { maximum: 120 }),
+        (" \n\u{200b} ".to_string(), Err(RenameRefusal::EmptyTitle)),
+        (format!("{long}x"), Err(RenameRefusal::TitleTooLong { maximum: 120 })),
     ] {
         assert_eq!(workspaces.rename(workspace(&text)).await.unwrap(), refusal);
         assert_eq!(chats.rename(chat(&text)).await.unwrap(), refusal);
     }
     assert_eq!(hub.store().current_rev().unwrap(), before);
-    hub.store().delete_unused_session(&"s".into()).unwrap().unwrap();
-    assert_eq!(chats.rename(chat("new")).await.unwrap(), RenameOutcome::Missing);
+    hub.store().delete_unused_chat(&"s".into()).unwrap().unwrap();
+    assert_eq!(chats.rename(chat("new")).await.unwrap(), Err(RenameRefusal::Missing));
 }
 
 fn context(deadline: Instant) -> Context {
@@ -62,7 +69,7 @@ fn context(deadline: Instant) -> Context {
     Context::incoming(method, deadline, None, false).unwrap()
 }
 
-async fn rename(service: &Service, cx: Context, request: SessionRename) -> rrpc::Result<RenameOutcome> {
+async fn rename(service: &Service, cx: Context, request: ChatRename) -> rrpc::Result<Result<(), RenameRefusal>> {
     Chats::rename(service, cx, request).await?.into_reply()
 }
 
@@ -99,7 +106,7 @@ async fn an_admitted_title_edit_still_counts_through_publication_after_the_calle
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let (start, release) = pause_edit(&hub, "title ON chats");
-    let mut feed = hub.subscribe_feed();
+    let mut feed = hub.store().watch_chat(&"s".into());
     let (editing, registration) = revocable_service(hub.clone(), &hub.updates.clients.connection());
     let request = chat("Admitted");
     let cx = context(Instant::now() + WAIT);
@@ -111,7 +118,8 @@ async fn an_admitted_title_edit_still_counts_through_publication_after_the_calle
     assert_eq!(hub.status().requests, 1);
     release.send(()).unwrap();
     waiting::task::until(WAIT, "title edit did not finish", || hub.status().requests == 0).await;
-    let notice = feed.try_recv().unwrap();
-    let HubNotice::Session(row) = notice.as_ref() else { panic!() };
+    assert!(feed.has_changed().unwrap());
+    feed.borrow_and_update();
+    let row = hub.store().chat(&"s".into()).unwrap();
     assert_eq!(row.title.as_deref(), Some("Admitted"));
 }

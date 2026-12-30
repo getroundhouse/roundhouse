@@ -2,19 +2,19 @@ use std::collections::HashMap;
 
 use super::Law;
 use crate::capability::calls::Call;
-use crate::event::{ContentBlock, EventBody, SessionEvent};
-use crate::model::{AgentSessionId, RunId, SubagentId, ToolUseId};
+use crate::event::{ChatEvent, ContentBlock, EventBody};
+use crate::model::{AgentConversationId, RunId, SubagentId, ToolUseId};
 
 #[derive(Default)]
 pub(super) struct Links<'a> {
-    conversations: HashMap<RunId, &'a AgentSessionId>,
+    conversations: HashMap<RunId, &'a AgentConversationId>,
     calls: HashMap<&'a ToolUseId, Origin<'a>>,
     launches: HashMap<&'a SubagentId, &'a ToolUseId>,
 }
 
 struct Origin<'a> {
     call: &'a Call,
-    conversation: Option<&'a AgentSessionId>,
+    conversation: Option<&'a AgentConversationId>,
     parent: Option<&'a SubagentId>,
     unique: bool,
     answered: bool,
@@ -22,9 +22,9 @@ struct Origin<'a> {
 }
 
 impl<'a> Links<'a> {
-    pub(super) fn read(&mut self, event: &'a SessionEvent, broken: &mut Vec<Law>) {
+    pub(super) fn read(&mut self, event: &'a ChatEvent, broken: &mut Vec<Law>) {
         let body = &event.body;
-        if let (Some(run), EventBody::AgentInit { agent_session_id: Some(id), .. }) = (event.run, body) {
+        if let (Some(run), EventBody::AgentInit { agent_conversation_id: Some(id), .. }) = (event.run, body) {
             self.conversations.insert(run, id);
         }
         let conversation = event.run.and_then(|run| self.conversations.get(&run).copied());
@@ -63,7 +63,7 @@ impl<'a> Links<'a> {
         }
     }
 
-    fn start(&mut self, id: &'a ToolUseId, child: &'a SubagentId, conversation: Option<&AgentSessionId>) -> bool {
+    fn start(&mut self, id: &'a ToolUseId, child: &'a SubagentId, conversation: Option<&AgentConversationId>) -> bool {
         let Some(origin) = self.calls.get_mut(id) else { return false };
         if !origin.matches(conversation) || child.as_str().is_empty() || origin.parent == Some(child) {
             return false;
@@ -87,7 +87,7 @@ impl<'a> Links<'a> {
 }
 
 impl Origin<'_> {
-    fn matches(&self, conversation: Option<&AgentSessionId>) -> bool {
+    fn matches(&self, conversation: Option<&AgentConversationId>) -> bool {
         self.unique && self.conversation.zip(conversation).is_none_or(|(first, later)| first == later)
     }
 }

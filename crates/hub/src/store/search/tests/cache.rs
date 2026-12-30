@@ -8,28 +8,25 @@ use protocol::client::log::{TranscriptGroup, TranscriptScope};
 use protocol::client::transcripts::{PreviewOutcome, Search, Spelling};
 use protocol::event::EventBody;
 use protocol::fixtures::events::user_prompt;
-use protocol::model::{ArchiveFilter, Seq, SessionId};
+use protocol::model::{ArchiveFilter, ChatId, Seq};
 use protocol::worker::reads::{MessageKind, Speaker};
 
 use super::fixtures::{count, deadline, groups, preview, reply};
 use crate::store::search::corpus::{Corpus, Kept};
 use crate::store::search::loading::{BATCH, Loaded};
 use crate::store::search::messages::Message;
-use crate::store::tests::{another_workspace, idle_session, store_with_session};
+use crate::store::tests::{another_workspace, new_chat, store_with_chat};
 use crate::store::{Ended, Move, Scan, Store, lock};
 
 const CHATS: [(&str, &str); 3] = [("s", "w"), ("t", "w"), ("u", "x")];
 
 /// Two workspaces, `w` with the chats `s` and `t` and `x` with `u`, read by a corpus with room for `most_text`.
 fn store_holding(dir: &Path, most_text: u32) -> Store {
-    let store = store_with_session(dir);
+    let store = store_with_chat(dir);
     another_workspace(&store, "x");
     for (chat, workspace) in &CHATS[1..] {
-        let mut session = idle_session(1);
-        session.session.id = (*chat).into();
-        session.session.workspace_id = (*workspace).into();
-        session.agent_session_id = Some((*chat).into());
-        store.insert_session(&session, None).unwrap();
+        let chat = new_chat(chat, workspace);
+        store.create_chat(&chat, crate::store::Creation::Seed).unwrap().unwrap();
     }
     lock(&store.finder).corpus = Corpus::holding(most_text);
     store
@@ -162,7 +159,7 @@ fn a_prompt_dropped_or_a_workspace_archived_after_it_s_read_stops_showing() {
 
 #[test]
 fn a_row_that_isn_t_a_message_is_read_once_and_one_with_no_room_every_time() {
-    let chat: SessionId = "s".into();
+    let chat: ChatId = "s".into();
     let said = |id: i64, text: &str| {
         let message = Message {
             seq: Seq::new(id.unsigned_abs()),

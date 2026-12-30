@@ -13,10 +13,10 @@ use tokio::sync::watch;
 use super::super::{Credential, Following};
 use super::support::Linked;
 use crate::github_logins::{Connect, DefaultCredential, GithubLogins, ProjectCredentials};
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 fn logins_in(dir: &Path) -> GithubLogins {
-    crate::github_logins::tests::logins_over(&Arc::new(store_with_session(dir)), dir, 0)
+    crate::github_logins::tests::logins_over(&Arc::new(store_with_chat(dir)), dir, 0)
 }
 
 fn connect(logins: &GithubLogins, token: &str, renewing: Option<&GithubAccountId>) -> GithubAccountId {

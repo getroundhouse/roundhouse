@@ -4,21 +4,23 @@ use protocol::capability::conversation::Start;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::diagnostic::Report;
 use protocol::event::{AgentTask, EventBody, TaskKind, TurnOutcome};
-use protocol::model::{ClientDevice, Interaction, RunId, Seq, SessionStatus, StoppedBy};
+use protocol::model::{ClientDevice, Interaction, RunId, Seq, StoppedBy};
 use protocol::prompt::{Prompt, PromptFrom};
-use protocol::worker::sessions::{EndRunOutcome, Execution, PromptFailure, RunExit, StopRequest, TurnEnd, WorkerEvent};
-use test_worker::SessionCommand;
+use protocol::worker::executions::{
+    EndRunOutcome, Execution, PromptFailure, RunExit, StopRequest, TurnEnd, TurnId, WorkerEvent,
+};
+use test_worker::ExecutionCommand;
 use tokio::task::JoinHandle;
 use waiting::task::for_signal;
 
-use super::super::{Disposition, LetGo, SessionControl, Submission, Timing, Why};
-use super::bench::{Bench, idle, pending, queued, running};
+use super::super::{Disposition, Failure, LetGo, ScheduleControl, Submission, Timing, Why};
+use super::bench::{Bench, idle, pending, queued, running_turn};
 
 const RUN: RunId = RunId::new(1);
 
 async fn idle_bench() -> Bench {
     let bench = Bench::running_a().await;
-    bench.ends_its_turn();
+    bench.ends_its_turn(1);
     bench.settled().await;
     bench
 }
@@ -30,6 +32,13 @@ fn let_go(bench: &Bench, force: bool) -> JoinHandle<Result<LetGo, ApiError>> {
 
 async fn outcome(asked: JoinHandle<Result<LetGo, ApiError>>) -> Result<LetGo, ErrorCode> {
     for_signal("whoever asked to hear", asked).await.unwrap().map_err(|error| error.code)
+}
+
+fn assert_interrupted(bench: &Bench) {
+    let activity = bench.store.activity(&"s".into()).unwrap();
+    assert_eq!(activity.control, ScheduleControl::Failed { why: Failure::Exit { code: None, signal: None } });
+    assert_eq!(activity.phase, crate::store::scheduling::Phase::Interrupted);
+    assert!(activity.held());
 }
 
 fn answered(outcome: EndRunOutcome) -> WorkerEvent {
@@ -59,15 +68,15 @@ async fn work_that_began_on_the_way_keeps_the_run_and_only_force_ends_it() {
     let mut bench = idle_bench().await;
     let asked = let_go(&bench, false);
     bench.told_to_end_if_idle(1).await;
-    bench.runs(running());
+    bench.runs(running_turn(2));
     bench.report(answered(EndRunOutcome::Busy));
-    assert_eq!(outcome(asked).await, Err(ErrorCode::NeedsForce));
+    assert_eq!(outcome(asked).await, Ok(LetGo::Interrupts { turn: true, background: 0 }));
     bench.settled().await;
-    assert_eq!(outcome(let_go(&bench, false)).await, Err(ErrorCode::NeedsForce));
+    assert_eq!(outcome(let_go(&bench, false)).await, Ok(LetGo::Interrupts { turn: true, background: 0 }));
 
     bench.queue("later").await;
     let forced = let_go(&bench, true);
-    assert_eq!(bench.commanded().await.command, SessionCommand::Stop(StopRequest::End(RUN)));
+    assert_eq!(bench.commanded().await.command, ExecutionCommand::Stop(StopRequest::End(RUN)));
     let exit = RunExit::default();
     bench.report(WorkerEvent::RunExited { run: RUN, requested: true, during_a_turn: true, exit });
     bench.runs(Execution::without_an_agent());
@@ -75,8 +84,7 @@ async fn work_that_began_on_the_way_keeps_the_run_and_only_force_ends_it() {
     assert_eq!(outcome(forced).await, Ok(LetGo::Ended { waiting: false }));
     bench.settled().await;
     assert_eq!(bench.disposition("later"), Disposition::Queued, "cutting a turn short holds the queue");
-    let record = bench.store.get_session(&"s".into()).unwrap().session;
-    assert_eq!((record.status, record.queue_held), (SessionStatus::Interrupted, true));
+    assert_interrupted(&bench);
     let log = bench.store.read_events(&"s".into(), Seq::new(1), 100, u64::MAX, false).unwrap();
     let restarts = log.iter().filter(|event| {
         matches!(&event.body, EventBody::Diagnostic { fact } if matches!(**fact, Report::RestartRequested { .. }))
@@ -93,7 +101,7 @@ async fn a_run_that_only_waits_ends_without_force_and_says_it_was_waiting() {
     bench.settled().await;
 
     let asked = let_go(&bench, false);
-    assert_eq!(bench.commanded().await.command, SessionCommand::Stop(StopRequest::End(RUN)));
+    assert_eq!(bench.commanded().await.command, ExecutionCommand::Stop(StopRequest::End(RUN)));
     bench.agent_goes(1);
     bench.report(answered(EndRunOutcome::Gone));
     assert_eq!(outcome(asked).await, Ok(LetGo::Ended { waiting: true }));
@@ -106,7 +114,7 @@ async fn ending_a_run_with_a_command_in_the_background_holds_the_queue_and_endin
         bench.runs(Execution { tasks: vec![AgentTask::new("task", kind)], ..idle() });
         bench.settled().await;
         let forced = let_go(&bench, true);
-        assert_eq!(bench.commanded().await.command, SessionCommand::Stop(StopRequest::End(RUN)));
+        assert_eq!(bench.commanded().await.command, ExecutionCommand::Stop(StopRequest::End(RUN)));
         bench.queue("later").await;
         bench.agent_goes(1);
         bench.report(answered(EndRunOutcome::Gone));
@@ -114,12 +122,11 @@ async fn ending_a_run_with_a_command_in_the_background_holds_the_queue_and_endin
 
         if held {
             bench.settled().await;
-            let chat = bench.store.get_session(&"s".into()).unwrap().session;
-            assert_eq!((chat.status, chat.queue_held), (SessionStatus::Interrupted, true));
+            assert_interrupted(&bench);
             assert_eq!(bench.saved_queue(), [queued("later")]);
         } else {
             bench.start_of("later").await;
-            assert_eq!(bench.saved().control, SessionControl::Active);
+            assert_eq!(bench.saved().control, ScheduleControl::Active);
         }
     }
 }
@@ -144,11 +151,11 @@ async fn a_stop_or_a_lost_connection_tells_whoever_asked_that_the_run_stayed() {
 async fn failed(bench: &Bench) -> Seq {
     bench.says(protocol::fixtures::request_failed("refused", None));
     let turn = TurnEnd { request_failed: true, ..super::bench::turn_end(TurnOutcome::Error, vec!["refused".into()]) };
-    bench.report(WorkerEvent::TurnEnded { run: RUN, turn: None, end: Box::new(turn) });
+    bench.report(WorkerEvent::TurnEnded { turn: TurnId { run: RUN, number: 1 }, end: Box::new(turn) });
     bench.runs(idle());
     bench.agent_goes(1);
     bench.settled().await;
-    bench.store.get_session(&"s".into()).unwrap().session.reply_seq
+    bench.store.reply_seq(&"s".into())
 }
 
 async fn retry(bench: &Bench, id: &str, reply: Seq) -> bool {
@@ -184,8 +191,7 @@ async fn one_retry_of_a_failed_request_opens_a_new_conversation_with_the_history
     assert!(!retry(&bench, "third", reply).await);
     bench.send("b").await;
     assert!(matches!(bench.start_of("b").await, Start::Handoff { .. }), "the new conversation is still empty");
-    let chat = bench.store.get_session(&"s".into()).unwrap().session;
-    assert_eq!(chat.hub_account(), Some(&"work".into()));
+    assert_eq!(bench.store.chat_account(&"s".into()).unwrap(), Some("work".into()));
 }
 
 #[tokio::test]
@@ -201,6 +207,6 @@ async fn a_reply_that_succeeded_cant_be_retried_afresh() {
     let bench = idle_bench().await;
     bench.agent_goes(1);
     bench.settled().await;
-    let reply = bench.store.get_session(&"s".into()).unwrap().session.reply_seq;
+    let reply = bench.store.reply_seq(&"s".into());
     assert!(!retry(&bench, "b", reply).await);
 }

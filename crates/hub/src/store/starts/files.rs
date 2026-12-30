@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use protocol::model::{AttachmentId, SessionId, WorkspaceId};
+use protocol::model::{AttachmentId, ChatId, WorkspaceId};
 
 use super::super::{OneValue, Store, StoreError, lock};
 use super::pending::PendingStart;
@@ -16,7 +16,7 @@ pub struct FilesLetGo {
     pub starts: Vec<WorkspaceId>,
     /// Each chat's files that no prompt carries any more: copied into its folder for a start that never sent its
     /// prompt, or brought by another chat's prompt that was taken out of the queue.
-    pub chats: Vec<(SessionId, Vec<AttachmentId>)>,
+    pub chats: Vec<(ChatId, Vec<AttachmentId>)>,
 }
 
 impl FilesLetGo {
@@ -26,7 +26,7 @@ impl FilesLetGo {
             return Self::default();
         }
         let ids = start.files.iter().map(|file| file.id.clone()).collect();
-        let chats = start.session.clone().map(|chat| (chat, ids)).into_iter().collect();
+        let chats = start.chat.clone().map(|chat| (chat, ids)).into_iter().collect();
         Self { starts: vec![workspace.clone()], chats }
     }
 

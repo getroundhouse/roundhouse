@@ -111,7 +111,7 @@ fn running_hub(runtime: &Handle, paths: &Paths, command: Running) -> anyhow::Res
                 status.hub_version,
                 status.protocol_version,
                 status.workers,
-                status.running_sessions,
+                status.running_chats,
                 status.clients,
                 started(status.start()),
             );
@@ -131,7 +131,7 @@ fn running_hub(runtime: &Handle, paths: &Paths, command: Running) -> anyhow::Res
             // Asked first, since a hub that has stopped can't say.
             let status = hub.hub_status()?;
             hub.stop_hub()?;
-            println!("{}", stopped(status.running_sessions));
+            println!("{}", stopped(status.running_chats));
             if status.start() == HubStart::AsService
                 && let Some(manager) = Manager::THIS
             {

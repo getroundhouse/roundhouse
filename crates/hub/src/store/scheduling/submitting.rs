@@ -1,46 +1,64 @@
 use hub_scheduling::{Refusal, origin_of};
 use protocol::attachment::Attachment;
 use protocol::event::EventBody;
-use protocol::model::{AttachmentId, ClientMessageId, Seq, SessionId};
+use protocol::model::{AttachmentId, ChatId, ClientMessageId, DeviceId, Seq};
 use protocol::prompt::PromptFrom;
-use protocol::worker::sessions::{Intent, MAX_PROMPT_ID_BYTES};
-use rusqlite::{Connection, Transaction};
+use protocol::worker::executions::{Intent, MAX_PROMPT_ID_BYTES};
+use rusqlite::{Connection, OptionalExtension, Transaction};
 
 use super::super::attachments::{AddedBy, add_on, required_attachment};
+use super::super::chats::capture;
 use super::super::events::insert_scheduled;
 use super::super::operations::Saved;
-use super::super::queue::sent_at;
 use super::super::sent::{note_active, queued_by_the_person};
-use super::super::sessions::capture;
-use super::super::{Store, StoreError, lock};
+use super::super::{OneValue, Store, StoreError, lock, seq_column};
 use super::commit::Commit;
-use super::rows::{append_prompt, archive_undecided, read_prompt, read_session};
-use super::schedule::save_on;
+use super::logged::receipt;
+use super::rows::{append_prompt, archive_undecided, read_schedule, save_changes};
 use super::{Schedule, spoken};
-use crate::scheduling::{Disposition, Hold, PromptRecord, SavedSession, Submission, Timing};
+use crate::scheduling::{Disposition, Hold, PromptRecord, SavedSchedule, Submission, Timing};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Submitted {
-    /// Its place in the log. `None` while it's queued.
+    /// Its place in the log. A removed prompt retains its ID without entering the log.
     pub at: Option<Seq>,
     /// The hub had it already, so this changed nothing.
     pub again: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MessageDelivery {
+    Queued,
+    Sent(Seq),
+    Removed,
+}
+
 impl Store {
+    /// A tool retry can arrive after the person removed the message. A receipt alone cannot tell.
+    pub(crate) fn message_delivery(&self, chat: &ChatId, id: &ClientMessageId) -> Result<MessageDelivery, StoreError> {
+        Ok(receipt(&lock(&self.reader), chat, id)?.unwrap_or(MessageDelivery::Removed))
+    }
+
     /// What came of an earlier submission with this ID, if there was one.
-    pub(crate) fn submitted(&self, chat: &SessionId, id: &ClientMessageId) -> Result<Option<Submitted>, StoreError> {
+    pub(crate) fn submitted(&self, chat: &ChatId, id: &ClientMessageId) -> Result<Option<Submitted>, StoreError> {
         submitted_on(&lock(&self.reader), chat, id)
     }
 
     pub(crate) fn submit_prompt(&self, chat: &mut Schedule, submission: &Submission) -> Result<Submitted, StoreError> {
-        let sent = chat.change(self, |tx, id, now, saved| submit_in(tx, id, now, saved, submission))?;
-        if !sent.again
-            && let Some(device) = &submission.device
-        {
-            chat.devices.insert(submission.id.clone(), device.clone());
-        }
-        Ok(sent)
+        chat.change(self, |tx, id, now, saved| submit_in(tx, id, now, saved, submission))
+    }
+
+    /// A prompt reference names the original `UserPrompt` in this chat, even during a later turn.
+    pub(crate) fn prompt_device(&self, chat: &ChatId, prompt: Seq) -> Result<Option<DeviceId>, StoreError> {
+        let conn = lock(&self.reader);
+        let query = "SELECT p.device FROM events e JOIN scheduled_prompts p
+                     ON p.session_id = e.session_id AND p.id = e.client_msg_id AND p.logged = e.seq
+                     WHERE e.session_id = ? AND e.seq = ? AND e.kind = 'user_prompt' AND p.device IS NOT NULL";
+        let device = conn
+            .prepare_cached(query)?
+            .query_row(rusqlite::params![chat.as_str(), seq_column(prompt)], OneValue::read::<String>)
+            .optional()?;
+        Ok(device.map(DeviceId::from))
     }
 
     /// Another chat's message, with the files its worker sent for it. `follower` then hears how this chat gets on.
@@ -49,9 +67,9 @@ impl Store {
         chat: &mut Schedule,
         message: &Submission,
         files: &[Attachment],
-        follower: Option<&SessionId>,
+        follower: Option<&ChatId>,
     ) -> Result<Saved, StoreError> {
-        chat.change(self, |tx, id, now, saved| {
+        let saved = chat.change(self, |tx, id, now, saved| {
             if submitted_on(tx, id, &message.id)?.is_none() {
                 for file in files {
                     add_on(tx, id, file, AddedBy::Client, now)?;
@@ -64,8 +82,12 @@ impl Store {
                 None => Saved::Message(message),
             };
             tx.receipt(receipt.clone());
-            Ok(receipt)
-        })
+            Ok::<_, StoreError>(receipt)
+        })?;
+        if let Some(caller) = follower {
+            self.background_changed(caller);
+        }
+        Ok(saved)
     }
 }
 
@@ -73,13 +95,14 @@ impl Store {
 /// read its schedule again. Wake the task once this commits.
 pub(in crate::store) fn submit_on(
     tx: &Transaction<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     now: i64,
     submission: &Submission,
     accompanying: Option<EventBody>,
 ) -> Result<(), StoreError> {
     debug_assert_eq!(submission.timing, Timing::Now, "only the chat's own task queues a prompt for later");
-    let mut saved = read_session(tx, chat)?;
+    let mut saved = read_schedule(tx, chat)?;
+    let before = super::Phase::saved(&saved);
     let commit = Commit::new(tx, None);
     let submitted = submit_in(&commit, chat, now, &mut saved, submission)?;
     if !submitted.again
@@ -87,22 +110,23 @@ pub(in crate::store) fn submit_on(
     {
         insert_scheduled(&commit, chat, now, None, &event, None)?;
     }
-    save_on(tx, chat, &saved)
+    save_changes(tx, chat, before, &saved)?;
+    Ok(())
 }
 
 /// Asking again with the same ID gets the first one's answer, even where a new prompt would be refused.
 pub(in crate::store) fn submit_in(
     tx: &Commit<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     now: i64,
-    saved: &mut SavedSession,
+    saved: &mut SavedSchedule,
     submission: &Submission,
 ) -> Result<Submitted, StoreError> {
     if let Some(submitted) = submitted_on(tx, chat, &submission.id)? {
         return Ok(submitted);
     }
     check(tx, chat, saved, submission)?;
-    let Submission { id, prompt, from, timing, compaction, device: _ } = submission.clone();
+    let Submission { id, prompt, from, timing, compaction, device } = submission.clone();
     if compaction.is_some() && saved.will_compact() {
         return Ok(Submitted { at: None, again: true });
     }
@@ -115,8 +139,10 @@ pub(in crate::store) fn submit_in(
     let files = prompt.files.iter().map(|file| carried(tx, chat, file)).collect::<Result<_, _>>()?;
     let mut record = PromptRecord {
         id,
+        revision: 0,
         prompt: prompt.with_files(files),
         origin: origin_of(&from),
+        device,
         from,
         compaction,
         intent: Intent::SeparateTurn,
@@ -129,6 +155,9 @@ pub(in crate::store) fn submit_in(
         send(tx, chat, now, saved, &mut record)?;
     }
     append_prompt(tx, chat, &record)?;
+    if record.disposition == Disposition::Queued {
+        tx.queue_changed.set(true);
+    }
     let at = record.logged;
     saved.queue.push(record);
     Ok(Submitted { at, again: false })
@@ -136,8 +165,8 @@ pub(in crate::store) fn submit_in(
 
 fn check(
     tx: &Transaction<'_>,
-    chat: &SessionId,
-    saved: &SavedSession,
+    chat: &ChatId,
+    saved: &SavedSchedule,
     submission: &Submission,
 ) -> Result<(), StoreError> {
     let Submission { id, prompt, from, compaction, device, .. } = submission;
@@ -161,8 +190,8 @@ fn check(
 /// caller looked it up. News of a follow happens only once, so it's kept while an archive can still be called off.
 pub(super) fn admit(
     tx: &Transaction<'_>,
-    chat: &SessionId,
-    saved: &SavedSession,
+    chat: &ChatId,
+    saved: &SavedSchedule,
     from: &PromptFrom,
 ) -> Result<(), StoreError> {
     match saved.hold {
@@ -180,7 +209,7 @@ pub(super) fn admit(
 }
 
 /// A draft can let go of a file up to the moment the prompt claims it.
-fn carried(tx: &Transaction<'_>, chat: &SessionId, file: &AttachmentId) -> Result<Attachment, StoreError> {
+fn carried(tx: &Transaction<'_>, chat: &ChatId, file: &AttachmentId) -> Result<Attachment, StoreError> {
     required_attachment(tx, chat, file)
         .map_err(|error| if matches!(error, StoreError::NotFound { .. }) { Refusal::MissingFile.into() } else { error })
 }
@@ -188,9 +217,9 @@ fn carried(tx: &Transaction<'_>, chat: &SessionId, file: &AttachmentId) -> Resul
 /// Has a prompt go as soon as it can, which a failed or stopped chat goes on for. The caller writes the prompt.
 pub(super) fn send(
     tx: &Commit<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     now: i64,
-    saved: &mut SavedSession,
+    saved: &mut SavedSchedule,
     prompt: &mut PromptRecord,
 ) -> Result<(), StoreError> {
     saved.control = saved.resume_for(prompt)?;
@@ -203,9 +232,9 @@ pub(super) fn send(
 /// It's the agent's from now on, and can't be edited.
 pub(super) fn log_prompt(
     tx: &Commit<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     now: i64,
-    saved: &SavedSession,
+    saved: &SavedSchedule,
     prompt: &mut PromptRecord,
 ) -> Result<(), StoreError> {
     // One said out loud and queued can go once the conversation is over.
@@ -220,10 +249,12 @@ pub(super) fn log_prompt(
     Ok(())
 }
 
-fn submitted_on(conn: &Connection, chat: &SessionId, id: &ClientMessageId) -> Result<Option<Submitted>, StoreError> {
-    if let Some(prompt) = read_prompt(conn, chat, id)? {
-        return Ok(Some(Submitted { at: prompt.logged, again: true }));
-    }
-    // Only the log has one sent before the hub kept schedules.
-    Ok(sent_at(conn, chat, id)?.map(|at| Submitted { at: Some(at), again: true }))
+fn submitted_on(conn: &Connection, chat: &ChatId, id: &ClientMessageId) -> Result<Option<Submitted>, StoreError> {
+    Ok(receipt(conn, chat, id)?.map(|delivery| {
+        let at = match delivery {
+            MessageDelivery::Sent(seq) => Some(seq),
+            MessageDelivery::Queued | MessageDelivery::Removed => None,
+        };
+        Submitted { at, again: true }
+    }))
 }

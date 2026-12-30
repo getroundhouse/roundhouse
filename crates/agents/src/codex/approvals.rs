@@ -76,6 +76,7 @@ pub(super) async fn plan(shared: &Shared, Plan { text, file }: Plan) {
 async fn ask(shared: &Shared, id: ApprovalId, waiting: Waiting, call: Option<ToolUseId>, raw: Option<String>) {
     let (request, parent) = (waiting.request.clone(), waiting.parent.clone());
     shared.state.lock().waiting.insert(id.clone(), waiting);
+    super::execution::report(shared).await;
     shared
         .run
         .event(
@@ -109,6 +110,7 @@ pub(super) async fn decide(shared: &Shared, id: &ApprovalId, decision: &Decision
         let refused = super::rpc::refused(&error);
         if refused && matches!(waiting.native, NativeRequest::Plan) {
             // The plan's turn was held open for its decision, and nothing will carry it on, so it ends here.
+            shared.state.lock().turn_mode = None;
             let failure = TurnError::Other(error.to_string());
             notifications::record_end(shared, TurnOutcome::Error, Some(failure), None).await;
             return Err(error);
@@ -220,6 +222,7 @@ pub(super) async fn resolved(shared: &Shared, native: &Value) {
             .run
             .event(EventBody::ApprovalResolved { approval_id: id, decision: None, by_setting: false }, None)
             .await;
+        super::execution::report(shared).await;
         control::report_state(shared).await;
     }
 }

@@ -3,22 +3,23 @@
 use gpui_kit::{AppContext as _, ClipboardItem, SharedString, TestAppContext};
 use protocol::client::new_workspace::NewWorkspaceCreate;
 use protocol::link::Link;
-use protocol::model::{DraftToKeep, SessionStatus, Title, WorkspaceStatus};
+use protocol::model::{DraftToKeep, Title, WorkspaceStatus};
+use test_hub::Turn;
 
 use crate::support::{Ui, one_chat, open_on_the_chat, sidebar_row};
 
 #[gpui_kit::test]
 fn a_workspace_copied_from_the_sidebar_can_be_pasted_edited_sent_and_opened(cx: &mut TestAppContext) {
-    let (hub, start) = one_chat(SessionStatus::Idle, vec![]);
+    let (hub, start) = one_chat(Turn::Idle, vec![]);
     let asked = hub.asked();
     let project = hub.project("timetables");
     let workspace = hub.workspace(&project, "tracks");
-    let other = hub.chat(&workspace, SessionStatus::Idle, vec![]);
+    let other = hub.chat(&workspace, Turn::Idle, vec![]);
     let link = Link::Workspace(workspace.clone()).to_string();
     let mut ui = open_on_the_chat(cx, &hub, &start);
     ui.input("Check ");
     ui.right_click(sidebar_row(&workspace));
-    ui.click_label("Copy link");
+    ui.click_menu_item("Copy link");
     assert_eq!(ui.active_chat(), start);
     assert_eq!(ui.cx.read_from_clipboard().and_then(|item| item.text()), Some(link.clone()));
 
@@ -35,13 +36,13 @@ fn a_workspace_copied_from_the_sidebar_can_be_pasted_edited_sent_and_opened(cx: 
     let chip = SharedString::from(format!("chip/{link}/6"));
     ui.wait("the workspace chip in the sent prompt", |ui| ui.has(chip.clone()));
     ui.click(chip);
-    ui.wait("the other workspace's chat", |ui| ui.active_chat() == other);
+    ui.wait("the other workspace's chat", |ui| ui.transcript().is_some() && ui.active_chat() == other);
     assert_eq!(ui.cx.opened_url(), None);
 }
 
 #[gpui_kit::test]
 fn a_typed_link_stays_editable_until_the_word_ends(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let pane = ui.pane().unwrap();
     ui.input("Check roundhouse://workspace/");
@@ -63,15 +64,15 @@ fn a_typed_link_stays_editable_until_the_word_ends(cx: &mut TestAppContext) {
 fn a_pasted_project_chat_and_proposal_use_the_same_links_in_the_draft_and_sent_prompt(cx: &mut TestAppContext) {
     use spec_screens::proposal_chats as proposals;
 
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![]);
     let project = hub.project("yards");
     let workspace = hub.workspace(&project, "tracks");
-    let other = hub.chat(&workspace, SessionStatus::Idle, proposals::events());
-    hub.update_session(&other, |s| s.title = Title::tidied("Late arrivals"));
-    let mut proposal = proposals::proposal(&hub.session(&other).unwrap(), vec![proposals::first(None)]);
+    let other = hub.chat(&workspace, Turn::Idle, proposals::events());
+    hub.set_title(&other, Title::tidied("Late arrivals"));
+    let mut proposal = proposals::proposal(&hub.chat_row(&other), vec![proposals::first(None)]);
     proposal.current.proposed.title = "Choose the timetable".into();
     hub.add_proposal(&proposal);
-    let links = [Link::Project(project), Link::Session(other), Link::Proposal(proposal.id.clone())];
+    let links = [Link::Project(project), Link::Chat(other), Link::Proposal(proposal.id.clone())];
     let text = format!("See {}, {}, and {}", links[0], links[1], links[2]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.click("toggle-sidebar");
@@ -102,7 +103,7 @@ fn a_pasted_project_chat_and_proposal_use_the_same_links_in_the_draft_and_sent_p
 
 #[gpui_kit::test]
 fn copying_a_sentence_with_two_chips_returns_both_addresses_and_keeps_the_punctuation(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let link = Link::Workspace(hub.workspaces()[0].id.clone());
     let sentence = format!("See ({link}), then {link}.");
@@ -121,7 +122,7 @@ fn copying_a_sentence_with_two_chips_returns_both_addresses_and_keeps_the_punctu
 
 #[gpui_kit::test]
 fn a_restored_draft_shows_the_current_workspace_title_and_keeps_a_missing_address(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![]);
     let workspace = hub.workspace(&hub.projects()[0].id, "tracks");
     hub.update_workspace(&workspace, |w| {
         w.title = Title::tidied("Check the timetable");
@@ -130,7 +131,7 @@ fn a_restored_draft_shows_the_current_workspace_title_and_keeps_a_missing_addres
     let link = Link::Workspace(workspace.clone()).to_string();
     let text = format!("See {link} and roundhouse://workspace/missing");
     let elsewhere = hub.connect("elsewhere").unwrap();
-    elsewhere.session_draft(&chat, &DraftToKeep::new(&text), None).unwrap();
+    test_hub::save_composer(&elsewhere, &chat, DraftToKeep::new(&text));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("both chips in the draft", |ui| {
         let shown = ui.texts_shown();
@@ -147,7 +148,7 @@ fn a_restored_draft_shows_the_current_workspace_title_and_keeps_a_missing_addres
 fn the_first_prompt_keeps_the_address_through_paste_restore_and_creation(cx: &mut TestAppContext) {
     use protocol::model::NewWorkspaceDraftToKeep;
 
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![]);
     let asked = hub.asked();
     let link = Link::Workspace(hub.workspaces()[0].id.clone()).to_string();
     let elsewhere = hub.connect("elsewhere").unwrap();
@@ -173,11 +174,11 @@ fn the_first_prompt_keeps_the_address_through_paste_restore_and_creation(cx: &mu
 fn a_proposal_in_the_first_prompt_is_followed_only_while_visible(cx: &mut TestAppContext) {
     use spec_screens::proposal_chats as proposals;
 
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let workspace = hub.workspace(&hub.projects()[0].id, "tracks");
-    let other = hub.chat(&workspace, SessionStatus::Idle, proposals::events());
-    let mut proposal = proposals::proposal(&hub.session(&other).unwrap(), vec![proposals::first(None)]);
+    let other = hub.chat(&workspace, Turn::Idle, proposals::events());
+    let mut proposal = proposals::proposal(&hub.chat_row(&other), vec![proposals::first(None)]);
     proposal.current.proposed.title = "Choose the timetable".into();
     hub.add_proposal(&proposal);
     ui.open_new_workspace();
@@ -200,10 +201,10 @@ fn a_proposal_in_the_first_prompt_is_followed_only_while_visible(cx: &mut TestAp
 fn a_proposal_in_a_chats_draft_is_followed_only_while_its_chat_is_in_front(cx: &mut TestAppContext) {
     use spec_screens::proposal_chats as proposals;
 
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![]);
-    let other = hub.chat(&hub.workspaces()[0].id, SessionStatus::Idle, vec![]);
-    let elsewhere = hub.chat(&hub.workspace(&hub.projects()[0].id, "tracks"), SessionStatus::Idle, proposals::events());
-    let proposal = proposals::proposal(&hub.session(&elsewhere).unwrap(), vec![proposals::first(None)]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![]);
+    let other = hub.chat(&hub.workspaces()[0].id, Turn::Idle, vec![]);
+    let elsewhere = hub.chat(&hub.workspace(&hub.projects()[0].id, "tracks"), Turn::Idle, proposals::events());
+    let proposal = proposals::proposal(&hub.chat_row(&elsewhere), vec![proposals::first(None)]);
     hub.add_proposal(&proposal);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let followed = |ui: &mut Ui<'_>| ui.view().records().proposal_listing(&proposal.id).is_some();

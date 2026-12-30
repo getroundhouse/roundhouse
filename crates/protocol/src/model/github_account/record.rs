@@ -63,19 +63,25 @@ impl HeldGithubLogin {
     }
 }
 
+#[rrpc::message(open)]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum GithubLoginKind {
+    #[n(1)]
     Token,
     /// A sign-in through the hub's OAuth App. GitHub ends its token after hours, and the hub renews it with a refresh
     /// token.
+    #[n(2)]
     SignIn,
     /// The hub makes its token, which lasts an hour, from the app's key, and makes the next before it ends.
+    #[n(3)]
     App,
     /// `gh`'s login on the hub's machine. The hub reads its token from `gh` at each check and keeps it only in memory,
     /// so logging `gh` out reaches what workers are sent within a minute.
+    #[n(4)]
     Gh,
     #[serde(other)]
+    #[n(5)]
     Unknown,
 }
 

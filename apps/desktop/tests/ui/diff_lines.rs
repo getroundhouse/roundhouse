@@ -7,8 +7,8 @@ use desktop::file_diff::{DiffView, FileDiff};
 use desktop::shared_choice::OnASwitch as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, SharedString, TestAppContext, point, px};
-use protocol::model::{CommitId, DiffSide, FileContents, GitDiff, SessionStatus, WorkspaceId};
-use test_hub::TestHub;
+use protocol::model::{CommitId, DiffSide, FileContents, GitDiff, WorkspaceId};
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Diff, Ui};
 
@@ -54,7 +54,7 @@ pub(crate) fn changed_on_a_hub<'a>(
     let workspaces = ["ledger", "points"].map(|name| hub.workspace(&project, name));
     let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
     for workspace in &workspaces {
-        hub.chat(workspace, SessionStatus::Idle, Vec::new());
+        hub.chat(workspace, Turn::Idle, Vec::new());
         let diff = GitDiff { base_commit: base_commit.clone(), patch: patch.to_string(), truncated: false };
         hub.set_diff(workspace, diff);
     }

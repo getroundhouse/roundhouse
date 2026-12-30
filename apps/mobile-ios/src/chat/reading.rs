@@ -63,17 +63,17 @@ impl ChatView {
 
     fn read_showing(&mut self, cx: &mut Context<Self>) {
         let in_front = self.read.app_in_front && !self.read.behind_drawer && !self.over.in_front();
-        let showing = self.shown.as_ref().filter(|_| in_front).map(|shown| shown.session.clone());
+        let showing = self.shown.as_ref().filter(|_| in_front).map(|shown| shown.chat.meta.clone());
         // Without a hub nothing is read, and a chat gone from in front meanwhile is read again once it's back.
         if !self.read.hub_here {
-            self.read.reading.forget_unless(showing.as_ref().map(|session| &session.id));
+            self.read.reading.forget_unless(showing.as_ref().map(|chat| &chat.id));
             return;
         }
-        if !self.read.reading.read(showing.as_ref()) {
+        if !self.read.reading.read(showing.as_deref()) {
             return;
         }
-        let Some(session) = showing else { return };
-        let marking = Mark::Read.chat(&self.hub, &session);
+        let Some(chat) = showing else { return };
+        let marking = Mark::Read.open_chat(&self.hub, &chat);
         cx.spawn(async move |this, cx| {
             if let Err(e) = marking.recv().await {
                 let said = Mark::Read.couldnt_mark_the_chat(&e);

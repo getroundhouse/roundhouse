@@ -5,7 +5,6 @@ use protocol::client::listed::Listed;
 use protocol::client::subscriptions::{MOST_PROPOSALS_SHOWN, Subject};
 use protocol::model::{Level, ProposalId, ReferenceAsk};
 
-use crate::client::at_level::AtLevel;
 use crate::records::HubRecords;
 
 /// A chip that needs its own subscription while it is visible.
@@ -58,44 +57,34 @@ impl ChipsShown {
     }
 }
 
-impl AtLevel for ChipKey {
-    type Wanted = ChipsShown;
-
-    const LISTED_BEFORE_ANSWER: bool = false;
-
-    fn wanted(wanted: &ChipsShown) -> Vec<Self> {
-        wanted.shown()
-    }
-
-    fn subject(self) -> Subject {
+impl ChipKey {
+    pub(super) fn subject(self) -> Subject {
         match self {
             Self::Github(reference) => Subject::Reference { reference },
             Self::Proposal(id) => Subject::Proposal { id },
         }
     }
 
-    fn level(self) -> Level {
+    pub(super) fn level(self) -> Level {
         match self {
             Self::Github(reference) => Level::Reference { reference },
             Self::Proposal(id) => Level::Proposal { id },
         }
     }
 
-    fn at(level: Level) -> Option<Self> {
+    pub(super) fn at(level: Level) -> Option<Self> {
         match level {
             Level::Reference { reference } => Some(Self::Github(reference)),
             Level::Proposal { id } => Some(Self::Proposal(id)),
-            Level::Hub | Level::Workspace { .. } | Level::Session { .. } | Level::Terminal { .. } | Level::Unknown => {
-                None
-            }
+            Level::Hub | Level::Workspace { .. } | Level::Chat { .. } | Level::Terminal { .. } | Level::Unknown => None,
         }
     }
 
-    fn take_list(records: &mut HubRecords, listed: Listed) -> bool {
+    pub(super) fn take_list(records: &mut HubRecords, listed: Listed) -> bool {
         match listed {
             Listed::Reference(observations) => records.apply_reference_list(observations),
             Listed::Proposal(listed) => records.apply_proposal_listing(listed),
-            Listed::Hub(_) | Listed::Workspace(_) | Listed::Session(_) | Listed::Unknown => false,
+            Listed::Hub(_) | Listed::Unknown => false,
         }
     }
 }

@@ -13,8 +13,8 @@ async fn a_blocked_prompt_can_steer_the_same_turn_after_a_question_or_final_answ
         "params":{"threadId":"thread","turnId":"one","questions":[{"id":"q","question":"Which?","options":[]}]}});
     let resolved = json!({"method":"serverRequest/resolved","params":{"threadId":"thread","requestId":"native-1"}});
     for (begin, end, blocked) in [
-        (question, resolved, "asking in one, not ready"),
-        (final_answer("one", false), final_answer("one", true), "running one, not ready"),
+        (question, resolved, "during asking, not ready"),
+        (final_answer("one", false), final_answer("one", true), "during working, not ready"),
     ] {
         let (mut codex, mut said) = connected(true).await;
         codex.say(started("one")).await;
@@ -24,12 +24,12 @@ async fn a_blocked_prompt_can_steer_the_same_turn_after_a_question_or_final_answ
         handoff::give(&codex.shared, &prompt("b")).await.unwrap();
         assert_eq!(heard(&mut said, "b blocked").await, ["b blocked"]);
         codex.say(end).await;
-        assert_eq!(heard(&mut said, "running one, ready").await, ["running one, ready"]);
+        assert_eq!(heard(&mut said, "during working, ready").await, ["during working, ready"]);
 
         let giving = give(&codex, prompt("b")).await;
         assert_eq!(codex.take().await, "turn/steer");
         giving.await.unwrap().unwrap();
-        assert_eq!(heard(&mut said, "b accepted in one").await, ["b accepted in one"]);
+        assert_eq!(heard(&mut said, "b accepted").await, ["b accepted"]);
     }
 }
 
@@ -53,10 +53,10 @@ async fn a_turn_that_refuses_a_steer_is_shown_taking_none_before_the_prompt_is_b
         std::fs::write(&working, "").unwrap();
         let agent = h.started().await;
         agent.hand_off(&prompt("a")).await.unwrap();
-        until(&mut h, "a accepted in one").await;
+        until(&mut h, "a accepted").await;
 
         agent.hand_off(&prompt("b")).await.unwrap();
-        assert_eq!(until(&mut h, "b blocked").await, ["running one, not ready", "b blocked"], "{refused}");
+        assert_eq!(until(&mut h, "b blocked").await, ["during working, not ready", "b blocked"], "{refused}");
         agent.hand_off(&prompt("b")).await.unwrap();
         assert_eq!(until(&mut h, "b blocked").await, ["b blocked"], "{refused}");
         assert_eq!(asked(&h), ["turn/start", "turn/steer"], "the turn wasn't asked twice");
@@ -64,7 +64,7 @@ async fn a_turn_that_refuses_a_steer_is_shown_taking_none_before_the_prompt_is_b
         std::fs::remove_file(working).unwrap();
         assert_eq!(until(&mut h, "idle, ready").await, ["turn ended: Success", "idle, ready"], "{refused}");
         agent.hand_off(&prompt("b")).await.unwrap();
-        assert_eq!(until(&mut h, "b accepted in two").await, ["running two, ready", "b accepted in two"]);
+        assert_eq!(until(&mut h, "b accepted").await, ["begin working, ready", "b accepted"]);
         agent.stop().await;
     }
 }
@@ -77,7 +77,7 @@ async fn a_steer_refused_because_the_turn_had_just_ended_is_blocked_with_the_age
     ]);
     let (mut h, agent) = open(&rules).await;
     agent.hand_off(&prompt("a")).await.unwrap();
-    until(&mut h, "a accepted in one").await;
+    until(&mut h, "a accepted").await;
 
     agent.hand_off(&prompt("b")).await.unwrap();
 
@@ -95,12 +95,12 @@ async fn a_prompt_codex_will_never_take_is_rejected_and_its_turn_goes_on_taking_
     ]);
     let (mut h, agent) = open(&rules).await;
     agent.hand_off(&prompt("a")).await.unwrap();
-    until(&mut h, "a accepted in one").await;
+    until(&mut h, "a accepted").await;
 
     agent.hand_off(&prompt("b")).await.unwrap();
     agent.hand_off(&prompt("c")).await.unwrap();
 
-    let said = until(&mut h, "c accepted in one").await;
-    assert_eq!(said, ["b rejected: Input exceeds the maximum length", "c accepted in one"]);
+    let said = until(&mut h, "c accepted").await;
+    assert_eq!(said, ["b rejected: Input exceeds the maximum length", "c accepted"]);
     agent.stop().await;
 }

@@ -2,21 +2,21 @@
 
 use std::path::PathBuf;
 
-use client_core::{ChatError, ClientError};
+use client_core::{ChatError, ClientError, Connection};
 use protocol::attachment::MediaType;
-use protocol::capability::settings::Settings;
-use protocol::client::chat_view::PromptRefusal;
+use protocol::client::ErrorCode;
+use protocol::client::chat_controls::ChatStatus;
 use protocol::client::files::WorkspaceFilePatch;
-use protocol::client::{ErrorCode, HubNotice};
-use protocol::event::{EventBody, TurnOutcome};
+use protocol::client::prompts::PromptRefusal;
+use protocol::event::{EventBody, ExitReason, TurnOutcome};
 use protocol::model::{
-    AgentKind, ChangedFileAt, DiffSide, FileContents, FileDiffBody, FileOpened, FilePage, FilePatched, FileVersion,
-    PageLine, SessionStatus, TextHash, WorkspaceStatus, WorktreeFile,
+    AgentKind, ChangedFileAt, ChatId, DiffSide, FileContents, FileDiffBody, FileOpened, FilePage, FilePatched,
+    FileVersion, PageLine, TextHash, WorkspaceStatus, WorktreeFile,
 };
 
 use crate::support::{
-    TestDaemon, assistant_text, commit_settings, git, is_alive, next_notice_of, read_all, started_pid,
-    wait_for_approval, wait_for_setup, wait_for_status, wait_for_turn_end, wait_until, workspace_of,
+    TestDaemon, assistant_text, commit_settings, git, is_alive, started_pid, wait_for_approval, wait_for_background,
+    wait_for_setup, wait_for_status, wait_until,
 };
 
 #[test]
@@ -38,7 +38,8 @@ fn a_missing_checkout_explains_the_failed_file_list_and_protects_the_remaining_f
     assert!(matches!(refused, ClientError::Api(e) if e.code == ErrorCode::NeedsForce));
     assert_eq!(std::fs::read_to_string(draft).unwrap(), "mine");
 
-    assert_eq!(client.workspace_archive(&workspace.id, true).unwrap().status, WorkspaceStatus::Archived);
+    client.workspace_archive(&workspace.id, true).unwrap();
+    assert_eq!(crate::support::workspace(&client, &workspace.id).status, WorkspaceStatus::Archived);
     assert!(!worktree.exists());
 }
 
@@ -46,23 +47,23 @@ fn a_missing_checkout_explains_the_failed_file_list_and_protects_the_remaining_f
 fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_all_back() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
-    client.session_prompt(&session.id, "tool:echo work > work.txt; say:done", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    crate::support::prompt_and_wait(&client, &chat.id, "tool:echo work > work.txt; say:done");
 
     let err = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::NeedsForce));
     assert!(worktree.join("work.txt").exists());
     assert_eq!(test_hub::active_workspaces(&client)[0].status, WorkspaceStatus::Ready);
-    client.session_prompt(&session.id, "say:the agent was left running by the refused archive", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 2);
+    client.chat_prompt(&chat.id, "say:the agent was left running by the refused archive", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 2);
     let started = events.iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
     assert_eq!(started, 1);
 
     git(&worktree, &["add", "."]);
     git(&worktree, &["commit", "-qm", "the agent's work"]);
-    let archived = client.workspace_archive(&workspace.id, false).unwrap();
+    client.workspace_archive(&workspace.id, false).unwrap();
+    let archived = crate::support::workspace(&client, &workspace.id);
     assert_eq!(archived.status, WorkspaceStatus::Archived);
     assert!(!worktree.exists());
     // Its files go after the reply, while the hub closes its worker, from where the worker moved them aside. Only the
@@ -71,22 +72,22 @@ fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_
     let left = || std::fs::read_dir(&deleting).map(|entries| entries.flatten().map(|e| e.file_name()).collect());
     wait_until("its files to be deleted", || left().is_ok_and(|left: Vec<_>| left == [".lock"]));
     assert_eq!(test_hub::active_workspaces(&client).len(), 0);
-    assert_eq!(client.records().unwrap().workspaces.len(), 1);
+    assert_eq!(test_hub::listed_workspaces(&client).workspaces.len(), 1);
     assert!(!git(&daemon.repo(), &["branch", "--list", workspace.branch.as_str()]).is_empty());
 
     let err = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::Conflict));
 
-    let err = client.session_prompt(&session.id, "say:no", None).unwrap_err();
+    let err = client.chat_prompt(&chat.id, "say:no", None).unwrap_err();
     assert!(matches!(err, ChatError::Refused(PromptRefusal::Other(_))), "{err}");
-    let before = read_all(&client, &session.id);
+    let before = daemon.events(&chat.id);
     assert!(before.len() > 3);
 
-    let restored = client.workspace_restore(&workspace.id).unwrap();
-    assert_eq!(restored.status, WorkspaceStatus::Ready);
+    client.workspace_restore(&workspace.id).unwrap();
+    assert_eq!(crate::support::workspace(&client, &workspace.id).status, WorkspaceStatus::Ready);
     assert_eq!(std::fs::read_to_string(worktree.join("work.txt")).unwrap(), "work\n");
-    client.session_prompt(&session.id, "recall", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 3);
+    client.chat_prompt(&chat.id, "recall", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 3);
     assert!(assistant_text(&events[before.len()..]).contains("tool:echo work"));
 }
 
@@ -94,14 +95,14 @@ fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_
 fn archiving_keeps_a_branch_the_agent_renamed_and_restoring_finds_it() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "tool:git branch -m fix-the-login-bug; say:renamed", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    let (workspace, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "tool:git branch -m fix-the-login-bug; say:renamed");
 
-    let archived = client.workspace_archive(&workspace.id, false).unwrap();
+    client.workspace_archive(&workspace.id, false).unwrap();
+    let archived = crate::support::workspace(&client, &workspace.id);
     assert_eq!(archived.branch.as_str(), "fix-the-login-bug");
-    let restored = client.workspace_restore(&workspace.id).unwrap();
-    let worktree = PathBuf::from(restored.path.unwrap());
+    client.workspace_restore(&workspace.id).unwrap();
+    let worktree = PathBuf::from(test_hub::workspace_detail(&client, &workspace.id).path.unwrap());
     assert_eq!(git(&worktree, &["branch", "--show-current"]), "fix-the-login-bug");
 }
 
@@ -109,23 +110,23 @@ fn archiving_keeps_a_branch_the_agent_renamed_and_restoring_finds_it() {
 fn archiving_warns_before_stopping_a_turn_and_background_work_and_cancels_only_the_turn() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
-    let finished = client.session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap();
+    let (workspace, chat) = daemon.workspace(&client);
+    let finished = test_hub::create_chat(&client, &workspace.id, AgentKind::Claude);
     let server = format!("background:{}; say:preview ready", daemon.path("never").display());
-    client.session_prompt(&finished.id, &server, None).unwrap();
-    wait_for_status(&client, &finished.id, SessionStatus::Background);
-    let finished_pid = started_pid(&read_all(&client, &finished.id)).unwrap();
-    let reply = test_hub::listed_session(&client, &finished.id).reply_seq;
+    client.chat_prompt(&finished, &server, None).unwrap();
+    wait_for_background(&client, &finished);
+    let finished_pid = started_pid(&daemon.events(&finished)).unwrap();
+    let reply = test_hub::chat_meta(&client, &finished).reading.reply_seq;
 
     let refused = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(refused.would_lose().unwrap().contains("background work"));
     assert!(is_alive(finished_pid));
-    assert_eq!(test_hub::listed_session(&client, &finished.id).status, SessionStatus::Background);
+    assert!(test_hub::listed_chat(&client, &finished).activity.has_tasks);
 
-    client.session_prompt(&session.id, "hang", None).unwrap();
+    client.chat_prompt(&chat.id, "hang", None).unwrap();
     let mut agent_pid = None;
     wait_until("the tool to start", || {
-        let events = read_all(&client, &session.id);
+        let events = daemon.events(&chat.id);
         agent_pid = started_pid(&events);
         agent_pid.is_some() && events.iter().any(|e| matches!(e.body, EventBody::Assistant { .. }))
     });
@@ -140,13 +141,15 @@ fn archiving_warns_before_stopping_a_turn_and_background_work_and_cancels_only_t
     assert!(!is_alive(agent_pid.unwrap()));
     assert!(!is_alive(finished_pid));
     assert!(!PathBuf::from(workspace.path.unwrap()).exists());
-    let session = test_hub::listed_session(&client, &session.id);
-    assert_eq!(session.status, SessionStatus::Idle);
-    assert_eq!(session.reply_outcome, Some(TurnOutcome::Cancelled));
-    let finished = test_hub::listed_session(&client, &finished.id);
-    assert_eq!(finished.status, SessionStatus::Idle);
-    assert_eq!((finished.reply_seq, finished.reply_outcome), (reply, Some(TurnOutcome::Success)));
-    assert!(finished.background_tasks.is_empty());
+    let chat = test_hub::listed_chat(&client, &chat.id);
+    assert_eq!(chat.activity.status, ChatStatus::Stopped);
+    assert_cancelled(&daemon, &client, &chat.id);
+    let finished = test_hub::listed_chat(&client, &finished);
+    assert_eq!(finished.activity.status, ChatStatus::Stopped);
+    assert_eq!(test_hub::chat_meta(&client, &finished.id).reading.reply_seq, reply);
+    let kept = crate::support::reply_at(&daemon, &finished.id, reply);
+    assert!(matches!(kept.body, EventBody::TurnEnded { outcome: TurnOutcome::Success, .. }));
+    assert!(!finished.activity.has_tasks);
 }
 
 #[test]
@@ -154,20 +157,36 @@ fn archiving_leaves_an_approval_open_until_confirmed_then_cancels_the_turn() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (workspace, chat) = daemon.workspace_planning(&client);
-    client.session_prompt(&chat.id, "tool:echo approval", None).unwrap();
+    client.chat_prompt(&chat.id, "tool:echo approval", None).unwrap();
     let approval = wait_for_approval(&client, &chat.id);
-    wait_for_status(&client, &chat.id, SessionStatus::WaitingApproval);
+    wait_for_status(&client, &chat.id, &ChatStatus::WaitingApproval);
 
     let refused = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(refused.would_lose().unwrap().contains("waiting for approval"));
-    assert_eq!(test_hub::listed_session(&client, &chat.id).status, SessionStatus::WaitingApproval);
+    assert_eq!(test_hub::listed_chat(&client, &chat.id).activity.status, ChatStatus::WaitingApproval);
     assert_eq!(wait_for_approval(&client, &chat.id), approval);
 
-    assert_eq!(client.workspace_archive(&workspace.id, true).unwrap().status, WorkspaceStatus::Archived);
-    let after = test_hub::listed_session(&client, &chat.id);
-    assert_eq!(after.status, SessionStatus::Idle);
-    assert_eq!(after.reply_outcome, Some(TurnOutcome::Cancelled));
-    assert!(after.open_approvals.is_empty());
+    client.workspace_archive(&workspace.id, true).unwrap();
+    assert_eq!(crate::support::workspace(&client, &workspace.id).status, WorkspaceStatus::Archived);
+    let after = test_hub::listed_chat(&client, &chat.id);
+    assert_eq!(after.activity.status, ChatStatus::Stopped);
+    assert_cancelled(&daemon, &client, &chat.id);
+    assert!(test_hub::open_approvals(&client, &chat.id).is_empty());
+}
+
+fn assert_cancelled(daemon: &TestDaemon, client: &Connection, chat: &ChatId) {
+    let seq = test_hub::chat_meta(client, chat).reading.reply_seq;
+    let reply = crate::support::reply_at(daemon, chat, seq);
+    // If the agent exits before reporting the cancellation, the requested exit becomes the reply.
+    assert!(
+        matches!(
+            reply.body,
+            EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, .. }
+                | EventBody::AgentExited { reason: ExitReason::Requested, .. }
+        ),
+        "unexpected reply: {:?}",
+        reply.body
+    );
 }
 
 /// Taking `a.txt` out of git's index leaves it in the worktree, so it's two files at one path: its deletion, and the
@@ -176,10 +195,9 @@ fn archiving_leaves_an_approval_open_until_confirmed_then_cancels_the_turn() {
 fn per_file_diffs_come_from_the_worker() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     let script = "tool:echo changed >> a.txt && echo new > new.txt && git rm -q --cached a.txt";
-    client.session_prompt(&session.id, script, None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    crate::support::prompt_and_wait(&client, &chat.id, script);
 
     let base = git(std::path::Path::new(workspace.path.as_deref().unwrap()), &["rev-parse", "HEAD"]);
     let new = ChangedFileAt { untracked: true, path: "new.txt".into() };
@@ -199,11 +217,10 @@ fn per_file_diffs_come_from_the_worker() {
 fn a_client_browses_and_patches_the_worktree_s_files_through_the_hub() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     let script = "tool:mkdir -p src build/out && echo 'fn main() {}' > src/main.rs && echo built > build/out/app.txt \
         && echo build/ >> .gitignore && echo changed > a.txt";
-    client.session_prompt(&session.id, script, None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    crate::support::prompt_and_wait(&client, &chat.id, script);
     let changed = ChangedFileAt { untracked: false, path: "a.txt".into() };
     let base = client.workspace_file_diff(&workspace.id, &changed, None, 0).unwrap().base_commit;
     let webm = protocol::fixtures::webm(2000);
@@ -264,30 +281,27 @@ fn comments_are_kept_by_the_hub_and_survive_a_restart() {
     assert_eq!(test_hub::listed_comments(&client, &workspace.id), vec![]);
 }
 
-/// Refused before anything is made, so a client following the feed sees one workspace on its way throughout. Here git
-/// has every station, so it takes the station with a number, and its instance and worker stay through the rename.
 #[test]
 fn a_workspace_whose_name_git_has_takes_its_station_with_a_number_keeping_its_id() {
     let mut daemon = TestDaemon::prepared();
     daemon.make_through_a_provider();
     let client = daemon.client();
-    let feed = client.follow(protocol::client::subscriptions::Subject::Hub).unwrap();
+    let feed = client_core::RecordsFeed::start(&client);
     let repo = test_hub::add_checkout(&client, &daemon.repo());
-    next_notice_of(&feed, "the repo", |notice| matches!(notice, HubNotice::Project(_)));
+    wait_until("the empty directory", || feed.snapshot().workspaces_loaded());
+    assert!(feed.snapshot().workspaces().is_empty());
     for name in hub::workspace_names() {
         git(&daemon.repo(), &["branch", &format!("{}/fix", name.to_uppercase())]);
     }
 
     let made = test_hub::create_workspace(&client, &repo.id).unwrap();
 
-    // The workspace's notices, among the others the hub sends then, such as the login its worker finds.
-    let of_it = |notice: &HubNotice| matches!(notice, HubNotice::Workspace(_));
-    let first = workspace_of(next_notice_of(&feed, "the workspace on its way", of_it));
-    let renamed = workspace_of(next_notice_of(&feed, "its next name", of_it));
-    assert_eq!((renamed.id.as_str(), renamed.status), (first.id.as_str(), WorkspaceStatus::Creating));
-    assert_eq!((made.id, made.status), (first.id, WorkspaceStatus::Ready));
-    assert_eq!(made.name, renamed.name);
-    assert_eq!(made.name, format!("{}-2", first.name));
+    wait_until(
+        "the numbered workspace",
+        || matches!(feed.snapshot().workspaces(), [row] if row.id == made.id && row.name == made.name && row.status == WorkspaceStatus::Ready),
+    );
+    assert_eq!(made.status, WorkspaceStatus::Ready);
+    assert!(hub::workspace_names().contains(&made.name.strip_suffix("-2").unwrap()));
     assert_eq!(made.branch.as_str(), format!("{}/start", made.name));
     let made_id = made.instance_id.to_string();
     assert_eq!(daemon.instances_made().iter().filter(|id| *id == &made_id).count(), 1);
@@ -314,10 +328,9 @@ fn an_archive_refused_for_work_it_would_lose_changes_nothing() {
     let marker = daemon.path("archived-marker");
     commit_settings(&daemon, &format!("[scripts]\narchive = \"touch {}\"\n", marker.display()));
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     wait_for_setup(&client, &workspace.id);
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:hello");
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
 
     git(&worktree, &["checkout", "-q", "--detach"]);
@@ -331,8 +344,8 @@ fn an_archive_refused_for_work_it_would_lose_changes_nothing() {
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::NeedsForce));
     assert!(!marker.exists(), "the archive script mustn't run");
 
-    client.session_prompt(&session.id, "say:still here", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 2);
+    client.chat_prompt(&chat.id, "say:still here", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 2);
     let started = events.iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
     assert_eq!(started, 1, "the agent mustn't have been stopped");
 

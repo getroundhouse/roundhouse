@@ -2,11 +2,11 @@ use desktop::reading_aloud::READ_ALOUD_TURN_ON;
 use gpui_kit::px;
 use look::Region;
 use protocol::event::{EventBody, TurnOutcome};
-use protocol::model::{Seq, SessionStatus};
+use protocol::model::Seq;
 use spec_screens::chats;
 use spec_screens::model_chats::{self, Change};
-use test_hub::TestHub;
 use test_hub::events::{command, printed, replied, text, turn_ending_with, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::frame::{CHAT, Frame, Part, QUEUE, TABS, TURN_CARD};
 use super::screens::FOCUS;
@@ -16,8 +16,11 @@ use super::worlds::{chat_world, conversation, queued, sidebar};
 fn changed(change: Change) -> TestHub {
     let hub = TestHub::builder().agents(agents::descriptions()).build();
     let focus = sidebar(&hub);
-    let chat = hub.chat(&focus, SessionStatus::Idle, model_chats::finished(change));
-    hub.update_session(&chat, |s| change.on_codex(s));
+    let chat = hub.chat(&focus, Turn::Idle, model_chats::finished(change));
+    hub.set_agent(&chat, |s| {
+        s.selection.agent = protocol::model::AgentKind::Codex;
+        s.selection.model = change.codex_model();
+    });
     hub.last_turn_took(&chat, 108_000);
     hub
 }
@@ -54,25 +57,25 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "turn-endings",
-        hub: Some(|| chat_world(SessionStatus::Idle, endings())),
+        hub: Some(|| chat_world(Turn::Idle, endings())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "read-aloud-card",
-        hub: Some(|| chat_world(SessionStatus::Idle, read_aloud())),
+        hub: Some(|| chat_world(Turn::Idle, read_aloud())),
         frame: Frame::Transcript(&[Part::Region(Region::ReadAloudCard)]),
         steps: &[Step::Select(FOCUS), Step::Click(READ_ALOUD), Step::WaitFor(READ_ALOUD_TURN_ON), Step::MoveAway],
     },
     Screen {
         name: "read-aloud-reading",
-        hub: Some(|| chat_world(SessionStatus::Idle, read_aloud())),
+        hub: Some(|| chat_world(Turn::Idle, read_aloud())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::SpeechReadySilently, Step::Click(READ_ALOUD), Step::MoveAway],
     },
     Screen {
         name: "prompt-dropped",
-        hub: Some(|| chat_world(SessionStatus::Idle, dropped())),
+        hub: Some(|| chat_world(Turn::Idle, dropped())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
@@ -187,7 +190,7 @@ fn dropped() -> Vec<EventBody> {
 fn untitled() -> TestHub {
     let hub = conversation();
     let focus = hub.find_workspace(FOCUS).unwrap();
-    hub.chat(&focus, SessionStatus::Idle, Vec::new());
+    hub.chat(&focus, Turn::Idle, Vec::new());
     hub
 }
 

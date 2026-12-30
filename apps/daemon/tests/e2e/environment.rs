@@ -4,17 +4,16 @@ use std::path::{Path, PathBuf};
 
 use protocol::model::SetupStatus;
 
-use crate::support::{TestDaemon, assistant_text, commit_settings, wait_for_setup, wait_for_turn_end};
+use crate::support::{TestDaemon, assistant_text, commit_settings, wait_for_setup};
 
 #[test]
 fn nothing_in_the_test_s_environment_reaches_what_the_test_daemon_starts() {
     assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some(), "Cargo sets it for a test");
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
 
-    client.session_prompt(&session.id, "tool:env > agent-env.txt", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    crate::support::prompt_and_wait(&client, &chat.id, "tool:env > agent-env.txt");
 
     let env = std::fs::read_to_string(PathBuf::from(workspace.path.unwrap()).join("agent-env.txt")).unwrap();
     assert!(env.lines().any(|line| line.starts_with("PATH=")), "it isn't an environment: {env}");
@@ -62,7 +61,7 @@ fn what_the_test_daemon_starts_has_the_profiles_environment_and_no_parent_claude
     let daemon = TestDaemon::start_with(hubs);
     commit_settings(&daemon, "[scripts]\nsetup = \"env > setup-env.txt\"\n");
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
 
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded);
     let names = PARENT_SESSIONS.iter().chain(&[
@@ -74,8 +73,8 @@ fn what_the_test_daemon_starts_has_the_profiles_environment_and_no_parent_claude
     let asked: Vec<String> = names.map(|name| format!("env:{name}; ")).collect();
     // `PATH` last, so it's read to the end of what the agent says.
     let asked = format!("{}env:CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS; env:PATH", asked.concat());
-    client.session_prompt(&session.id, &asked, None).unwrap();
-    let agent = assistant_text(&wait_for_turn_end(&client, &session.id, 1));
+    client.chat_prompt(&chat.id, &asked, None).unwrap();
+    let agent = assistant_text(&daemon.wait_for_turn_end(&client, &chat.id, 1));
 
     let script = std::fs::read_to_string(PathBuf::from(workspace.path.unwrap()).join("setup-env.txt")).unwrap();
     let script_has = |name: &str| script.lines().find_map(|line| line.strip_prefix(&format!("{name}=")));

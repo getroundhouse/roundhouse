@@ -2,20 +2,21 @@
 
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::Report;
+use protocol::client::chat_controls::ChatStatus;
 use protocol::event::EventBody;
 use protocol::fixtures::limits::share;
 use protocol::fixtures::{account, observed};
 use protocol::model::limits::{A_WEEK, Amount, Covers, FIVE_HOURS, Limit, Standing};
-use protocol::model::{AccountIdentity, ContextUsage, MaxSetBy, ModelName, Seq, SessionStatus};
+use protocol::model::{AccountIdentity, ContextUsage, MaxSetBy, ModelName, Seq};
 use test_hub::events::{first_turn, replied, text, user_prompt};
-use test_hub::{SUBMIT, TestHub};
+use test_hub::{SUBMIT, TestHub, Turn};
 
 use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace};
 
 fn context(ui: &Ui<'_>) -> Option<ContextUsage> {
     let pane = ui.pane()?;
-    let session = ui.cx.read_entity(&pane, |pane, _| pane.session().cloned())?;
-    ui.view().records().context(&session).cloned()
+    let chat = ui.cx.read_entity(&pane, |pane, _| pane.chat().cloned())?;
+    ui.view().records().context(&chat.id).cloned()
 }
 
 fn ring_says(ui: &mut Ui<'_>, said: &str) -> bool {
@@ -46,11 +47,11 @@ fn after_a_turn(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
 /// Nothing in the app asks for either, so the bars come even while another app is in front.
 #[gpui_kit::test]
 fn the_ring_and_the_limits_bars_follow_what_the_agent_says_even_while_another_app_is_in_front(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let account = account("claude-0000000000000001");
     let account_id = account.id.clone();
     hub.accounts().add(&account);
-    hub.update_session(&chat, |s| s.account = Some(account_id.clone()));
+    hub.set_agent(&chat, |s| s.account.id = Some(account_id.clone()));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     assert!(!ui.has("context"), "a chat whose agent has said nothing has no ring");
     ui.send_to_back();
@@ -82,12 +83,12 @@ fn the_ring_and_the_limits_bars_follow_what_the_agent_says_even_while_another_ap
 /// Without the chat's model, the bars would be the group with the least of its week left.
 #[gpui_kit::test]
 fn a_chats_bars_are_the_limits_its_model_spends_from_whichever_group_has_less_left(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let account = account("claude-0000000000000001");
     let account_id = account.id.clone();
     hub.accounts().add(&account);
     let model = ModelName::named("made-up-large");
-    hub.update_session(&chat, |s| (s.account, s.model) = (Some(account_id.clone()), model.clone()));
+    hub.set_agent(&chat, |s| (s.account.id, s.selection.model) = (Some(account_id.clone()), model.clone()));
     let of = |id: &str, group: &str, models: &[&ModelName], window_minutes, used_percent| Limit {
         id: id.into(),
         label: Some(group.to_string()),
@@ -169,7 +170,7 @@ fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_onl
     let typed = ui.events().iter().any(|e| matches!(e.body, EventBody::UserPrompt { .. } if e.seq > Seq::new(2)));
     assert!(!typed, "it isn't a prompt");
 
-    ui.wait("the compaction to end", |ui| ui.session_status() == Some(SessionStatus::Idle) && !ui.agent_works());
+    ui.wait("the compaction to end", |ui| ui.chat_status() == Some(ChatStatus::Idle) && !ui.agent_works());
     hub.hold_turn();
     ui.paste_text("hang");
     ui.press("enter");
@@ -198,7 +199,7 @@ fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_onl
 /// A fifth of what its model holds, as the agent's settings make it.
 fn after_a_turn_on_a_hub(cx: &mut TestAppContext) -> (test_hub::TestHub, Ui<'_>) {
     let events = first_turn(user_prompt("say:hello"), [text("msg-1", "hello"), replied("hello", 2, 0.01)]);
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     // Shown by any clock, which here is the machine's.
     let week = Limit { resets_at_ms: None, ..share(A_WEEK, 4, 0) };
     let account = account("claude-0000000000000001");
@@ -214,7 +215,7 @@ fn after_a_turn_on_a_hub(cx: &mut TestAppContext) -> (test_hub::TestHub, Ui<'_>)
         parts: Vec::new(),
     };
     hub.observe(observed::context(chat.clone(), context));
-    hub.update_session(&chat, |s| s.account = Some(account.id.clone()));
+    hub.set_agent(&chat, |s| s.account.id = Some(account.id.clone()));
     let ui = open_on_the_chat(cx, &hub, &chat);
     (hub, ui)
 }
@@ -250,11 +251,11 @@ fn each_card_shows_once_the_pointer_rests_and_the_rings_says_only_the_context_an
 
 #[gpui_kit::test]
 fn a_reserved_week_drops_out_of_the_open_card_at_reset_without_an_agent_update(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let mut account = account("claude-0000000000000001");
     account.reserve = protocol::model::Reserve::new(25);
     hub.accounts().add(&account);
-    hub.update_session(&chat, |s| s.account = Some(account.id.clone()));
+    hub.set_agent(&chat, |s| s.account.id = Some(account.id.clone()));
     let now = test_hub::NOW_MS;
     let week = share(A_WEEK, 82, now + 60_000);
     let short = share(FIVE_HOURS, 8, now + 300_000);
@@ -279,7 +280,7 @@ fn a_reserved_week_drops_out_of_the_open_card_at_reset_without_an_agent_update(c
 fn move_leaves_the_open_reserve_card_when_the_only_other_login_expires(cx: &mut TestAppContext) {
     use protocol::model::{Account, AgentKind, HeldLogin, Reserve};
     let now = test_hub::NOW_MS;
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let work = Account { name: Some("Work".into()), reserve: Reserve::new(25), ..account("claude-0000000000000001") };
     let other = Account {
         name: Some("Personal".into()),
@@ -289,7 +290,7 @@ fn move_leaves_the_open_reserve_card_when_the_only_other_login_expires(cx: &mut 
     };
     hub.accounts().add(&work);
     hub.accounts().add(&other);
-    hub.update_session(&chat, |s| s.account = Some(work.id.clone()));
+    hub.set_agent(&chat, |s| s.account.id = Some(work.id.clone()));
     hub.hear_limits(work.id, vec![share(A_WEEK, 82, now + 300_000)]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the bars", |ui| ui.has("usage"));

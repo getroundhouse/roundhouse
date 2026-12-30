@@ -38,7 +38,7 @@ fn a_problem_goes_on_an_end_doesnt_and_news_from_a_newer_hub_says_neither() {
     let taken = FollowNews::PromptTaken {
         chat_follow_id: None,
         workspace: "w".into(),
-        session: "s".into(),
+        chat: "s".into(),
         setup: SetupStatus::Succeeded,
     };
     assert_eq!(taken.ends_it(), Some(true), "a start's news each ends it");

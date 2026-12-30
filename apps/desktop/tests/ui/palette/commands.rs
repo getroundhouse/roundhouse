@@ -1,6 +1,5 @@
 use gpui_kit::TestAppContext;
-use protocol::model::SessionStatus;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Ui, open_on_the_chat, sidebar_row, with_a_chat};
 
@@ -34,7 +33,7 @@ fn the_last_visit_is_first_and_an_exact_command_beats_a_partial_workspace(cx: &m
 
 #[gpui_kit::test]
 fn shortcut_lookup_from_help_and_the_palette_searches_without_running_the_action(cx: &mut TestAppContext) {
-    let (hub, chat) = crate::support::one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = crate::support::one_chat(Turn::Idle, Vec::new());
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.click("help");
     ui.click_menu_item("Keyboard shortcuts…");

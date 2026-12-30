@@ -137,7 +137,7 @@ fn a_hubs_list_and_feed_keep_repository_and_provider_records() {
         &list,
         &format!(
             concat!(
-                r#"{{"repos":[],"repositories":[{{{}}}],"workspaces":[],"sessions":[],"comments":[],"hub_settings":null,"#,
+                r#"{{"repos":[],"repositories":[{{{}}}],"hub_settings":null,"#,
                 r#""accounts":[],"new_workspace_draft":null,"github_accounts":[],"github_sign_ins":[],"github_apps":[],"#,
                 r#""providers":[{{{}}}],"rev":0}}"#,
             ),

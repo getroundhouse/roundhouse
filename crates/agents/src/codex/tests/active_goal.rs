@@ -19,7 +19,7 @@ async fn a_goals_next_turn_is_interrupted_only_if_announced_before_the_pause_rep
         let next = turn("thread", "two", "inProgress");
         if early {
             codex.say(next).await;
-            heard(&mut said, "running two, ready").await;
+            heard(&mut said, "begin working, ready").await;
             assert_eq!(codex.take().await, "thread/goal/set");
             assert_eq!(codex.take().await, "turn/interrupt");
             codex.say(turn("thread", "two", "interrupted")).await;
@@ -30,7 +30,7 @@ async fn a_goals_next_turn_is_interrupted_only_if_announced_before_the_pause_rep
             assert_eq!(codex.take().await, "thread/goal/set");
             waiting::task::for_signal("the process to be ended", codex.shared.run.stop_asked()).await;
             codex.say(next).await;
-            heard(&mut said, "running two, ready").await;
+            heard(&mut said, "begin working, ready").await;
         }
         tokio::time::advance(REPLY_WAIT).await;
         assert!(!cancelling.is_finished(), "it hasn't exited");

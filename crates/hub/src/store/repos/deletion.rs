@@ -1,6 +1,6 @@
 //! Check the archived state on the writer, then remove the records and search entries together.
 use protocol::model::{
-    InstanceId, Project, ProjectId, ProviderName, RecordKey, RepoUrl, Rev, SessionId, Workspace, WorkspaceId,
+    ChatId, InstanceId, Project, ProjectId, ProviderName, RecordKey, RepoUrl, Rev, Workspace, WorkspaceId,
     WorkspaceStatus,
 };
 use protocol::worker::RemoveProjectClones;
@@ -15,7 +15,8 @@ use crate::store::{OneValue, Store, StoreError, current_rev, lock};
 pub(crate) struct Deleted {
     pub records: Vec<RecordKey>,
     pub server_files: Vec<crate::login_files::LoginFile>,
-    pub sessions: Vec<SessionId>,
+    pub chats: Vec<ChatId>,
+    callers: Vec<protocol::model::StartedBy>,
     pub workspaces: Vec<WorkspaceId>,
     pub instances: Vec<(ProviderName, InstanceId)>,
     pub clones: Option<RemoveProjectClones>,
@@ -95,9 +96,24 @@ impl Store {
     /// in a freed row, and shows nothing of the row's old one, whose chat is gone.
     fn deleting_events<T>(
         &self,
-        delete: impl FnOnce(&Transaction<'_>) -> Result<T, StoreError>,
-    ) -> Result<T, StoreError> {
-        let deleted = self.transaction(delete);
+        delete: impl FnOnce(&Transaction<'_>) -> Result<(T, Deleted, Rev), StoreError>,
+    ) -> Result<(T, Deleted, Rev), StoreError> {
+        let mut writer = lock(&self.writer);
+        let deleted = Self::transaction_on(&mut writer, delete);
+        if let Ok((_, gone, _)) = &deleted {
+            for chat in &gone.chats {
+                self.chat_deleted(chat);
+            }
+            for caller in &gone.callers {
+                self.starts_changed(caller);
+            }
+            for workspace in &gone.workspaces {
+                self.chats_changed(workspace);
+            }
+            self.needs_changed();
+            self.conversations_changed();
+        }
+        drop(writer);
         // Whether or not it says it deleted, since a commit that fails can still have been written.
         lock(&self.finder).forget();
         self.sidebar_changes.send_replace(());
@@ -143,14 +159,20 @@ impl Deleted {
     fn remove_workspace(&mut self, conn: &Connection, id: &WorkspaceId) -> Result<(), StoreError> {
         let key = id.as_str();
         let workspace = workspace_on(conn, id)?;
+        self.callers.push(workspace.started_by);
         self.retire(conn, workspace.instance_id.as_str())?;
         for comment in ids(conn, "SELECT id FROM diff_comments WHERE workspace_id = ?", key)? {
             self.records.push(RecordKey::Comment { id: comment.into() });
         }
         conn.execute("DELETE FROM diff_comments WHERE workspace_id = ?", [key])?;
         conn.execute("DELETE FROM child_worktrees WHERE workspace_id = ?", [key])?;
+        let starts = "SELECT DISTINCT started_by FROM chats WHERE workspace_id = ? AND started_by IS NOT NULL";
+        let mut statement = conn.prepare_cached(starts)?;
+        for start in statement.query_map([key], |row| crate::store::started_by::started_by_at(row, OneValue))? {
+            self.callers.push(start?);
+        }
         for chat in ids(conn, "SELECT id FROM chats WHERE workspace_id = ?", key)? {
-            self.remove_session(conn, chat.into())?;
+            self.remove_chat(conn, chat.into())?;
         }
         conn.execute("DELETE FROM workspaces WHERE id = ?", [key])?;
         self.records.push(RecordKey::Workspace { id: id.clone() });
@@ -158,26 +180,25 @@ impl Deleted {
         Ok(())
     }
 
-    fn remove_session(&mut self, conn: &Connection, id: SessionId) -> Result<(), StoreError> {
+    fn remove_chat(&mut self, conn: &Connection, id: ChatId) -> Result<(), StoreError> {
         let key = id.as_str();
         for proposal in ids(conn, "SELECT id FROM proposals WHERE session_id = ?", key)? {
             self.records.push(RecordKey::Proposal { id: proposal.into() });
         }
         for subagent in ids(conn, "SELECT call FROM subagents WHERE session_id = ?", key)? {
-            self.records.push(RecordKey::Subagent { session_id: id.clone(), subagent: subagent.into() });
+            self.records.push(RecordKey::Subagent { chat_id: id.clone(), subagent: subagent.into() });
         }
         for message in ids(conn, "SELECT message FROM replies_heard WHERE session_id = ?", key)? {
-            self.records.push(RecordKey::ReplyHeard { session_id: id.clone(), message: message.into() });
+            self.records.push(RecordKey::ReplyHeard { chat_id: id.clone(), message: message.into() });
         }
         for question in ids(conn, "SELECT question_id FROM chat_questions WHERE session_id = ?", key)? {
-            self.records.push(RecordKey::OpenQuestion { session_id: id.clone(), question_id: question.into() });
+            self.records.push(RecordKey::OpenQuestion { chat_id: id.clone(), question_id: question.into() });
         }
         conn.execute("DELETE FROM attachments WHERE session_id = ?", [key])?;
         conn.execute("DELETE FROM events WHERE session_id = ?", [key])?;
         conn.execute("DELETE FROM subagents WHERE session_id = ?", [key])?;
         conn.execute("DELETE FROM chats WHERE id = ?", [key])?;
-        self.records.push(RecordKey::Session { id: id.clone() });
-        self.sessions.push(id);
+        self.chats.push(id);
         Ok(())
     }
 }

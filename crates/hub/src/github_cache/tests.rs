@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use github::{Checks, FacetsRead, PullFacets, Rules};
 use protocol::model::{
-    About, BranchName, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, PrState, PullRequest, Read,
-    Reference, ReferenceRead,
+    About, BranchName, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, PrState, PullRequest,
+    PullRequestLink, Read, Reference, ReferenceRead,
 };
 
 use super::file::VERSION;
@@ -230,6 +230,17 @@ fn checks_of_another_head_than_the_summarys_are_left_out() {
     let fresh = Duration::from_secs(60);
     assert_eq!(cache.fresh_pull_request(&item(7), fresh, fresh), Some(given(&read)), "of the head they ran on");
 
+    let link = PullRequestLink {
+        repository: project(),
+        number: IssueNumber::try_from(7).unwrap(),
+        url: read.said().about.url.clone(),
+    };
+    assert_eq!(cache.linked_state(&link), Some(read.said().state));
+    assert!(cache.has_details(&link));
+    let fork = PullRequestLink { url: "https://github.com/fork/project/pull/7".into(), ..link.clone() };
+    assert_eq!(cache.linked_state(&fork), None);
+    assert!(!cache.has_details(&fork));
+
     let mut pushed = read.clone();
     pushed.summary.said.head = "pushed".into();
     cache.keep(vec![(item(7), Ok(Some(summary_of(&pushed))))], now_ms());
@@ -237,6 +248,7 @@ fn checks_of_another_head_than_the_summarys_are_left_out() {
     let known = cache.pull_request(&item(7)).unwrap();
     assert_eq!(known.said().head, "pushed".into());
     assert_eq!(known.checks, None, "not the head's");
+    assert!(!cache.has_details(&link));
     assert!(known.history.is_some() && known.stack.is_some(), "the rest still known");
     assert_eq!(cache.fresh_pull_request(&item(7), fresh, fresh), None);
 }

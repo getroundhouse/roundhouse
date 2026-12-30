@@ -5,7 +5,7 @@ use protocol::model::{ProposalOption, ProposalQuestion, Proposed, PullRequestSai
 use super::context::{sample_log, sample_workspace, texts};
 use crate::hints::{Around, Field, Workspace};
 use crate::records::InWorkspace;
-use crate::session_log::SessionLog;
+use crate::transcript_log::TranscriptLog;
 
 const CHANGED: &str = "crates/relay/src/tunnel.rs";
 
@@ -15,7 +15,7 @@ fn pull_request() -> PullRequestSaid {
     said
 }
 
-fn around<'a>(shown: &'a InWorkspace, pull_request: &'a PullRequestSaid, chat: &'a SessionLog) -> Around<'a> {
+fn around<'a>(shown: &'a InWorkspace, pull_request: &'a PullRequestSaid, chat: &'a TranscriptLog) -> Around<'a> {
     let workspace = Workspace { shown, pull_request: Some(pull_request), changed: vec![CHANGED] };
     Around { workspace: Some(workspace), chat: Some(chat) }
 }

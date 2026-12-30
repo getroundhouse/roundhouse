@@ -6,7 +6,7 @@ use crate::hub::tools::mcp::Caller;
 
 pub(super) async fn read(caller: &Caller<'_>, input: &Input<'_>, kind: ReadKind) -> Result<Value, Value> {
     let store = &caller.hub.telemetry;
-    let id = &caller.session.id;
+    let id = &caller.chat.chat_id;
     let text = |name| {
         let value = input.field::<&str>(name)?;
         if value.is_some_and(|text| text.trim().is_empty()) {

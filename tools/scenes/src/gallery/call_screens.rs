@@ -2,10 +2,9 @@ use look::Region;
 use protocol::capability::calls::Call;
 use protocol::event::{About, EventBody};
 use protocol::fixtures::{ApprovalRequest, approval_request, plan};
-use protocol::model::SessionStatus;
 use spec_screens::chats;
-use test_hub::TestHub;
 use test_hub::events::{first_turn, printed, replied, text, typed_call, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::frame::{CHAT, CONTEXT};
 use super::screens::FOCUS;
@@ -16,7 +15,7 @@ use super::worlds::{chat_world, context, in_plan_mode};
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "tool-output-alone",
-        hub: Some(|| chat_world(SessionStatus::Idle, output_alone())),
+        hub: Some(|| chat_world(Turn::Idle, output_alone())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS), Step::Open("Output")],
     },
@@ -28,7 +27,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "plan-approval",
-        hub: Some(|| in_plan_mode(chat_world(SessionStatus::WaitingApproval, planned()))),
+        hub: Some(|| in_plan_mode(chat_world(Turn::Working, planned()))),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
@@ -72,8 +71,8 @@ fn advisor_waiting() -> TestHub {
             typed_call("msg-2", "srvtoolu-1", Call::Advisor),
         ],
     );
-    let hub = chat_world(SessionStatus::Running, events);
-    hub.working_for(&hub.last_session_id().unwrap(), 64_200);
+    let hub = chat_world(Turn::Working, events);
+    hub.working_for(&hub.last_chat_id().unwrap(), 64_200);
     hub
 }
 
@@ -102,8 +101,8 @@ fn planned() -> Vec<EventBody> {
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn context_working() -> TestHub {
     let hub = context();
-    let id = hub.last_session_id().unwrap();
-    hub.update_session(&id, |s| s.status = SessionStatus::Running);
+    let id = hub.last_chat_id().unwrap();
+    hub.working(&id);
     hub.working_for(&id, 21_400);
     hub
 }

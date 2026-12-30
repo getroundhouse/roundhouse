@@ -56,8 +56,8 @@ fn a_wait_on_the_pull_request_has_no_line_and_takes_no_room() {
 #[test]
 fn a_group_whose_line_goes_and_comes_back_starts_closed() {
     let mut work = tasks(&[Subagent, Subagent, Command, Command]);
-    work.push(Work::Follow(crate::transcript::OpenFollow {
-        follow: protocol::fixtures::pull_request_wait("first"),
+    work.push(Work::Follow(crate::transcript::FollowStatus {
+        follow: protocol::fixtures::pull_request_wait("first").into(),
         read: None,
         destination: None,
     }));

@@ -16,7 +16,7 @@ An agent restart can leave all three kinds of evidence. Keep the request and out
 
 **Conversation content follows the chat's access rules.** People and agents who can read a chat may see its content in diagnostics when it helps explain what happened. A summary has the same access rules as the conversation it describes.
 
-**Record each fact once.** If the chat already records the event, [derive the diagnostic](../../crates/diagnostics/src/recorded.rs) from the fields the [catalog](../../crates/diagnostics/src/catalog.rs) allows. Add a diagnostic event only for a new fact. Keep the same chat and sequence number in the UI, agent tools, copied details and [debug log](../../crates/hub/src/session/diagnostics.rs). Log once when the event commits. Replaying it adds nothing.
+**Record each fact once.** If the chat already records the event, [derive the diagnostic](../../crates/diagnostics/src/recorded.rs) from the fields the [catalog](../../crates/diagnostics/src/catalog.rs) allows. Add a diagnostic event only for a new fact. Keep the same chat and sequence number in the UI, agent tools, copied details and [debug log](../../crates/hub/src/chat/diagnostics.rs). Log once when the event commits. Replaying it adds nothing.
 
 ## What each destination can include
 

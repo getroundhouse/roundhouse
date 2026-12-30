@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::ops::Bound::{Excluded, Unbounded};
 
-use client_core::session_log::Position;
+use client_core::transcript_log::Position;
 use protocol::client::reader::{Hit, ItemId, Order, Passage};
 use protocol::model::{RevisionNumber, Seq};
 

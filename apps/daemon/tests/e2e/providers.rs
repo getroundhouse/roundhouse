@@ -9,7 +9,7 @@ use protocol::model::{AgentKind, GithubToken, LoginToken, Observation, Observed,
 use protocol::testing::ENV_TEST_GITHUB_API;
 
 use crate::support::gh::{LOGGED_IN_AS, LOGGED_IN_WITH};
-use crate::support::{TestDaemon, assistant_text, git, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, assistant_text, git, wait_until};
 
 /// Its limit for the hello here is far longer than the test waits for the hub to serve, so a hub that waited for the
 /// hello first fails, however fast or slow the machine.
@@ -197,19 +197,19 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     git(&wt, &["commit", "-qm", "unpushed work"]);
     let expected_head = git(&wt, &["rev-parse", "HEAD"]);
 
-    let archived = client.workspace_archive(&ws.id, false).unwrap();
-    assert_eq!(archived.status, WorkspaceStatus::Archived);
+    client.workspace_archive(&ws.id, false).unwrap();
+    assert_eq!(crate::support::workspace(&client, &ws.id).status, WorkspaceStatus::Archived);
     assert!(!daemon.path("provider-clones").exists(), "ephemeral destroy wiped the provider's clones directory");
     let meta_path = daemon.path(&format!("home/bundles/{}.json", ws.id));
     let bundle_path = daemon.path(&format!("home/bundles/{}.bundle", ws.id));
     assert!(meta_path.exists(), "hub stored the archived metadata");
     assert!(bundle_path.exists(), "hub stored the raw archived commits bundle");
 
-    let restored = client.workspace_restore(&ws.id).unwrap();
-    assert_eq!(restored.status, WorkspaceStatus::Ready);
+    client.workspace_restore(&ws.id).unwrap();
+    assert_eq!(crate::support::workspace(&client, &ws.id).status, WorkspaceStatus::Ready);
     assert!(!meta_path.exists(), "hub removed the metadata once Ready was committed");
     assert!(!bundle_path.exists(), "hub removed the raw bundle once Ready was committed");
-    let restored_wt = std::path::PathBuf::from(restored.path.as_deref().unwrap());
+    let restored_wt = std::path::PathBuf::from(test_hub::workspace_detail(&client, &ws.id).path.unwrap());
     assert_eq!(git(&restored_wt, &["rev-parse", "HEAD"]), expected_head);
     assert_eq!(std::fs::read_to_string(restored_wt.join("unpushed.txt")).unwrap(), "kept in hub bundle\n");
 }
@@ -245,10 +245,10 @@ fn a_providers_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_o
     let mut daemon = TestDaemon::prepared();
     daemon.make_through_a_provider();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     assert_eq!(workspace.provider.as_str(), "recording");
 
-    crate::carrying_on::finish_during_restart(&mut daemon, client, &session.id);
+    crate::carrying_on::finish_during_restart(&mut daemon, client, &chat.id);
 
     let workspace_tickets: Vec<_> =
         daemon.tickets_given().into_iter().filter(|(id, _)| id == workspace.instance_id.as_str()).collect();
@@ -260,7 +260,7 @@ fn a_ticket_a_provider_was_given_admits_no_second_worker() {
     let mut daemon = TestDaemon::prepared();
     daemon.make_through_a_provider();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     let (_, ticket) = daemon
         .tickets_given()
         .into_iter()
@@ -277,12 +277,12 @@ fn a_ticket_a_provider_was_given_admits_no_second_worker() {
         .arg(daemon.path("second-clones"))
         .output()
         .unwrap();
-    client.session_prompt(&session.id, "say:still here", None).unwrap();
+    client.chat_prompt(&chat.id, "say:still here", None).unwrap();
 
     assert!(!second.status.success(), "{second:?}");
     let said = String::from_utf8_lossy(&second.stderr);
     assert!(said.contains("the hub refused this worker"), "{said}");
-    assert_eq!(assistant_text(&wait_for_turn_end(&client, &session.id, 1)), "still here");
+    assert_eq!(assistant_text(&daemon.wait_for_turn_end(&client, &chat.id, 1)), "still here");
 }
 
 #[test]
@@ -296,7 +296,7 @@ fn a_providers_worker_that_dials_is_sent_the_hubs_tool_servers() {
     let (workspace, chat) = daemon.workspace(&client);
     add(&client, workspace.project_id.clone(), url);
 
-    let answered = crate::support::calls::run(&client, &chat.id, CALL, 1);
+    let answered = crate::support::calls::run(&daemon, &client, &chat.id, CALL, 1);
 
     assert_eq!(workspace.provider.as_str(), "recording");
     assert_eq!(answered, [("Found issue 7".to_string(), false)]);

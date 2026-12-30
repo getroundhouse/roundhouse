@@ -9,8 +9,7 @@ use crate::prompt::PromptFrom;
 pub fn follow_prompt(from: &PromptFrom) -> Option<Value> {
     let PromptFrom::Follow { follow, news } = from else { return None };
     let ended = news.ends_it()?;
-    let mut item =
-        if let FollowNews::Chat { session, event } = news { chat_notice(session, event) } else { json!(news) };
+    let mut item = if let FollowNews::Chat { chat, event } = news { chat_notice(chat, event) } else { json!(news) };
     item["from"] = json!("roundhouse");
     item["follow_id"] = json!(follow);
     item["follow_ended"] = json!(ended);
@@ -20,7 +19,7 @@ pub fn follow_prompt(from: &PromptFrom) -> Option<Value> {
     if let Some(map) = item.as_object_mut()
         && let Some(Value::String(id)) = map.remove("session")
     {
-        item["chat"] = json!(Link::Session(id.into()).to_string());
+        item["chat"] = json!(Link::Chat(id.into()).to_string());
     }
     if let FollowNews::PromptTaken { setup: status, .. } = news {
         item["setup"] = setup(*status);
@@ -50,10 +49,10 @@ pub fn setup(s: SetupStatus) -> Value {
     }
 }
 
-fn chat_notice(session: &crate::model::SessionId, event: &ChatNews) -> Value {
+fn chat_notice(chat: &crate::model::ChatId, event: &ChatNews) -> Value {
     let mut item =
         if matches!(event, ChatNews::PlanWaiting { .. }) { json!({"happened":"plan_waiting"}) } else { json!(event) };
-    item["chat"] = json!(Link::Session(session.clone()).to_string());
+    item["chat"] = json!(Link::Chat(chat.clone()).to_string());
     match event {
         ChatNews::TurnEnded { background, .. } if !background.is_empty() => item["background"] = counts(background),
         ChatNews::Proposed { proposal, .. } => {
@@ -64,7 +63,7 @@ fn chat_notice(session: &crate::model::SessionId, event: &ChatNews) -> Value {
         }
         ChatNews::TurnStopped { stopped_by, .. } => {
             item["stopped_by"] = match stopped_by {
-                StoppedBy::Chat { session } => json!(Link::Session(session.clone()).to_string()),
+                StoppedBy::Chat { chat } => json!(Link::Chat(chat.clone()).to_string()),
                 StoppedBy::Person => json!("person"),
                 StoppedBy::Unknown => json!("unknown"),
             }

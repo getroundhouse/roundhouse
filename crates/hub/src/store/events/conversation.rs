@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use protocol::capability::approvals::Asks;
 use protocol::capability::conversation::HistoryItem;
 use protocol::event::{EventBody, TurnOutcome};
-use protocol::model::{NamedAnswer, PromptFrom, Response, Seq, SessionId};
+use protocol::model::{ChatId, NamedAnswer, PromptFrom, Response, Seq};
 use rusqlite::{Connection, params};
 
 use crate::store::proposals::answered_revision;
@@ -17,7 +17,7 @@ const HISTORY_BYTES: usize = 64 * 1024;
 const EXCERPT_BYTES: usize = 12 * 1024;
 pub(super) const EVENT_BYTES: usize = 512 * 1024;
 
-columns! { struct Entry { seq, body } }
+columns! { struct Entry { position, seq, body } }
 
 #[derive(Default)]
 pub(super) struct Conversation {
@@ -26,30 +26,26 @@ pub(super) struct Conversation {
 }
 
 impl Conversation {
-    pub(super) fn read(conn: &Connection, id: &SessionId, through: Seq) -> Result<Self, StoreError> {
-        // A prompt can wait across a turn boundary. Use its delivery position even when the cutoff
-        // precedes delivery.
+    pub(super) fn read(conn: &Connection, id: &ChatId, through: Seq) -> Result<Self, StoreError> {
+        // Acceptance positions a prompt in history. Its original sequence identifies it to the agent.
         let mut query = conn.prepare_cached(&format!(
             "SELECT {} FROM (
-               SELECT step.seq AS seq, p.body AS body FROM events step
+               SELECT step.seq AS position, p.seq AS seq, p.body AS body FROM events step
                JOIN events p ON p.session_id = step.session_id AND p.seq = json_extract(step.body,'$.prompt')
                WHERE step.session_id = ?1 AND step.kind = 'prompt_taken' AND step.seq <= ?2
                AND p.kind = 'user_prompt' AND p.subagent IS NULL AND step.subagent IS NULL
                AND p.seq NOT IN (SELECT json_extract(body,'$.prompt') FROM events WHERE session_id = ?1
                  AND kind = 'prompt_dropped' AND seq <= ?2 AND json_extract(body,'$.prompt') IS NOT NULL)
                UNION ALL
-               SELECT seq, body FROM events WHERE session_id = ?1 AND seq <= ?2 AND subagent IS NULL
+               SELECT seq, seq, body FROM events WHERE session_id = ?1 AND seq <= ?2 AND subagent IS NULL
                AND kind = 'user_prompt' AND seq NOT IN (
                  SELECT json_extract(body,'$.prompt') FROM events WHERE session_id = ?1
                  AND kind IN ('prompt_taken','prompt_dropped') AND json_extract(body,'$.prompt') IS NOT NULL
                  UNION ALL {ONLY_IF_TAKEN})
                UNION ALL
-               SELECT seq, body FROM events WHERE session_id = ?1 AND seq <= ?2 AND subagent IS NULL
-               AND kind = 'turn_ended'
-               UNION ALL
-               SELECT seq, body FROM events WHERE session_id = ?1 AND seq <= ?2 AND subagent IS NULL
-               AND kind = 'approval_requested'
-             ) WHERE length(CAST(body AS BLOB)) <= ?3 ORDER BY seq DESC",
+               SELECT seq, seq, body FROM events WHERE session_id = ?1 AND seq <= ?2 AND subagent IS NULL
+               AND kind IN ('turn_ended', 'approval_requested')
+             ) WHERE length(CAST(body AS BLOB)) <= ?3 ORDER BY position DESC",
             Entry::LIST
         ))?;
         let mut rows = query.query(params![id.as_str(), seq_column(through), EVENT_BYTES])?;
@@ -58,8 +54,8 @@ impl Conversation {
         let mut replies = Vec::new();
         let mut reply_bytes = 0;
         while let Some(row) = rows.next()? {
-            let seq = seq_of(row, c.seq)?;
-            let Some(item) = message(conn, id, required_json_at(row, c.body)?)? else { continue };
+            let seq = seq_of(row, c.position)?;
+            let Some(item) = message(conn, id, seq_of(row, c.seq)?, required_json_at(row, c.body)?)? else { continue };
             // Read backwards, reserving room for the prompt before admitting its replies.
             if let HistoryItem::Assistant { text } = &item {
                 if reply_bytes < HISTORY_BYTES {
@@ -112,17 +108,15 @@ impl Conversation {
 }
 
 #[expect(clippy::wildcard_enum_match_arm, reason = "only delivered prompts, plans and successful replies travel")]
-fn message(conn: &Connection, id: &SessionId, event: EventBody) -> Result<Option<HistoryItem>, StoreError> {
+fn message(conn: &Connection, id: &ChatId, seq: Seq, event: EventBody) -> Result<Option<HistoryItem>, StoreError> {
     let item = match event {
         EventBody::UserPrompt { prompt, from, .. } if !prompt.text.is_empty() => {
-            let mut text = prompt.text;
+            let mut text = format!("{}\n{}", from.agent_context(seq), prompt.text);
             match from {
-                PromptFrom::Person | PromptFrom::FreshContext | PromptFrom::QuestionReply { .. } => {}
-                PromptFrom::Session { .. } => {
-                    if let Some(sender) = from.hidden_context() {
-                        text = format!("{sender}\n{text}");
-                    }
-                }
+                PromptFrom::Person
+                | PromptFrom::FreshContext
+                | PromptFrom::QuestionReply { .. }
+                | PromptFrom::Chat { .. } => {}
                 PromptFrom::ProposalResponse { proposal, revision, .. } => {
                     if let Some(answered) = answered_revision(conn, id, &proposal, revision)? {
                         append_answers(&mut text, answered);

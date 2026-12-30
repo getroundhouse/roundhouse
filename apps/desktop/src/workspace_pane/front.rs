@@ -54,11 +54,21 @@ impl WorkspacePane {
         for (id, chat) in &self.chats {
             if let Some((transcript, _)) = &chat.transcript {
                 let shown = drawn && showing == Showing::Chat && self.active.as_ref() == Some(id);
-                transcript.update(cx, |t, cx| t.set_shown(shown, cx));
+                let proposal = drawn && showing == Showing::Proposal && self.proposals.tab_chat() == Some(id);
+                let handing_off = self.start.is_some() && self.active.as_ref() == Some(id);
+                let talking = self.talking.as_ref().is_some_and(|talking| &talking.chat == id);
+                transcript.update(cx, |t, cx| {
+                    t.set_shown(shown, cx);
+                    t.set_reading(shown || proposal || handing_off || talking, cx);
+                });
             }
         }
         if let Some(transcript) = self.subagents.transcript() {
-            transcript.update(cx, |t, cx| t.set_shown(drawn && showing == Showing::Subagent, cx));
+            let shown = drawn && showing == Showing::Subagent;
+            transcript.update(cx, |t, cx| {
+                t.set_shown(shown, cx);
+                t.set_reading(shown, cx);
+            });
         }
         // The composer and its queue are drawn under the chat.
         if self.composer_links.set_shown(drawn && showing == Showing::Chat) {
@@ -102,7 +112,7 @@ impl WorkspacePane {
 
     pub(super) fn show_next(&mut self, cx: &mut Context<Self>) {
         let ready = match &self.showing_next {
-            Some(Next::Chat(id, ..)) => self.open_sessions().any(|s| &s.id == id),
+            Some(Next::Chat(id, ..)) => self.open_chats().any(|s| &s.id == id),
             Some(Next::Terminal(id)) => self.shown.terminals().iter().any(|open| &open.id == id),
             None => false,
         };

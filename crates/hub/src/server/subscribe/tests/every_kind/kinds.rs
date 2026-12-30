@@ -1,17 +1,13 @@
 use protocol::model::{
-    AgentKind, GithubAccountId, GithubAppId, GithubRepositoryName, IssueNumber, ModelListKey, ObservationKey,
-    ReferenceAsk, RepositoryId, SessionId, WorkspaceId,
+    AgentKind, ChatId, GithubAccountId, GithubAppId, GithubRepositoryName, IssueNumber, ModelListKey, ObservationKey,
+    ReferenceAsk, RepositoryId, WorkspaceId,
 };
 
-/// The subscriptions' IDs: one that follows the hub, the workspace [`v`], the session `s`, and [`chip`].
 pub(super) const HUB: u64 = 1;
-pub(super) const WORKSPACE: u64 = 2;
-pub(super) const SESSION: u64 = 3;
 pub(super) const CHIP: u64 = 4;
 
 pub(super) const APP: GithubAppId = GithubAppId::new(9);
 
-/// It has no session, so reading its pull request, as following it does, judges no wait.
 pub(super) fn v() -> WorkspaceId {
     "v".into()
 }
@@ -20,7 +16,7 @@ pub(super) fn w() -> WorkspaceId {
     "w".into()
 }
 
-pub(super) fn s() -> SessionId {
+pub(super) fn s() -> ChatId {
     "s".into()
 }
 
@@ -66,25 +62,22 @@ fn after(kind: &ObservationKey, repo: &RepositoryId) -> Option<ObservationKey> {
         K::GithubAppBot { .. } => K::InstalledOn { account: installation() },
         K::InstalledOn { .. } => K::ModelCatalog { list: models() },
         K::ModelCatalog { .. } => K::AccountIdentity { account: "claude-ada".into() },
-        K::AccountIdentity { .. } => K::SessionContext { session_id: s() },
-        K::SessionContext { .. } => K::SessionGoal { session_id: s() },
-        K::SessionGoal { .. } => K::SessionTodos { session_id: s() },
-        K::SessionTodos { .. } => K::SessionToolServers { session_id: s() },
-        K::SessionToolServers { .. } => K::SessionCache { session_id: s() },
-        K::SessionCache { .. } => K::WaitRead { session_id: s(), wait: "a".into() },
+        K::AccountIdentity { .. } => K::ChatContext { chat_id: s() },
+        K::ChatContext { .. } => K::ChatGoal { chat_id: s() },
+        K::ChatGoal { .. } => K::ChatTodos { chat_id: s() },
+        K::ChatTodos { .. } => K::ChatToolServers { chat_id: s() },
+        K::ChatToolServers { .. } => K::ChatCache { chat_id: s() },
+        K::ChatCache { .. } => K::WaitRead { chat_id: s(), wait: "a".into() },
         K::WaitRead { .. } => K::ProviderDeclared { name: "local".into() },
         K::ProviderDeclared { .. } | K::Unknown => return None,
     })
 }
 
-/// `None` for a kind sent to no client.
+/// `None` for a kind outside the hub and chip subscriptions.
 pub(super) fn sent_at(kind: &ObservationKey) -> Option<u64> {
     use ObservationKey as K;
     Some(match kind {
-        K::WorkspaceLines { .. }
-        | K::WorkspacePullRequest { .. }
-        | K::WorkspaceWorkerBuild { .. }
-        | K::RepositoryReach { .. }
+        K::RepositoryReach { .. }
         | K::GithubOwnerPicture { .. }
         | K::GithubRepository { .. }
         | K::RepositoryUnlinked { .. }
@@ -94,19 +87,21 @@ pub(super) fn sent_at(kind: &ObservationKey) -> Option<u64> {
         | K::GithubAppBot { .. }
         | K::ModelCatalog { .. }
         | K::AccountIdentity { .. }
-        | K::SessionCache { .. }
         | K::ProviderDeclared { .. } => HUB,
-        K::WorkspaceChanges { .. }
+        K::WorkspaceLines { .. }
+        | K::WorkspacePullRequest { .. }
+        | K::WorkspaceWorkerBuild { .. }
+        | K::ChatCache { .. }
+        | K::WorkspaceChanges { .. }
         | K::WorkspacePullRequestDetail { .. }
         | K::WorkspaceRepositoryUnseen { .. }
-        | K::WorkspaceBranches { .. } => WORKSPACE,
+        | K::WorkspaceBranches { .. }
+        | K::ChatContext { .. }
+        | K::ChatGoal { .. }
+        | K::ChatTodos { .. }
+        | K::ChatToolServers { .. }
+        | K::WaitRead { .. }
+        | K::Unknown => return None,
         K::Reference { .. } => CHIP,
-        K::SessionContext { .. }
-        | K::SessionGoal { .. }
-        | K::SessionTodos { .. }
-        | K::SessionToolServers { .. }
-        | K::WaitRead { .. } => SESSION,
-        // Of a kind this build doesn't know, which the hub never makes.
-        K::Unknown => return None,
     })
 }

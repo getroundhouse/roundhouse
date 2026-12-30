@@ -8,10 +8,10 @@ use gpui_kit::{
     AppContext as _, InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollDelta,
     TestAppContext, point, px,
 };
-use protocol::event::{AgentRunState, ContentBlock, EventBody, SessionEvent};
-use protocol::model::{Seq, SessionStatus};
-use test_hub::TestHub;
+use protocol::event::{AgentRunState, ChatEvent, ContentBlock, EventBody};
+use protocol::model::Seq;
 use test_hub::events::{finished_turn, text, turn_ending_with, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::{LONG, just_over_4_kb, open_on_a_chat, open_on_a_chat_saying, open_on_a_long_chat, prose, turns};
 use crate::support::Ui;
@@ -60,7 +60,7 @@ fn a_message_split_across_the_first_window_can_be_read_to_its_start(cx: &mut Tes
 /// Pages of history come from where the hub's store keeps them, a page at a time as scrolled to.
 #[gpui_kit::test]
 fn long_history_loads_a_page_at_a_time_as_it_is_scrolled_to(cx: &mut TestAppContext) {
-    let (hub, newest) = long_session();
+    let (hub, newest) = long_chat();
 
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
@@ -85,7 +85,7 @@ fn long_history_loads_a_page_at_a_time_as_it_is_scrolled_to(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
-fn the_scrollbar_s_thumb_goes_up_a_long_session_as_steadily_as_the_wheel_does(cx: &mut TestAppContext) {
+fn the_scrollbar_s_thumb_goes_up_a_long_chat_as_steadily_as_the_wheel_does(cx: &mut TestAppContext) {
     // Rows of unlike lengths in no order, since rows alike hide what an estimate gets wrong, and enough that an older
     // page arrives on the way up.
     let (_fake, mut ui) = open_on_a_chat_saying(cx, 450, |i| match i {
@@ -163,7 +163,7 @@ impl Step {
     }
 }
 
-/// The session's height stays as it is but while an older page arrives and takes the place of the guess at it. Returns
+/// The chat's height stays as it is but while an older page arrives and takes the place of the guess at it. Returns
 /// how many steps were held to that, with no page arriving.
 fn went_up_steadily(steps: &[Step]) -> usize {
     let (mut usual, mut steady): (Option<f32>, usize) = (None, 0);
@@ -172,7 +172,7 @@ fn went_up_steadily(steps: &[Step]) -> usize {
         let paged = before.in_the_list != after.in_the_list || before.is_loading() || after.is_loading();
         assert!(
             before.tall == after.tall || paged,
-            "the session's height went from {:?} to {:?} with no page arriving",
+            "the transcript's height went from {:?} to {:?} with no page arriving",
             before.tall,
             after.tall
         );
@@ -225,13 +225,13 @@ fn the_scrollbar_s_thumb_keeps_its_length_through_a_few_very_long_rows(cx: &mut 
     }
 
     let lurch = heights.windows(2).map(|pair| ((pair[1] - pair[0]) / pair[0]).abs()).fold(0.0, f32::max);
-    assert!(lurch < 0.05, "the session's height changed by {lurch} in a step");
+    assert!(lurch < 0.05, "the transcript's height changed by {lurch} in a step");
     let (least, most) = heights.iter().fold((heights[0], heights[0]), |(least, most), h| (least.min(*h), most.max(*h)));
-    assert!(most < least * 1.25, "the session's height went from {least:?} to {most:?}");
+    assert!(most < least * 1.25, "the transcript's height went from {least:?} to {most:?}");
 }
 
 #[gpui_kit::test]
-fn dragging_the_scrollbar_s_thumb_goes_through_the_session_only_the_way_the_thumb_goes(cx: &mut TestAppContext) {
+fn dragging_the_scrollbar_s_thumb_goes_through_the_chat_only_the_way_the_thumb_goes(cx: &mut TestAppContext) {
     // Each is as long as rows of heights far apart need, and no longer, since every row that loads is laid out.
     let (_fake, mut ui) = open_on_a_chat_saying(cx, 450, |i| prose([1, 2, 4, 1, 2, 10][i % 6], i));
     let transcript = ui.transcript().unwrap();
@@ -284,7 +284,7 @@ fn dragging_the_scrollbar_s_thumb_goes_through_the_session_only_the_way_the_thum
 
 /// Returns how many rows the chat has, as its log says.
 #[track_caller]
-pub(super) fn wait_for_the_tail(ui: &mut Ui<'_>, newest: &SessionEvent) -> usize {
+pub(super) fn wait_for_the_tail(ui: &mut Ui<'_>, newest: &ChatEvent) -> usize {
     let (transcript, last) = (ui.transcript().unwrap(), ui.row_of(newest));
     let loaded = |ui: &mut Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.drawn_event_at(last).is_some());
     let loading =
@@ -364,7 +364,7 @@ fn open_on_a_few_very_long_rows(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     (hub, ui)
 }
 
-fn long_session() -> (TestHub, SessionEvent) {
+fn long_chat() -> (TestHub, ChatEvent) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
@@ -373,7 +373,7 @@ fn long_session() -> (TestHub, SessionEvent) {
         let said = said.iter().map(|&i| text(&format!("msg-{i}"), &format!("message {i}")));
         turn_ending_with(&mut events, user_prompt("Keep the ledger."), said, finished_turn(12, 0.04));
     }
-    let chat = hub.chat(&workspace, SessionStatus::Idle, events);
+    let chat = hub.chat(&workspace, Turn::Idle, events);
     let newest = hub.events_from(&chat, Seq::default()).pop().unwrap();
     (hub, newest)
 }

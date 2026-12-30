@@ -31,7 +31,7 @@ struct Attached {
 }
 
 impl Attached {
-    /// Keeps the file's ID, so one handed back after a failed send isn't added to the session twice.
+    /// Keeps the file's ID, so one handed back after a failed send isn't added to the chat twice.
     fn new(file: FileToSend) -> Self {
         // A drawing goes as text, and is a chip in the prompt, so it's one here too.
         let preview = file.attachment.media_type.bitmap().and_then(|bitmap| {

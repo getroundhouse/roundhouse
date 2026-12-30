@@ -4,18 +4,18 @@ use protocol::fixtures::{pull_request_wait, pull_requests_of, pull_requests_of_m
 use protocol::model::{Follow, FollowEnd, FollowEnded, FollowNews, PullRequestNumber, ToldBy};
 use protocol::prompt::PromptFrom;
 
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 /// It's judged with what it's given, and its record and its chat's revision are left. One that ends keeps what it last
 /// read, so a late read changes nothing of it, across reopening too.
 #[test]
 fn an_open_follows_record_keeps_none_of_what_it_read_and_one_that_ends_keeps_its_last_read() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let follow = pull_request_wait("a");
     store.start_follow(&follow).unwrap();
     let recorded = store.follow(&follow.id).unwrap();
-    let before = store.get_session(&"s".into()).unwrap().session.rev;
+    let before = store.chat(&"s".into()).unwrap().rev;
     let read = pull_requests_of(&follow).watch.as_ref().unwrap().read();
     let reads = HashMap::from([(follow.id.clone(), read)]);
 
@@ -33,7 +33,7 @@ fn an_open_follows_record_keeps_none_of_what_it_read_and_one_that_ends_keeps_its
     assert_eq!((watch.read_error.as_deref(), watch.snapshot.pull_requests.len()), (Some("offline"), 1));
     assert_eq!(pull_requests_of(&recorded).watch.as_ref().unwrap().snapshot.pull_requests, [], "none of the read");
     assert_eq!(store.follow(&follow.id).unwrap(), recorded, "nothing of the record changed");
-    assert_eq!(store.get_session(&"s".into()).unwrap().session.rev, before);
+    assert_eq!(store.chat(&"s".into()).unwrap().rev, before);
     let ended = store
         .revise_remote_follows(None, &reads, |follow, _| {
             follow.ended = Some(FollowEnded { at_ms: 10, how: FollowEnd::Merged });
@@ -53,7 +53,7 @@ fn an_open_follows_record_keeps_none_of_what_it_read_and_one_that_ends_keeps_its
 
     assert!(changed.changed.is_empty());
     assert_eq!(store.follow(&follow.id).unwrap(), frozen);
-    assert!(store.get_session(&"s".into()).unwrap().session.follows.is_empty());
+    assert!(store.open_follows(&"s".into()).unwrap().is_empty());
     drop(store);
     let reopened = crate::store::tests::open_in(dir.path());
     assert_eq!(reopened.follow(&follow.id).unwrap(), frozen);
@@ -62,7 +62,7 @@ fn an_open_follows_record_keeps_none_of_what_it_read_and_one_that_ends_keeps_its
 #[test]
 fn deadlines_end_only_due_follows_and_leave_their_records() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut first = pull_request_wait("a");
     pull_requests_of_mut(&mut first).watch.as_mut().unwrap().deadline_at_ms = Some(10);
     store.start_follow(&first).unwrap();
@@ -87,7 +87,7 @@ fn deadlines_end_only_due_follows_and_leave_their_records() {
 #[test]
 fn a_follow_reports_its_timeout_once_in_the_commit_that_ends_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut follow = Follow { told_by: ToldBy::Prompt, ..pull_request_wait("a") };
     pull_requests_of_mut(&mut follow).watch.as_mut().unwrap().deadline_at_ms = Some(10);
     store.start_follow(&follow).unwrap();

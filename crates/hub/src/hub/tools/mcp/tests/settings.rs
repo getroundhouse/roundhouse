@@ -57,7 +57,7 @@ impl Settings {
     async fn once_asked(&self, decision: protocol::capability::approvals::Decision) {
         waiting::task::wait("the change to be asked for", || !self.undecided().is_empty()).await;
         let hub = &self.working.server.hub;
-        hub.session_decide(self.working.id.clone(), self.undecided().remove(0), decision).await.unwrap();
+        hub.scheduler(&self.working.id).await.unwrap().decide(self.undecided().remove(0), decision).await.unwrap();
     }
 
     fn role(&self) -> Option<AwsRole> {

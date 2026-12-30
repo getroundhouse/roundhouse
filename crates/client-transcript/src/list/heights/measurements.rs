@@ -238,7 +238,7 @@ impl Heights {
     }
 }
 
-#[expect(clippy::cast_precision_loss, reason = "a count of rows, which is exact in an f64 far past any session")]
+#[expect(clippy::cast_precision_loss, reason = "a count of rows, which is exact in an f64 far past any transcript")]
 pub(super) fn count(rows: usize) -> f64 {
     rows as f64
 }

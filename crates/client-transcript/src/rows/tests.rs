@@ -1,4 +1,4 @@
-use client_core::session_log::{Drawn, PromptState, SessionLog};
+use client_core::transcript_log::{Drawn, PromptState, TranscriptLog};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::QuestionAnswer;
 use protocol::capability::calls::Call;
@@ -26,8 +26,8 @@ fn document() -> Document {
     Document { chat: "s".into(), child: None }
 }
 
-fn window(items: Vec<Item>) -> SessionLog {
-    SessionLog::from_items(&document(), items)
+fn window(items: Vec<Item>) -> TranscriptLog {
+    TranscriptLog::from_items(&document(), items)
 }
 
 fn assistant(seq: u64, member: u32, block: ContentBlock) -> Item {
@@ -62,7 +62,7 @@ fn result(seq: u64, text: &str) -> Box<Reply> {
     })
 }
 
-fn around<'a>(log: &'a SessionLog, m: &Model, seq: u64) -> Around<'a> {
+fn around<'a>(log: &'a TranscriptLog, m: &Model, seq: u64) -> Around<'a> {
     Around::at(log, m, Seq::new(seq))
 }
 
@@ -167,7 +167,7 @@ fn an_answer_and_a_waiting_prompt_share_a_place_without_repeating_the_queue() {
     let log = window(vec![response, waiting, settled, text]);
     let seqs: Vec<_> = super::rendering::events_in(log.row(7).unwrap())
         .filter(|event| super::rendering::drawn_in_row(event.first()))
-        .map(client_core::session_log::Recorded::drawing_seq)
+        .map(client_core::transcript_log::Recorded::drawing_seq)
         .collect();
     assert_eq!(seqs, [Seq::new(8), Seq::new(9)]);
     let mut model = Model::default();

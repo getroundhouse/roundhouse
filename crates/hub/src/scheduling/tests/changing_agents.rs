@@ -7,12 +7,11 @@ use protocol::event::TurnOutcome;
 use protocol::fixtures::{full_access, plan_mode};
 use protocol::model::{AgentKind, StoppedBy};
 use protocol::prompt::ModelSelection;
-use protocol::worker::sessions::{Execution, Intent, PromptFailure, WorkerEvent};
+use protocol::worker::executions::{Execution, Intent, PromptFailure, WorkerEvent};
 
-use super::super::{Agents, Attempt, Conversation, Lost, PromptState, SessionStatus, Timing, Waiting};
+use super::super::{Agents, Attempt, Conversation, Lost, PromptState, ScheduleControl, Timing, Waiting};
 use super::bench::{
-    Bench, another_agent, claude, codex, history, idle, on, opened, pending, queued, run, running, shown, starting,
-    withdrawn,
+    Bench, another_agent, claude, codex, idle, on, opened, pending, queued, run, running, starting, withdrawn,
 };
 use crate::store::Schedule;
 use crate::store::scheduling::tests::refuse_to_settle;
@@ -20,8 +19,8 @@ use crate::store::scheduling::tests::refuse_to_settle;
 const CLAUDES: &str = "claude's";
 
 /// To a conversation whose ID is Codex's to choose.
-fn handoff(prompts: &[&str]) -> Start {
-    Start::Handoff { conversation: None, history: history(prompts) }
+fn handoff(bench: &Bench, prompts: &[&str]) -> Start {
+    Start::Handoff { conversation: None, history: bench.history(prompts) }
 }
 
 impl Bench {
@@ -45,14 +44,13 @@ impl Bench {
         self.opens(run, conversation);
         self.runs(on(run, selection, running()));
         self.accepts_on(run, prompt);
-        self.turn_ends_on(run, TurnOutcome::Success);
+        self.turn_ends_on(run, 1, TurnOutcome::Success);
         self.runs(on(run, selection, idle()));
         self.settled().await;
     }
 
     fn chosen(&self) -> (ModelSelection, ApprovalMode) {
-        let chat = self.store.get_session(&"s".into()).unwrap().session;
-        (ModelSelection::execution(&chat), chat.mode)
+        self.store.chat_settings(&"s".into()).unwrap()
     }
 
     async fn plans(&self, planning: bool) {
@@ -75,7 +73,7 @@ async fn the_chat_takes_on_the_prompts_agent_and_settings_as_the_prompt_goes() {
         let (before, said) = (bench.chosen(), bench.log().len());
         bench.submit_elsewhere("b", timing).await;
         bench.settled().await;
-        assert_eq!(bench.view().waiting, Some(Waiting::Login));
+        assert_eq!(bench.saved().handoff, None);
         assert_eq!((bench.chosen(), bench.changes().len()), (before, 0));
 
         bench.prepared("b").await;
@@ -83,7 +81,7 @@ async fn the_chat_takes_on_the_prompts_agent_and_settings_as_the_prompt_goes() {
         let intent = if timing == Timing::Now { Intent::Immediate } else { Intent::SeparateTurn };
         assert_eq!((delivery.id.as_str(), delivery.intent), ("b", intent));
         assert_eq!(delivery.prompt.selection.as_deref(), Some(&another_agent()));
-        assert_eq!(delivery.opening.start, handoff(&["a"]), "without b, which it's about to be sent");
+        assert_eq!(delivery.opening.start, handoff(&bench, &["a"]), "without b, which it's about to be sent");
         assert_eq!(bench.log()[said..], log);
         assert_eq!(bench.chosen(), (another_agent(), codex().default_mode().unwrap()));
         let unopened = Conversation { agent: AgentKind::Codex, id: None, opened: false };
@@ -100,9 +98,9 @@ async fn each_prompt_goes_to_the_agent_it_was_sent_to_and_an_agent_that_comes_ba
     bench.submit_elsewhere("d", Timing::Later).await;
     bench.queue("e").await;
     bench.prepared("b").await;
-    assert_eq!(bench.start_of("b").await, handoff(&["a"]));
+    assert_eq!(bench.start_of("b").await, handoff(&bench, &["a"]));
     bench.takes(2, &codex, "b", "codex's").await;
-    assert_eq!(bench.view().waiting, Some(Waiting::Login));
+    assert_eq!(bench.saved().handoff, None);
     assert_eq!(bench.saved_queue(), ["c", "d", "e"].map(queued));
 
     bench.prepared("c").await;
@@ -110,12 +108,12 @@ async fn each_prompt_goes_to_the_agent_it_was_sent_to_and_an_agent_that_comes_ba
     let Start::Handoff { conversation: Some(second), history: given } = bench.start_of("c").await else {
         panic!("Claude's old conversation has none of b")
     };
-    assert_eq!(given, history(&["a", "b"]));
+    assert_eq!(given, bench.history(&["a", "b"]));
     assert!(!["s", CLAUDES].contains(&second.as_str()));
     bench.takes(3, &claude, "c", second.as_str()).await;
     bench.prepared("d").await;
     bench.end_idle(3).await;
-    assert_eq!(bench.start_of("d").await, handoff(&["a", "b", "c"]));
+    assert_eq!(bench.start_of("d").await, handoff(&bench, &["a", "b", "c"]));
     bench.takes(4, &codex, "d", "codex's second").await;
     bench.prepared("e").await;
     bench.end_idle(4).await;
@@ -140,11 +138,11 @@ async fn switching_back_after_failure_gives_the_next_agent_only_the_prompts_that
         }
         bench.runs(Execution::without_an_agent());
         bench.settled().await;
-        assert_eq!(bench.view().status, SessionStatus::Failed);
+        assert!(matches!(bench.saved().control, ScheduleControl::Failed { .. }));
         bench.submit_with(run().selection, "c", Timing::Now).await;
         bench.prepared("c").await;
         let Start::Handoff { history: given, .. } = bench.start_of("c").await else { panic!("missing history") };
-        assert_eq!(given, if taken { history(&["a", "b"]) } else { history(&["a"]) });
+        assert_eq!(given, if taken { bench.history(&["a", "b"]) } else { bench.history(&["a"]) });
     }
 }
 
@@ -154,19 +152,21 @@ async fn a_stop_before_the_change_withdraws_the_prompt_and_leaves_the_chat_on_it
     bench.submit_elsewhere("b", Timing::Now).await;
     bench.settled().await;
     let mut bench = bench.restart_the_hub().await;
-    assert_eq!(shown(&bench.view()), [("b", PromptState::Pending)]);
+    assert_eq!(bench.saved_queue(), [pending("b")]);
+    assert_eq!(bench.sent(), [("b".into(), PromptState::Pending)]);
     bench.connect().await;
-    assert_eq!(bench.caught_up().await.waiting, Some(Waiting::Login));
+    assert_eq!(bench.caught_up().await.delivery.waiting, Some(Waiting::Login));
+    assert_eq!(bench.saved().handoff, None);
     bench.submit_elsewhere("c", Timing::Later).await;
     bench.chat.stop(StoppedBy::Person).await.unwrap();
     bench.chat.prepared("b".into(), another_agent()).await.unwrap();
     bench.settled().await;
-    assert_eq!(bench.view().status, SessionStatus::Stopped, "nothing was running, so nobody has to say so");
+    assert_eq!(bench.saved().control, ScheduleControl::Stopped, "nothing was running, so nobody has to say so");
     assert_eq!(bench.disposition("b"), withdrawn(Attempt::NotDelivered));
     assert_eq!(bench.log().last().unwrap(), "b dropped");
 
     bench.send("d").await;
-    let resumed = Start::Resume { conversation: CLAUDES.into(), history: history(&["a"]) };
+    let resumed = Start::Resume { conversation: CLAUDES.into(), history: bench.history(&["a"]) };
     assert_eq!(bench.start_of("d").await, resumed, "what was prepared for b is no use to it now");
     assert_eq!((bench.changes().len(), bench.saved_queue()), (0, vec![queued("c"), pending("d")]));
 }
@@ -180,11 +180,11 @@ async fn a_stop_once_the_prompt_is_on_its_way_leaves_the_chat_on_the_new_agent()
     bench.request_stop().await;
     bench.report(WorkerEvent::Stopped);
     bench.settled().await;
-    assert_eq!(bench.view().status, SessionStatus::Stopped);
+    assert_eq!(bench.saved().control, ScheduleControl::Stopped);
     assert_eq!(bench.disposition("b"), withdrawn(Attempt::Unknown));
 
     bench.send("c").await;
-    assert_eq!(bench.start_of("c").await, handoff(&["a"]), "a prompt that names no agent is for the chat's");
+    assert_eq!(bench.start_of("c").await, handoff(&bench, &["a"]), "a prompt that names no agent is for the chat's");
     assert_eq!(bench.changes(), ["changed to Codex"]);
 }
 
@@ -217,7 +217,7 @@ async fn an_agent_that_cant_plan_gets_nothing_until_the_chat_stops_planning() {
     bench.submit_elsewhere("b", Timing::Later).await;
     bench.settled().await;
     let (before, log) = (bench.saved(), bench.log());
-    assert_eq!(bench.view().waiting, Some(Waiting::AgentUnfit));
+    assert_eq!(bench.saved_queue(), [queued("b")]);
 
     // As when the chat starts planning just after the hub has decided that the prompt can go.
     let released =
@@ -226,7 +226,7 @@ async fn an_agent_that_cant_plan_gets_nothing_until_the_chat_stops_planning() {
 
     bench.plans(false).await;
     bench.prepared("b").await;
-    assert_eq!(bench.start_of("b").await, handoff(&["a"]));
+    assert_eq!(bench.start_of("b").await, handoff(&bench, &["a"]));
 }
 
 #[tokio::test]
@@ -243,7 +243,7 @@ async fn a_change_that_cant_be_saved_with_the_prompts_release_isnt_saved_at_all(
     refuse_to_settle(&bench.store, false);
     bench.connect().await;
     bench.prepared("b").await;
-    assert_eq!(bench.start_of("b").await, handoff(&["a"]));
+    assert_eq!(bench.start_of("b").await, handoff(&bench, &["a"]));
     assert_eq!(bench.log()[log.len()..], ["changed to Codex", "b sent"]);
 }
 
@@ -265,7 +265,8 @@ async fn the_change_is_made_once_whatever_is_lost_before_the_prompts_outcome() {
     assert_eq!(bench.saved().conversation, conversation, "Claude has no say in Codex's");
 
     let mut bench = bench.restart_the_hub().await;
-    assert_eq!(shown(&bench.view()), [("b", PromptState::Uncertain)]);
+    assert_eq!(bench.saved().handoff, Some("b".into()));
+    assert_eq!(bench.sent(), [("b".into(), PromptState::Uncertain)]);
     bench.blocks("b");
     bench.connect().await;
     assert_eq!(bench.start_of("b").await, sent.opening.start, "the chat is on Codex already");

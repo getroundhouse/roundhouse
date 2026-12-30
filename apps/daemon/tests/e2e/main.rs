@@ -93,12 +93,12 @@ mod tool_servers;
 mod tools;
 mod using_apps;
 mod worker_computer;
+mod worker_eight;
 mod worker_launching;
 mod worker_listener;
 #[cfg(unix)]
 mod worker_preflight;
 mod worker_reconnect;
-mod worker_seven;
 mod worker_state;
 #[cfg(unix)]
 mod workspace_lines;

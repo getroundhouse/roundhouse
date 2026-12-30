@@ -37,7 +37,7 @@ mod system {
     use windows_sys::Win32::System::SystemInformation::GetTickCount;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
-    /// Input in this session, including what an app sends as input, such as an agent using the computer.
+    /// Input in this chat, including what an app sends as input, such as an agent using the computer.
     pub(super) fn since_input() -> Option<Duration> {
         let mut last = LASTINPUTINFO { cbSize: u32::try_from(size_of::<LASTINPUTINFO>()).ok()?, dwTime: 0 };
         // SAFETY: it writes only to `last`, whose size it's told.

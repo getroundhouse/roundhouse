@@ -7,14 +7,14 @@ use async_trait::async_trait;
 use protocol::capability::approvals::{AfterDenial, Asks, Decision, Remember, Request};
 use protocol::capability::asking::PlanContext;
 use protocol::capability::{Capabilities, Control};
-use protocol::event::{EventBody, SessionEvent};
+use protocol::event::{ChatEvent, EventBody};
 use protocol::model::{RunId, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 use tokio::sync::mpsc;
 
 use super::scenario::Failed;
 use super::trial::Seen;
-use crate::{Activity, AgentForeground, AgentOutput, AgentProcess, ExecutionReport, Handoff};
+use crate::{AgentOutput, AgentProcess, ExecutionReport};
 
 pub const INTERRUPTED: &str = "interrupted";
 
@@ -43,7 +43,7 @@ pub struct Driver {
     running: Option<Running>,
     last_run: RunId,
     seen: Vec<Seen>,
-    log: Vec<SessionEvent>,
+    log: Vec<ChatEvent>,
     claims: Vec<(RunId, Capabilities)>,
     marks: Vec<(&'static str, Instant)>,
 }
@@ -107,7 +107,7 @@ impl Driver {
             None,
             EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new(text), from: PromptFrom::Person },
         );
-        let handoff = Handoff { id: super::trial::prompt_id(seq), prompt: Prompt::new(text), context: None };
+        let handoff = crate::testing::handoff(super::trial::prompt_id(seq), Prompt::new(text));
         self.agent()?.hand_off(&handoff).await.map_err(|e| Failed(format!("prompting: {e}")))
     }
 
@@ -173,14 +173,7 @@ impl Driver {
         })
         .await?;
         self.wait("the agent to be free", |output| {
-            matches!(
-                output,
-                AgentOutput::Execution(ExecutionReport::Foreground(AgentForeground {
-                    activity: Activity::Idle,
-                    takes_input: true,
-                    ..
-                }))
-            )
+            matches!(output, AgentOutput::Execution(ExecutionReport::Between { takes_input: true, .. }))
         })
         .await
     }

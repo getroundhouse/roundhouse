@@ -3,14 +3,14 @@ use std::time::Duration;
 
 use protocol::attachment::Attachment;
 use protocol::client::Request;
-use protocol::client::chat_view::ChatView;
-use protocol::model::{AttachmentId, CommitId, DeviceId, QueuedPrompt, Session, SessionId, TerminalId, WorkspaceId};
+use protocol::client::queue::{Queue, QueueRow};
+use protocol::model::{AttachmentId, ChatId, CommitId, DeviceId, TerminalId, WorkspaceId};
 use rrpc::Client;
 
 use super::Kept;
 use crate::{
-    Commands, Connection, Drafts, FilesFor, LiveLog, OpenFile, OpenSession, OpenTerminal, ReadBack, RecordsFeed, Reply,
-    Result, View,
+    Commands, Connection, Drafts, FilesFor, OpenFile, OpenTerminal, ReadBack, RecordsFeed, Reply, Result,
+    TranscriptReader, View,
 };
 
 /// The hub a view shows, whichever connection its [`Link`](crate::link::Link) has. Each clone is the same hub. What
@@ -126,10 +126,10 @@ impl Hub {
         self.kept.lasting().reads()
     }
 
-    /// How many queued callers are currently blocked waiting for their turn in `session_id`'s prompt line.
+    /// How many queued callers are currently blocked waiting for their turn in `chat_id`'s prompt line.
     #[cfg(any(test, feature = "testing"))]
-    pub fn line_waiters(&self, session_id: &SessionId) -> usize {
-        self.kept.lasting().line_waiters(session_id)
+    pub fn line_waiters(&self, chat_id: &ChatId) -> usize {
+        self.kept.lasting().line_waiters(chat_id)
     }
 
     /// Captures outgoing rRPC commands already admitted on the active connection, skipping
@@ -141,18 +141,18 @@ impl Hub {
 
     /// Whether a prompt to send or queue in the chat, or the end of conversation mode, hasn't been answered yet,
     /// whichever connection it went on.
-    pub fn is_sending(&self, session_id: &SessionId) -> bool {
-        self.kept.lasting().is_sending(session_id)
+    pub fn is_sending(&self, chat_id: &ChatId) -> bool {
+        self.kept.lasting().is_sending(chat_id)
     }
 
     /// A place in the chat's line of prompts, after every one written so far, whichever connection each goes on.
-    pub(crate) fn line_up(&self, session_id: &SessionId) -> crate::client::Place {
-        self.kept.lasting().line_up(session_id)
+    pub(crate) fn line_up(&self, chat_id: &ChatId) -> crate::client::Place {
+        self.kept.lasting().line_up(chat_id)
     }
 
-    /// What's being queued from here for `session` that isn't in its `view` yet, oldest first.
-    pub fn queueing(&self, session: &SessionId, view: Option<&ChatView>) -> Vec<QueuedPrompt> {
-        self.kept.lasting().queueing(session, view)
+    /// What's being queued from here for `chat` that isn't in its `view` yet, oldest first.
+    pub fn queueing(&self, chat: &ChatId, view: Option<&Queue>) -> Vec<QueueRow> {
+        self.kept.lasting().queueing(chat, view)
     }
 
     pub fn comment_ranges(&self) -> bool {
@@ -212,13 +212,13 @@ impl Hub {
     }
 
     /// Waits as [`Hub::call`] does.
-    pub fn read_attachment(&self, session_id: &SessionId, id: &AttachmentId) -> Result<Vec<u8>> {
-        self.ready()?.attachment_read(session_id, id)
+    pub fn read_attachment(&self, chat_id: &ChatId, id: &AttachmentId) -> Result<Vec<u8>> {
+        self.ready()?.attachment_read(chat_id, id)
     }
 
     /// Starts reading on the current connection. A reconnect makes the reply stale.
-    pub fn start_reading_attachment(&self, session_id: SessionId, id: AttachmentId) -> Reply<Vec<u8>> {
-        self.start_read(move |connection| connection.attachment_read(&session_id, &id))
+    pub fn start_reading_attachment(&self, chat_id: ChatId, id: AttachmentId) -> Reply<Vec<u8>> {
+        self.start_read(move |connection| connection.attachment_read(&chat_id, &id))
     }
 
     pub(crate) fn ready(&self) -> Result<Connection> {
@@ -226,20 +226,28 @@ impl Hub {
     }
 
     /// What's asked through it is sent as [`Hub::ask`] says.
-    pub fn open_transcript(&self, session: &Session, view: View) -> OpenSession {
+    pub fn open_transcript(&self, chat: &ChatId, view: View) -> TranscriptReader {
         let records = self.kept.feed();
-        let delays = [1, 2, 4].map(Duration::from_secs);
-        #[cfg(any(test, feature = "testing"))]
-        let delays = self.kept.chat_retry_delays.lock().unwrap_or(delays);
         self.kept.open(
-            |connection| OpenSession::start(self, connection, records, session, view, delays),
-            OpenSession::carried,
+            |connection| TranscriptReader::start(self, connection, records, chat, view),
+            TranscriptReader::carried,
         )
     }
 
-    /// Follows `session`'s events from the one after its last.
-    pub fn open_live_log(&self, session: &Session) -> LiveLog {
-        self.kept.open(|connection| LiveLog::start(connection, session), LiveLog::carried)
+    #[cfg_attr(
+        not(any(test, feature = "testing")),
+        expect(clippy::unused_self, reason = "only tests override the retry delays per hub")
+    )]
+    pub(crate) fn chat_retry_delays(&self) -> [Duration; 3] {
+        let delays = [1, 2, 4].map(Duration::from_secs);
+        #[cfg(any(test, feature = "testing"))]
+        let delays = self.kept.chat_retry_delays.lock().unwrap_or(delays);
+        delays
+    }
+
+    pub(crate) fn resume_transcript(&self, bookmark: &crate::TranscriptBookmark) -> TranscriptReader {
+        let records = self.kept.feed();
+        self.kept.open(|connection| TranscriptReader::resume(bookmark, connection, records), TranscriptReader::carried)
     }
 
     pub fn open_terminal(&self, id: &TerminalId) -> OpenTerminal {

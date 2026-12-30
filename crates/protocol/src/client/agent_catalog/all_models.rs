@@ -4,7 +4,7 @@ use crate::model::{AgentDescription, AgentKind, ModelName};
 
 impl Catalog {
     /// Each configured agent in catalog order, with the choices seen across its machines and logins.
-    /// Use `for_new_chat` or `for_session` to check what can run at a particular destination.
+    /// Use `for_new_chat` or `for_chat` to check what can run at a particular destination.
     pub fn all_models(&self) -> impl Iterator<Item = (&AgentDescription, ModelCatalog)> {
         self.agents
             .iter()

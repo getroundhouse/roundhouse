@@ -5,13 +5,13 @@ use std::future::ready;
 
 use protocol::client::ApiError;
 use protocol::mcp;
-use protocol::model::{RunId, SessionId};
+use protocol::model::{ChatId, RunId};
 use protocol::worker::agent_calls::AgentCalls;
 use protocol::worker::aws::{SignedForAws, WorkloadIdentity};
 use protocol::worker::computer::{Computer, Permission};
 use protocol::worker::held_files::{HeldBytes, HeldFiles, NotHeld};
 use protocol::worker::metrics::{Batch, Metrics, Receipt};
-use protocol::worker::v7::WorkerToHub;
+use protocol::worker::v8::WorkerToHub;
 use protocol::worker::{
     AskForToolAccess, BrowserAnswer, ForwardMcp, ProxiedServer, RenewAgentLogin, RenewToolServer, RenewedLogin,
     ToolAccess, UseBrowser,
@@ -20,19 +20,19 @@ use rrpc::{Admission, Context, Error, Feed, HandlerResult};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use super::HubCalls;
-use crate::HubLinkV7;
+use crate::HubLinkV8;
 
 pub(crate) struct Hub {
     heard: mpsc::UnboundedSender<Call>,
     calls: mpsc::UnboundedReceiver<Call>,
-    links: watch::Sender<Option<HubLinkV7>>,
+    links: watch::Sender<Option<HubLinkV8>>,
     /// Ends its connection when it's dropped.
     session: Option<test_worker::Loopback>,
 }
 
 pub(crate) struct Call {
     /// `None` for what the worker asks for itself.
-    agent: Option<(SessionId, RunId)>,
+    agent: Option<(ChatId, RunId)>,
     pub(crate) asked: Asked,
     reply: oneshot::Sender<Answered>,
 }
@@ -98,7 +98,7 @@ impl Hub {
     pub(crate) fn reconnect(&mut self) {
         self.disconnect();
         let session = test_worker::Loopback::to(WorkerToHub::server(Serves(self.heard.clone())));
-        self.links.send_replace(Some(HubLinkV7::new(session.client(), || true)));
+        self.links.send_replace(Some(HubLinkV8::new(session.client(), || true)));
         self.session = Some(session);
     }
 
@@ -134,11 +134,11 @@ impl Hub {
 struct Serves(mpsc::UnboundedSender<Call>);
 
 impl Serves {
-    async fn ask(&self, chat: SessionId, run: RunId, asked: Asked) -> rrpc::Result<Answered> {
+    async fn ask(&self, chat: ChatId, run: RunId, asked: Asked) -> rrpc::Result<Answered> {
         self.answered(Some((chat, run)), asked).await
     }
 
-    async fn answered(&self, agent: Option<(SessionId, RunId)>, asked: Asked) -> rrpc::Result<Answered> {
+    async fn answered(&self, agent: Option<(ChatId, RunId)>, asked: Asked) -> rrpc::Result<Answered> {
         let (reply, answered) = oneshot::channel();
         self.0.send(Call { agent, asked, reply }).map_err(|_| Error::Unavailable)?;
         answered.await.map_err(|_| Error::Unavailable)
@@ -153,7 +153,7 @@ impl AgentCalls for Serves {
     async fn forward_mcp(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         run: RunId,
         request: ForwardMcp,
     ) -> HandlerResult<Result<mcp::Response, ApiError>> {
@@ -164,7 +164,7 @@ impl AgentCalls for Serves {
     async fn use_browser(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         run: RunId,
         request: UseBrowser,
     ) -> HandlerResult<Result<BrowserAnswer, ApiError>> {
@@ -175,7 +175,7 @@ impl AgentCalls for Serves {
     async fn renew_tool_server(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         run: RunId,
         request: RenewToolServer,
     ) -> HandlerResult<Result<ProxiedServer, ApiError>> {
@@ -186,7 +186,7 @@ impl AgentCalls for Serves {
     async fn ask_for_tool_access(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         run: RunId,
         request: AskForToolAccess,
     ) -> HandlerResult<Result<ToolAccess, ApiError>> {
@@ -197,7 +197,7 @@ impl AgentCalls for Serves {
     async fn renew_agent_login(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         request: RenewAgentLogin,
     ) -> HandlerResult<Result<RenewedLogin, ApiError>> {
         let answered = self.ask(chat, request.run, Asked::Login(request)).await?;
@@ -206,7 +206,7 @@ impl AgentCalls for Serves {
 }
 
 impl Computer for Serves {
-    async fn allowed(&self, cx: Context, chat: SessionId, run: RunId) -> HandlerResult<Permission> {
+    async fn allowed(&self, cx: Context, chat: ChatId, run: RunId) -> HandlerResult<Permission> {
         let Answered::Computer(permission) = self.ask(chat, run, Asked::Computer).await? else { of_another_kind() };
         cx.reply(permission)
     }

@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -8,10 +7,7 @@ use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout_at};
 
-use crate::AgentError;
-
-/// Includes CLI initialization and loading project instructions; model turns have no RPC deadline.
-pub const REPLY_WAIT: Duration = Duration::from_secs(30);
+use crate::{AgentError, REPLY_WAIT};
 
 pub(crate) type RpcReply = Result<Value, AgentError>;
 

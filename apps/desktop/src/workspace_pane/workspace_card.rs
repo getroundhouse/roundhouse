@@ -4,7 +4,10 @@ use client_core::records::{Snapshot, WorkerBuild};
 use client_ui::WorkspaceDetails;
 use gpui_kit::{Anchor, IntoElement, ParentElement as _, Role, SharedString, StyleRefinement, Styled as _, div};
 use look::{HoverCard, Typeset as _};
-use protocol::model::{PORTS_PER_WORKSPACE, Workspace};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::PORTS_PER_WORKSPACE;
+#[cfg(test)]
+use protocol::model::Workspace;
 
 use crate::warnings::{self, OpenGit, Warning};
 
@@ -49,7 +52,7 @@ impl Said {
     pub(super) fn of(
         records: &Snapshot,
         providers: Option<&protocol::client::providers::Configurations>,
-        workspace: &Workspace,
+        workspace: &WorkspaceRow,
         hub_version: &str,
         here: bool,
         warning: Option<Warning>,
@@ -63,16 +66,17 @@ impl Said {
             }
         };
         // A workspace from before each had its own ports has none.
-        let ports = (workspace.port_base > 0).then(|| {
-            let last = workspace.port_base.saturating_add(PORTS_PER_WORKSPACE - 1);
-            format!("{}–{last}", workspace.port_base).into()
+        let detail = records.workspace_detail(&workspace.id);
+        let ports = detail.map(|detail| detail.port_base).filter(|&base| base > 0).map(|base| {
+            let last = base.saturating_add(PORTS_PER_WORKSPACE - 1);
+            format!("{base}–{last}").into()
         });
         Self {
             warning,
             details: WorkspaceDetails {
                 id: workspace.id.clone(),
                 name: workspace.name.clone().into(),
-                path: workspace.path.clone().map(SharedString::from),
+                path: detail.and_then(|detail| detail.path.clone()).map(SharedString::from),
                 version,
                 moving_to,
                 runs_on: crate::names::runs_on(
@@ -92,9 +96,7 @@ mod tests {
 
     use client_core::records::HubRecords;
     use protocol::client::providers::Configurations;
-    use protocol::model::{
-        ConfiguredProvider, Observation, Observed, OtherBuild, ProviderSettings, ProviderStatus, Records, Rev,
-    };
+    use protocol::model::{ConfiguredProvider, Observed, OtherBuild, ProviderSettings, ProviderStatus, Rev};
 
     use super::*;
 
@@ -103,29 +105,29 @@ mod tests {
     }
 
     fn said_of(workspace: &Workspace, other: Option<OtherBuild>, hub_version: &str) -> WorkspaceDetails {
-        let observations = other.map(|other| Observation::WorkspaceWorkerBuild {
-            workspace_id: workspace.id.clone(),
-            build: Observed::Current { value: other },
-            rev: Rev::new(2),
-        });
+        let row = WorkspaceRow::from(workspace);
+        let mut detail = protocol::client::workspaces::WorkspaceDetail::from(workspace.clone());
+        if let Some(value) = other {
+            detail.build = Observed::Current { value };
+        }
         let mut held = HubRecords::default();
-        let listed = Records {
-            workspaces: vec![workspace.clone()],
-            observations: observations.into_iter().collect(),
-            rev: Rev::new(2),
-            ..Records::default()
-        };
-        held.apply_list(listed);
-        Said::of(&held.snapshot(), None, workspace, hub_version, true, None).details
+        held.apply_workspaces(
+            protocol::client::chat_lists::WorkspaceIndex { workspaces: vec![row.clone().into()] }.into(),
+        );
+        held.apply_detail(detail.into());
+        Said::of(&held.snapshot(), None, &row, hub_version, true, None).details
     }
 
     #[test]
     fn only_local_on_this_hub_names_this_computer_and_a_missing_provider_keeps_its_id() {
         let records = HubRecords::default().snapshot();
         let workspace = aspen();
-        assert_eq!(Said::of(&records, None, &workspace, "", false, None).details.runs_on.as_ref(), "This hub");
         assert_eq!(
-            Said::of(&records, None, &workspace, "", true, None).details.runs_on.as_ref(),
+            Said::of(&records, None, &WorkspaceRow::from(&workspace), "", false, None).details.runs_on.as_ref(),
+            "This hub"
+        );
+        assert_eq!(
+            Said::of(&records, None, &WorkspaceRow::from(&workspace), "", true, None).details.runs_on.as_ref(),
             crate::names::THIS_MACHINE
         );
         let remote = Workspace { provider: "retired".into(), ..workspace };
@@ -140,7 +142,10 @@ mod tests {
             rev: Rev::new(1),
         };
         let providers = Configurations { through: saved.rev, items: vec![saved], display: BTreeMap::new() };
-        assert_eq!(crate::names::runs_on(Some(&providers), &remote, "Studio").as_ref(), "Build Mac");
+        assert_eq!(
+            crate::names::runs_on(Some(&providers), &WorkspaceRow::from(&remote), "Studio").as_ref(),
+            "Build Mac"
+        );
     }
 
     /// The hub names a worker's build only when it isn't the hub's build.

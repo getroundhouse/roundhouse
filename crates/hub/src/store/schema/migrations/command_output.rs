@@ -1,4 +1,4 @@
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 use rusqlite::{Transaction, params};
 
 use crate::store::events::output::{Encoded, INLINE};
@@ -39,7 +39,7 @@ fn split(tx: &Transaction<'_>) -> Result<(), StoreError> {
         let mut rows = select.query(params![after, INLINE])?;
         let Some(row) = rows.next()? else { break };
         after = row.at(c.rowid)?;
-        let id = SessionId::from(row.at::<String>(c.session_id)?);
+        let id = ChatId::from(row.at::<String>(c.session_id)?);
         let seq = seq_of(row, c.seq)?;
         let body = row.borrowed_at(c.body)?.as_str().map_err(rusqlite::Error::from)?;
         // Keep unrecognised historical bodies verbatim.

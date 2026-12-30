@@ -43,7 +43,7 @@ pub(super) async fn get(caller: &Caller<'_>) -> Called {
 
 pub(super) async fn configure(caller: &Caller<'_>, params: &Map<String, Value>) -> Called {
     configure::once(caller, params, CONFIGURE, async |change| {
-        caller.hub.configure_hub(caller.session, caller.from, change).await?;
+        caller.hub.configure_hub(&caller.chat, caller.from, change).await?;
         Ok(json!(caller.hub.settings_for_agent().await))
     })
     .await

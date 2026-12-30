@@ -52,7 +52,7 @@ ids!(
     #[rrpc::message(transparent)]
     DeviceId,
     #[rrpc::message(transparent)]
-    SessionId,
+    ChatId,
     #[rrpc::message(transparent)]
     CommentId,
     #[rrpc::message(transparent)]
@@ -72,11 +72,11 @@ ids!(
     #[rrpc::message(transparent)]
     WorkerTarget,
     #[rrpc::message(transparent)]
-    AgentSessionId,
+    AgentConversationId,
     #[rrpc::message(transparent)]
     ClientMessageId,
     /// A UUID chosen by whoever has the file first: a client before it adds the file, or the worker for an image a
-    /// tool sent back. Unique within its session.
+    /// tool sent back. Unique within its chat.
     #[rrpc::message(transparent)]
     AttachmentId,
     #[rrpc::message(transparent)]
@@ -112,7 +112,7 @@ ids!(
     #[rrpc::message(transparent)]
     ProposalId,
     /// A worker's own name for something it asks its hub to make, so a hub that hears the ask again makes it once.
-    /// Unique within the session that asked.
+    /// Unique within the chat that asked.
     #[rrpc::message(transparent)]
     AskKey,
     /// A UUID the hub chose, since one GitHub user can be connected more than once.
@@ -134,6 +134,7 @@ ids!(
     ToolSignInId,
     /// A UUID chosen by the client that sends the save, to cancel it by. No other client is told it.
     ToolServerSaveId,
+    #[rrpc::message(transparent)]
     GithubAppSlug,
     /// The GraphQL `id`, such as `R_kgDOJbBqvw`, which GitHub keeps through a rename and a move to another owner.
     #[rrpc::message(transparent)]

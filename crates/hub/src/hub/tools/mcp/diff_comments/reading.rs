@@ -30,7 +30,7 @@ pub(in super::super) fn definition() -> Value {
 }
 
 pub(in super::super) async fn call(caller: &Caller<'_>) -> Called {
-    match caller.hub.comment_list(caller.session.workspace_id.clone()).await {
+    match caller.hub.comment_list(caller.chat.workspace_id.clone()).await {
         Ok(comments) => Called::record(describe(&comments)),
         Err(e) => {
             Called::error("read_failed", format!("Roundhouse couldn't read the workspace's comments: {}", e.message))

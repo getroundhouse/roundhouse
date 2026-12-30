@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use connection_iroh::Incoming;
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Relays};
+use protocol::client::chat_lists::{WorkspaceChange, WorkspaceIndex};
 use protocol::client::hub::{Hub, HubService, HubStatus};
 use protocol::client::v7::{ClientToHub, ClientV7};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, HubStatus as Reading};
@@ -44,7 +45,7 @@ impl Door {
         Self::opened(paths, stand_in, None, Some(admission))
     }
 
-    /// Serve a stand-in's process controls on Client 7 as well as its JSON socket.
+    /// Serve a stand-in's process controls and empty workspace list on Client 7.
     pub fn with_application(paths: &Paths, stand_in: &Path, service: impl Hub) -> io::Result<Self> {
         let service = std::sync::Arc::new(service);
         Self::opened(
@@ -54,6 +55,9 @@ impl Door {
             Some(move || {
                 let mut router = rrpc::Router::new(ClientToHub::spec());
                 HubService::register(&mut router, service.clone());
+                router.register("Workspaces.list", |_, _| {
+                    Box::pin(async { rrpc::Feed::<_, WorkspaceChange>::new(WorkspaceIndex::default(), 0).response() })
+                });
                 router
             }),
         )
@@ -217,7 +221,7 @@ fn admission() -> rrpc::Router {
                 protocol_version: CLIENT_PROTOCOL_VERSION,
                 started_at_ms: 0,
                 workers: 0,
-                running_sessions: 0,
+                running_chats: 0,
                 clients: 1,
                 on_demand: false,
                 started_by: None,
@@ -230,11 +234,7 @@ fn admission() -> rrpc::Router {
                 oldest_running_worker_protocol: None,
                 open_terminals: 0,
             };
-            rrpc::Feed::<_, HubStatus>::new(
-                HubStatus { through: Rev::default(), reading, takes_workspace_ids: false },
-                0,
-            )
-            .response()
+            rrpc::Feed::<_, HubStatus>::new(HubStatus { through: Rev::default(), reading }, 0).response()
         })
     });
     router

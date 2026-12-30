@@ -1,20 +1,19 @@
 use protocol::capability::Report as AgentReport;
 use protocol::event::{EventBody, ExitReason, NoticeLevel, TurnOutcome};
-use protocol::model::{PromptDrop, RunId, Seq, SessionId, StoppedBy};
-use protocol::worker::sessions::{AgentRun, EndRunOutcome, Execution, TurnEnd, WorkerEvent};
+use protocol::model::{ChatId, PromptDrop, RunId, Seq, StoppedBy};
+use protocol::worker::executions::{EndRunOutcome, Execution, TurnEnd, TurnId, WorkerEvent};
 use rrpc::Event;
 
-use super::super::archive_after_turn::cancel_for_chat;
 use super::super::events::{insert_opened, insert_scheduled};
 use super::super::follows::reported_on;
 use super::super::{Store, StoreError};
 use super::asking::Stop;
 use super::exiting::any_work;
-use super::rows::{read_conversation, write_session};
+use super::rows::{read_conversation, write_schedule};
 use super::said::cancel_approvals;
-use super::turns::{running_claims, starts_a_turn, turn_ended, turn_replied, turn_started};
+use super::turns::{turn_ended, turn_replied, turn_started};
 use super::{Commit, FromWorker, Schedule};
-use crate::scheduling::{Ended, Failure, Hold, SavedSession, SessionControl};
+use crate::scheduling::{Failure, Hold, SavedSchedule, ScheduleControl};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
@@ -22,7 +21,7 @@ pub(crate) enum Report {
     Recorded,
     /// It finished the Stop under way.
     StopFinished,
-    /// The hub had recorded it and lost the worker before the worker heard so.
+    /// A replayed event or a repeated result from a turn this run has passed.
     Repeated,
 }
 
@@ -50,10 +49,11 @@ impl Store {
         event: &Event<WorkerEvent, u64>,
         connected: FromWorker<'_>,
     ) -> Result<Report, ReportError> {
-        chat.change(self, |tx, session, now, saved| {
+        chat.change(self, |tx, chat, now, saved| {
             let read = saved.cursor.filter(|cursor| cursor.source == event.source);
             let after = read.map_or(0, |cursor| cursor.through);
             if event.position <= after {
+                tx.cursor_only();
                 return Ok(Report::Repeated);
             }
             if event.position != after + 1 {
@@ -62,43 +62,21 @@ impl Store {
             if read.is_none() && !matches!(event.value, WorkerEvent::ExecutionChanged(_)) {
                 return Err(ReportError::NoExecution);
             }
-            let stopped = saved.control == SessionControl::Stopped;
-            let mut recorder = Recorder::new(tx, session, now, saved, connected);
+            let mut recorder = Recorder::new(tx, chat, now, saved, connected);
             recorder.new_worker = read.is_none();
-            recorder.record(&event.value)?;
-            let finished = !stopped && saved.control == SessionControl::Stopped;
-            if finished {
-                // Whatever the worker had taken is over, even a prompt it never gave an outcome for.
-                saved.handoff = None;
-                saved.launch = None;
-            }
-            saved.cursor = Some(event.cursor());
-            if let WorkerEvent::TurnEnded { run, end, .. } = &event.value
-                && saved.control == SessionControl::Active
-                && saved.execution.as_ref().and_then(|now| now.run.as_ref()).is_some_and(|now| now.id == *run)
-                && end.outcome == TurnOutcome::Success
-                && !end.only_compacted
-                && !end.request_failed
-            {
-                // The claim reads whether this chat still has work.
-                write_session(tx, session, saved)?;
-                if let Some(archive) = self.claim_after_turn(tx, session)? {
-                    tx.archive_after_turn(archive);
-                }
-            }
-            Ok(if finished { Report::StopFinished } else { Report::Recorded })
+            Ok(recorder.apply(self, &event.value, Some(event.cursor()))?)
         })
     }
 
-    /// The worker is confirmed gone and nothing has taken its place. As when a new worker reports that it runs nothing,
-    /// so doing both changes nothing more. The next worker's events are read from their start.
+    /// Retire the previous worker's obligations as on replacement. There is no new stream to refresh.
     pub(crate) fn worker_lost(&self, chat: &mut Schedule) -> Result<(), StoreError> {
-        chat.change(self, |tx, session, now, saved| {
-            let mut recorder = Recorder::new(tx, session, now, saved, FromWorker::default());
+        chat.change(self, |tx, chat, now, saved| {
+            let mut recorder = Recorder::new(tx, chat, now, saved, FromWorker::default());
             recorder.new_worker = true;
             let nothing = WorkerEvent::ExecutionChanged(Box::new(Execution::without_an_agent()));
-            recorder.record(&nothing)?;
-            saved.cursor = None;
+            let _recorded = recorder.apply(self, &nothing, None)?;
+            // An idle report would go stale on disconnect and require a replacement just to verify it.
+            saved.execution = None;
             Ok(())
         })
     }
@@ -114,37 +92,81 @@ impl Store {
     }
 
     pub(crate) fn log(&self, chat: &mut Schedule, body: &EventBody) -> Result<(), StoreError> {
-        chat.change(self, |tx, session, now, _| insert_scheduled(tx, session, now, None, body, None).map(drop))
+        chat.change(self, |tx, chat, now, _| insert_scheduled(tx, chat, now, None, body, None).map(drop))
     }
 }
 
 pub(super) struct Recorder<'a, 'tx> {
     pub(super) tx: &'a Commit<'tx>,
-    pub(super) session: &'a SessionId,
+    pub(super) chat: &'a ChatId,
     pub(super) now: i64,
-    pub(super) saved: &'a mut SavedSession,
+    pub(super) saved: &'a mut SavedSchedule,
     /// Whether the chat could start work until this event.
-    before: SessionControl,
+    before: ScheduleControl,
     /// The one before it, if there was one, took its events with it.
     new_worker: bool,
     pub(super) connected: FromWorker<'a>,
 }
 
 impl<'a, 'tx> Recorder<'a, 'tx> {
+    /// Direct loss and a replacement stream both retire the old turn, even without a result.
+    fn apply(mut self, store: &Store, event: &WorkerEvent, cursor: Option<rrpc::Cursor>) -> Result<Report, StoreError> {
+        let open = self.saved.turn();
+        if let WorkerEvent::TurnEnded { turn, .. } = event
+            && self.is_current(turn.run)
+            && !self.saved.accepts_result(*turn)
+        {
+            self.saved.cursor = cursor;
+            self.tx.cursor_only();
+            return Ok(Report::Repeated);
+        }
+        self.record(event)?;
+        let replaced = self.new_worker && self.saved.cursor.is_some();
+        if cursor.is_none() || (replaced && self.saved.execution.as_ref() == Some(&Execution::without_an_agent())) {
+            self.saved.control = std::mem::take(&mut self.saved.control).all_work_ended();
+        }
+        let finished = self.before != ScheduleControl::Stopped && self.saved.control == ScheduleControl::Stopped;
+        if finished {
+            self.saved.handoff = None;
+            self.saved.launch = None;
+        }
+        self.saved.cursor = cursor;
+        if let Some(turn) = open.filter(|turn| self.saved.turn() != Some(*turn)) {
+            self.tx.turn_ended();
+            super::hub_requests::expire(self.tx, self.chat, self.now, &self.saved.undecided)?;
+            let request = super::super::archive_after_turn::take_archive_request(self.tx, self.chat, turn)?;
+            if let Some(workspace) = request
+                && let WorkerEvent::TurnEnded { turn: replied, end } = event
+                && turn == *replied
+                && self.saved.control == ScheduleControl::Active
+                && end.outcome == TurnOutcome::Success
+                && !end.only_compacted
+                && !end.request_failed
+            {
+                // The claim checks the schedule, including any work that survived the turn.
+                write_schedule(self.tx, self.chat, self.saved)?;
+                if let Some(archive) = store.claim_after_turn(self.tx, workspace)? {
+                    self.tx.archive_after_turn(archive);
+                }
+            }
+        }
+        Ok(if finished { Report::StopFinished } else { Report::Recorded })
+    }
+
     pub(super) fn new(
         tx: &'a Commit<'tx>,
-        session: &'a SessionId,
+        chat: &'a ChatId,
         now: i64,
-        saved: &'a mut SavedSession,
+        saved: &'a mut SavedSchedule,
         connected: FromWorker<'a>,
     ) -> Self {
-        Self { tx, session, now, before: saved.control.clone(), saved, new_worker: false, connected }
+        Self { tx, chat, now, before: saved.control.clone(), saved, new_worker: false, connected }
     }
 
     pub(super) fn record(&mut self, event: &WorkerEvent) -> Result<(), StoreError> {
         match event {
             WorkerEvent::ExecutionChanged(execution) => self.execution_changed(event, execution)?,
-            WorkerEvent::PromptAccepted { prompt, run, .. } => {
+            WorkerEvent::PromptAccepted { prompt, run } => {
                 if let Some(prompt) = self.answered(prompt)? {
                     self.accepted(prompt, *run)?;
                 }
@@ -159,15 +181,20 @@ impl<'a, 'tx> Recorder<'a, 'tx> {
                     self.failed(event, prompt, failure)?;
                 }
             }
-            WorkerEvent::TurnEnded { run, end, .. } => self.turn_ended(event, *run, end)?,
+            WorkerEvent::TurnEnded { turn, end } => self.turn_ended(event, *turn, end)?,
             WorkerEvent::RunExited { run, requested, during_a_turn, exit } => {
                 self.exited(event, *run, (*requested, *during_a_turn), exit)?;
             }
             WorkerEvent::Said { run, said } => self.said(*run, said)?,
-            WorkerEvent::Reported { run, report } => self.reported(*run, report)?,
+            WorkerEvent::Reported { run, report } => {
+                self.reported(*run, report)?;
+                if !matches!(report.as_ref(), AgentReport::Rerouted(_)) {
+                    self.tx.cursor_only();
+                }
+            }
             WorkerEvent::ConversationOpened { run, opened } => {
-                insert_opened(self.tx, self.session, self.now, *run, opened, self.is_the_chats(*run))?;
-                (self.saved.conversation, self.saved.mode) = read_conversation(self.tx, self.session)?;
+                insert_opened(self.tx, self.chat, self.now, *run, opened, self.is_the_chats(*run))?;
+                (self.saved.conversation, self.saved.mode) = read_conversation(self.tx, self.chat)?;
             }
             WorkerEvent::GoalChanged { run, goal } => {
                 if self.is_the_chats(*run) {
@@ -190,11 +217,8 @@ impl<'a, 'tx> Recorder<'a, 'tx> {
             WorkerEvent::StopFailed { cause } => {
                 self.saved.control = std::mem::take(&mut self.saved.control).stop_failed(cause.clone());
             }
-            WorkerEvent::Outstanding { prompt, control, .. } => {
-                // The worker can have said this before it got what went on this connection.
-                if !self.connected.in_flight {
-                    self.saved.handoff.clone_from(prompt);
-                }
+            WorkerEvent::Outstanding { control, .. } => {
+                // Keep the durable handoff until the watch catches up. This can be an older report.
                 if control.is_none() && !self.connected.asking {
                     self.saved.launch = None;
                 }
@@ -211,28 +235,32 @@ impl<'a, 'tx> Recorder<'a, 'tx> {
             None | Some(Hold::SetupRunning | Hold::WorkspaceUnavailable | Hold::Unknown) => None,
         };
         if let Some(by) = requested
-            && self.saved.control == SessionControl::Stopped
+            && self.saved.control == ScheduleControl::Stopped
         {
-            self.saved.control = SessionControl::Stopping { failed: Some(cause.to_owned()), by };
+            self.saved.control = ScheduleControl::Stopping { failed: Some(cause.to_owned()), by };
         }
         let message = format!("Couldn’t end the agent. {cause}. Try Stop again.");
         self.log(Some(run), &EventBody::Notice { level: NoticeLevel::Warning, message, subagent: None })?;
         Ok(())
     }
 
-    fn turn_ended(&mut self, event: &WorkerEvent, run: RunId, end: &TurnEnd) -> Result<(), StoreError> {
-        let current = self.is_current(run);
-        let seq = self.log(Some(run), &turn_ended(self.tx, self.session, run, end, current)?)?;
-        if !current {
+    fn turn_ended(&mut self, event: &WorkerEvent, turn: TurnId, end: &TurnEnd) -> Result<(), StoreError> {
+        let open = self.saved.turn();
+        let body = turn_ended(self.tx, self.chat, turn.run, end, open == Some(turn))?;
+        let seq = self.log(Some(turn.run), &body)?;
+        if !self.saved.accepts_result(turn) {
             return Ok(());
         }
-        turn_replied(self.tx, self.session, seq, end.outcome, end.request_failed)?;
+        // The result can be the first evidence of a turn, so there may be no open turn to retire.
+        self.tx.turn_ended();
+        self.saved.finished_through = Some(turn.number);
+        turn_replied(self.tx, self.chat, seq, end.outcome, end.request_failed)?;
         self.tell(event, seq)?;
-        self.saved.ended = Some(Ended::Turn);
+        if let Some(execution) = &mut self.saved.execution {
+            execution.finish_turn();
+        }
         if end.outcome != TurnOutcome::Success {
             self.fail(Failure::Turn { errors: end.errors.clone() });
-        } else if end.only_compacted || end.request_failed {
-            cancel_for_chat(self.tx, self.session)?;
         }
         Ok(())
     }
@@ -240,9 +268,9 @@ impl<'a, 'tx> Recorder<'a, 'tx> {
     fn output_lost(&mut self) -> Result<(), StoreError> {
         let message = "Some output is missing because the chat’s buffer filled up. Roundhouse asked the agent to stop.";
         let notice = EventBody::Notice { level: NoticeLevel::Warning, message: message.into(), subagent: None };
-        self.log(self.running().map(|run| run.id), &notice)?;
+        self.log(self.saved.run().map(|run| run.id), &notice)?;
         let stop = Stop { by: StoppedBy::Unknown, why: PromptDrop::NotTaken, may_be_running: true };
-        super::asking::stop(self.tx, self.session, self.now, self.saved, stop)
+        super::asking::stop(self.tx, self.chat, self.now, self.saved, stop)
     }
 
     fn execution_changed(&mut self, event: &WorkerEvent, now: &Execution) -> Result<(), StoreError> {
@@ -250,31 +278,37 @@ impl<'a, 'tx> Recorder<'a, 'tx> {
             self.lost_the_handoff(event)?;
             self.saved.launch = None;
         }
-        if starts_a_turn(self.saved.execution.as_ref(), self.saved.ended, now) {
-            turn_started(self.tx, self.session, self.now)?;
+        let same_run = self.saved.run().map(|run| run.id) == now.run.as_ref().map(|run| run.id);
+        if !same_run {
+            self.saved.finished_through = None;
+        } else if let Some(turn) = now.turn()
+            && self.saved.finished_through.is_some_and(|n| n >= turn.number)
+        {
+            return Ok(());
+        }
+        if let Some(turn) = now.turn()
+            && Some(turn) != self.saved.turn()
+        {
+            turn_started(self.tx, self.chat, self.now)?;
             self.tx.turn_started();
         }
-        running_claims(self.tx, self.session, now)?;
         if let Some(run) = &now.run {
             self.run_started(run)?;
         }
-        let Some(before) = self.saved.execution.replace(now.clone()) else { return Ok(()) };
-        let same_run = now.run.as_ref().map(|run| run.id) == before.run.as_ref().map(|run| run.id);
-        let ended = self.saved.ended;
-        if !same_run || now.foreground != before.foreground {
-            self.saved.ended = None;
+        if self.saved.execution.as_ref().map_or_default(|e| e.tasks.as_slice()) != now.tasks {
+            self.tx.tasks_changed.set(true);
         }
+        let Some(before) = self.saved.execution.replace(now.clone()) else { return Ok(()) };
         let Some(run) = &before.run else { return Ok(()) };
-        if same_run || !self.new_worker || ended == Some(Ended::Run) {
+        if same_run || !self.new_worker {
             return Ok(());
         }
         self.answers_missed(run.id)?;
         let body =
             EventBody::AgentExited { reason: ExitReason::WorkerLost, code: None, signal: None, stderr_tail: vec![] };
-        cancel_approvals(self.tx, self.session, self.now, None)?;
+        cancel_approvals(self.tx, self.chat, self.now, None)?;
         let seq = self.log(Some(run.id), &body)?;
-        let in_a_turn = ended.is_none() && before.in_turn();
-        if in_a_turn || self.cuts_background_work_short(any_work(&before.tasks)) {
+        if before.turn().is_some() || self.cuts_background_work_short(any_work(&before.tasks)) {
             self.tell(event, seq)?;
             self.fail(Failure::Interrupted);
         }
@@ -283,17 +317,13 @@ impl<'a, 'tx> Recorder<'a, 'tx> {
 
     /// Whether what happened to `run` can say anything of what the chat runs now.
     pub(super) fn is_current(&self, run: RunId) -> bool {
-        self.running().is_some_and(|running| running.id == run)
+        self.saved.run().is_some_and(|running| running.id == run)
     }
 
     /// A run can have more to say after the chat has changed to another agent.
     pub(super) fn is_the_chats(&self, run: RunId) -> bool {
         let agent = self.saved.conversation.agent;
-        self.running().is_some_and(|running| running.id == run && running.selection.agent == agent)
-    }
-
-    pub(super) fn running(&self) -> Option<&AgentRun> {
-        self.saved.execution.as_ref()?.run.as_ref()
+        self.saved.run().is_some_and(|running| running.id == run && running.selection.agent == agent)
     }
 
     pub(super) fn fail(&mut self, why: Failure) {
@@ -303,11 +333,11 @@ impl<'a, 'tx> Recorder<'a, 'tx> {
     /// `seq` is where the log has it.
     pub(super) fn tell(&self, event: &WorkerEvent, seq: Seq) -> Result<(), StoreError> {
         let tasks = self.saved.execution.as_ref().map_or_default(|execution| execution.tasks.as_slice());
-        self.tx.told(reported_on(self.tx, self.session, self.now, &self.before, event, seq, tasks)?);
+        self.tx.told(reported_on(self.tx, self.chat, self.now, &self.before, event, seq, tasks)?);
         Ok(())
     }
 
     pub(super) fn log(&self, run: Option<RunId>, body: &EventBody) -> Result<Seq, StoreError> {
-        insert_scheduled(self.tx, self.session, self.now, run, body, None)
+        insert_scheduled(self.tx, self.chat, self.now, run, body, None)
     }
 }

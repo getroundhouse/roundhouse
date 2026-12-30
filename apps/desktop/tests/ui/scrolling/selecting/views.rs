@@ -7,10 +7,9 @@ use gpui_kit::{
     ScrollEvent, TestAppContext, point, px,
 };
 use protocol::model::{
-    FileContents, Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, RevisionNumber,
-    SessionStatus, WorktreeFiles,
+    FileContents, Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, RevisionNumber, WorktreeFiles,
 };
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::super::{A_FRAME, press};
 use super::{click, copy, head};
@@ -135,11 +134,11 @@ pub(in crate::scrolling) fn with_a_file<'a>(cx: &'a mut TestAppContext, text: &s
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     hub.set_worktree(WorktreeFiles { paths: vec!["long.md".to_owned()], folders: Vec::new(), truncated: false });
     hub.set_worktree_file("long.md", FileContents::Text { text: text.to_owned(), version: None });
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
+    ui.wait("the All files tab", |ui| ui.visible("sidebar-tab-all-files"));
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list it", |ui| ui.has("all-file-long.md"));
     (hub, ui)
@@ -157,8 +156,8 @@ pub(in crate::scrolling) fn with_a_proposal_asking<'a>(
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let session = hub.session(&chat).unwrap();
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
+    let created_at_ms = hub.chat_row(&chat).1.created_at_ms;
     let option = |label: &str| ProposalOption {
         label: label.into(),
         description: format!("{label}, as it says."),
@@ -178,18 +177,18 @@ pub(in crate::scrolling) fn with_a_proposal_asking<'a>(
         changed: String::new(),
         call: None,
         proposed,
-        made_at_ms: session.created_at_ms,
+        made_at_ms: created_at_ms,
         response: None,
         images: Vec::new(),
     };
     let proposal = Proposal {
         id: "proposal-1".into(),
-        workspace_id: session.workspace_id.clone(),
-        session_id: chat.clone(),
+        workspace_id: workspace,
+        chat_id: chat.clone(),
         current: revision.clone(),
         revisions: vec![revision.summary()],
         withdrawn: None,
-        created_at_ms: session.created_at_ms,
+        created_at_ms,
         rev: protocol::model::Rev::new(1),
     };
     let id = proposal.id.clone();

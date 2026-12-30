@@ -14,7 +14,7 @@ impl Transcript {
     /// scrolled reader's anchor and the live tail when following the conversation.
     pub fn toggle_diagnostics(&mut self, cx: &mut Context<Self>) {
         let showing = self.window_filter() == Filter::Diagnostics;
-        self.model.borrow_mut().diagnostics = (!showing).then(|| self.session.document());
+        self.model.borrow_mut().diagnostics = (!showing).then(|| self.reader.document());
         self.list.all_out_of_date();
         cx.notify();
     }

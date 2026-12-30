@@ -2,9 +2,9 @@
 
 use gpui_kit::TestAppContext;
 use protocol::fixtures::{account, claude_default, github_account, observed};
-use protocol::model::{Account, AgentKind, GithubAccount, HeldLogin, SessionStatus};
+use protocol::model::{Account, AgentKind, GithubAccount, HeldLogin};
 use test_hub::events::{finished_turn, first_turn, text, thought, user_prompt};
-use test_hub::{NOW_MS, TestHub};
+use test_hub::{NOW_MS, TestHub, Turn};
 
 use super::agents::to_agents;
 use crate::support::Ui;
@@ -19,7 +19,7 @@ pub(super) fn thought_then_answered() -> TestHub {
         user_prompt("Ponder it"),
         [thought("msg-1", "Weighing the levers"), text("msg-2", "first answer"), finished_turn(4, 0.01)],
     );
-    hub.chat(&workspace, SessionStatus::Idle, events);
+    hub.chat(&workspace, Turn::Idle, events);
     hub
 }
 

@@ -3,8 +3,9 @@
 use std::time::Duration;
 
 use gpui_kit::{AppContext as _, TestAppContext};
+use protocol::client::chats::ChatsClient;
 use protocol::client::hub::HubClient;
-use protocol::model::AgentKind;
+use protocol::model::{AgentKind, WorkspaceId};
 use protocol::pairing::{PairingCode, PairingLink};
 
 use crate::support::{TestDaemon, Ui, hub_environment, project_row, sidebar_row, wait_until};
@@ -114,8 +115,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     let paired: Vec<_> = devices.iter().filter(|device| device.name == "Ada’s MacBook Air").collect();
     assert_eq!(paired.len(), 1, "{devices:?}");
 
-    let local_session = local.client().session_ensure(&local_ws.id, AgentKind::Claude).unwrap();
-    local.client().session_prompt(&local_session.id, "say:look here", None).unwrap();
+    leave_unread_reply(&local.client(), local_ws.id.clone());
     ui.wait("the background hub's unread count on the switcher", |ui| ui.has("hub-switcher-needs-a-look"));
 
     ui.click("hub-switcher");
@@ -135,6 +135,11 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.wait("back on this computer's hub", |ui| ui.has(sidebar_row(&local_ws.id)));
 }
 
+fn leave_unread_reply(client: &client_core::Connection, workspace: WorkspaceId) {
+    let chat = client.send(|api: ChatsClient| api.ensure_open(workspace, AgentKind::Claude)).wait().unwrap().unwrap();
+    client.chat_prompt(&chat, "say:look here", None).unwrap();
+}
+
 #[gpui_kit::test]
 fn switching_hubs_keeps_my_sections_and_its_filter_on_the_paired_hub(cx: &mut TestAppContext) {
     let local = TestDaemon::new();
@@ -151,6 +156,7 @@ fn switching_hubs_keeps_my_sections_and_its_filter_on_the_paired_hub(cx: &mut Te
     ui.paste_text(&pairing.link.to_string());
     ui.press("enter");
     ui.wait("the remote project", |ui| !ui.has_dialog() && ui.has(project_row(&repo.id)));
+    ui.wait_out_the_dialog_going();
     ui.pick_item("sort-workspaces", "My sections");
     ui.click("filter-projects");
     ui.click(("project-filter-row", 1usize));

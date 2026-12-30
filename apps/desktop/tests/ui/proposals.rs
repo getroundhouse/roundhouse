@@ -5,11 +5,12 @@ use std::time::Duration;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
 use protocol::attachment::MediaType;
+use protocol::client::chat_controls::ChatStatus;
 use protocol::event::EventBody;
-use protocol::model::{OptionPlace, Proposal, ProposalId, Seq, SessionId, SessionStatus};
+use protocol::model::{ChatId, OptionPlace, Proposal, ProposalId, Seq};
 use serde_json::json;
-use test_hub::TestHub;
 use test_hub::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use crate::menus::items;
 use crate::subagents::showing;
@@ -24,38 +25,35 @@ fn open_tab(ui: &mut Ui<'_>, open: impl Into<ElementId>) {
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
 }
 
-fn with_a_proposal(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, SharedString, SessionId) {
+fn with_a_proposal(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, SharedString, ChatId) {
     let (hub, mut ui) = scripted_workspace(cx);
     let (open, chat) = (a_proposal(&hub, &mut ui), ui.active_chat());
     (hub, ui, open, chat)
 }
 
-fn open_seeded<'a>(cx: &'a mut TestAppContext, context: &str) -> (TestHub, Ui<'a>, SessionId) {
+fn open_seeded<'a>(cx: &'a mut TestAppContext, context: &str) -> (TestHub, Ui<'a>, ChatId) {
     let call = ("toolu-p1", "prop-1", "Holding a train");
     let (hub, ui, chat) = open_with_propose_calls(cx, &[call]);
-    hub.add_proposal(&make_proposal(&ui, &chat, call, context));
+    hub.add_proposal(&make_proposal(&hub, &chat, call, context));
     (hub, ui, chat)
 }
 
-fn make_proposal(ui: &Ui<'_>, chat: &SessionId, (call, id, title): (&str, &str, &str), context: &str) -> Proposal {
-    let session = ui.view().records().session(chat).unwrap().clone();
+fn make_proposal(hub: &TestHub, chat: &ChatId, (call, id, title): (&str, &str, &str), context: &str) -> Proposal {
+    let chat = hub.chat_row(chat);
     let mut first = spec_screens::proposal_chats::first(None);
     (first.call, first.proposed.title, first.proposed.context) = (Some(call.into()), title.into(), context.into());
     first.proposed.questions[0].options.truncate(2);
-    Proposal { id: id.into(), ..spec_screens::proposal_chats::proposal(&session, vec![first]) }
+    Proposal { id: id.into(), ..spec_screens::proposal_chats::proposal(&chat, vec![first]) }
 }
 
-fn open_with_propose_calls<'a>(
-    cx: &'a mut TestAppContext,
-    calls: &[(&str, &str, &str)],
-) -> (TestHub, Ui<'a>, SessionId) {
+fn open_with_propose_calls<'a>(cx: &'a mut TestAppContext, calls: &[(&str, &str, &str)]) -> (TestHub, Ui<'a>, ChatId) {
     let mut did = Vec::new();
     for (i, (call, id, title)) in calls.iter().enumerate() {
         did.push(mcp(&format!("m{i}"), call, "roundhouse", "propose", json!({ "title": title })));
         did.push(mcp_said(call, &format!("Proposed \"{title}\" as {id}."), false));
     }
     did.extend([text("done", "done"), replied("done", 2, 0.01)]);
-    let (hub, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("propose"), did));
+    let (hub, chat) = one_chat(Turn::Idle, first_turn(user_prompt("propose"), did));
     let ui = open_on_the_chat(cx, &hub, &chat);
     (hub, ui, chat)
 }
@@ -213,20 +211,20 @@ fn a_new_proposal_takes_the_tabs_place_only_where_nothing_is_lost(cx: &mut TestA
         ("toolu-p4", "prop-4", "Opening a line"),
     ];
     let (hub, mut ui, chat) = open_with_propose_calls(cx, &calls);
-    let send_proposal = |ui: &mut Ui<'_>, idx: usize| -> ProposalId {
-        hub.add_proposal(&make_proposal(ui, &chat, calls[idx], "Trains wait a minute."));
+    let send_proposal = |idx: usize| -> ProposalId {
+        hub.add_proposal(&make_proposal(&hub, &chat, calls[idx], "Trains wait a minute."));
         calls[idx].1.into()
     };
-    send_proposal(&mut ui, 0);
+    send_proposal(0);
     ui.wait("the tab to open by itself", |ui| ui.has("show-proposal-tab"));
 
-    let second = send_proposal(&mut ui, 1);
+    let second = send_proposal(1);
     ui.wait("the second to take the place of the first, behind the chat", |ui| tab_shows(ui) == Some(second.clone()));
     let open = id("open-proposal/", &second);
     ui.wait("the second's line, which the record can come before", |ui| ui.has(open.clone()));
     open_tab(&mut ui, open);
 
-    let third = send_proposal(&mut ui, 2);
+    let third = send_proposal(2);
     let pane = ui.pane().unwrap();
     ui.wait("the pane to have the third, with the tab in front", |ui| {
         ui.cx.read_entity(&pane, |pane, _| pane.has_proposal(&chat, &third))
@@ -239,7 +237,7 @@ fn a_new_proposal_takes_the_tabs_place_only_where_nothing_is_lost(cx: &mut TestA
     ui.click("choose-0-0");
     ui.click("proposal-band-chat");
     ui.wait("the chat", |ui| showing(ui) == Showing::Chat);
-    let fourth = send_proposal(&mut ui, 3);
+    let fourth = send_proposal(3);
     ui.wait("the fourth's line", |ui| ui.has(id("open-proposal/", &fourth)));
     assert_eq!(tab_shows(&ui), Some(second), "not over what's chosen and not sent");
 }
@@ -258,7 +256,7 @@ fn told(ui: &mut Ui<'_>) -> Option<Seq> {
     })
 }
 
-fn work_until(hub: &TestHub, ui: &mut Ui<'_>, chat: &SessionId, steer: bool) -> test_hub::AgentGate {
+fn work_until(hub: &TestHub, ui: &mut Ui<'_>, chat: &ChatId, steer: bool) -> test_hub::AgentGate {
     let done = hub.gate();
     let turn_done = done.clone();
     hub.queue_turn(move |mut turn| {
@@ -269,7 +267,7 @@ fn work_until(hub: &TestHub, ui: &mut Ui<'_>, chat: &SessionId, steer: bool) -> 
             }
         }
     });
-    hub.connect("test").unwrap().session_prompt(chat, "work", None).unwrap();
+    hub.connect("test").unwrap().chat_prompt(chat, "work", None).unwrap();
     ui.wait("the agent to start working", |ui| ui.agent_works());
     done
 }
@@ -283,11 +281,8 @@ fn an_answer_given_while_the_agent_works_is_sent_into_its_turn(cx: &mut TestAppC
 
     ui.wait("the prompt that told the agent, while it works", |ui| told(ui).is_some());
     let seq = told(&mut ui).unwrap();
-    // The record comes separately from the event, and an empty queue from before the answer can still be showing.
-    ui.wait("the chat's record to catch up and show an empty queue", |ui| {
-        ui.view().records().session(&chat).is_some_and(|s| s.last_seq >= seq && s.queued.is_empty())
-    });
-    assert_eq!(ui.session_status(), Some(SessionStatus::Running), "sent into the turn, not after it");
+    assert!(hub.queue(&chat).rows.is_empty());
+    assert_eq!(ui.chat_status(), Some(ChatStatus::Working), "sent into the turn, not after it");
     ui.wait("its line in the chat", |ui| ui.has(id("answered-proposal/", seq)));
     done.open();
     ui.wait("the agent to take it", |ui| {
@@ -298,7 +293,7 @@ fn an_answer_given_while_the_agent_works_is_sent_into_its_turn(cx: &mut TestAppC
         })
     });
     let non_person =
-        |e: &protocol::event::SessionEvent| matches!(&e.body, EventBody::UserPrompt { from, .. } if !from.is_person());
+        |e: &protocol::event::ChatEvent| matches!(&e.body, EventBody::UserPrompt { from, .. } if !from.is_person());
     assert_eq!(ui.events().into_iter().filter(non_person).count(), 1, "the agent is told once");
 }
 
@@ -310,7 +305,7 @@ fn an_answer_the_agent_never_got_says_so_and_can_be_given_again(cx: &mut TestApp
     ui.wait("the prompt that told the agent", |ui| told(ui).is_some());
     let seq = told(&mut ui).unwrap();
 
-    hub.connect("test").unwrap().session_cancel(&chat).unwrap();
+    hub.connect("test").unwrap().chat_cancel(&chat).unwrap();
     // The Stop waits for the agent to say what came of the answer, which this one says as its turn ends.
     done.open();
 

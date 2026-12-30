@@ -1,7 +1,7 @@
 //! Empties a worker's workspace so its files can be archived.
 
 use super::ArchiveScript;
-use super::v7::RPC_TIMEOUT;
+use super::v8::RPC_TIMEOUT;
 
 #[rrpc::service]
 pub trait Archiving {
@@ -46,7 +46,7 @@ pub enum ArchiveReached {
     /// The worker admits nothing new. It says nothing about what was already admitted.
     #[n(1)]
     Closed,
-    /// Every earlier delivery has its outcome on its session's stream, and no process of the workspace is left.
+    /// Every earlier delivery has its outcome on its chat's stream, and no process of the workspace is left.
     #[n(2)]
     Drained,
     /// Something wasn't seen to exit, so it may still be using the files.

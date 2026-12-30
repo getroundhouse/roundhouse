@@ -6,15 +6,14 @@
 use protocol::capability::approvals::{AfterDenial, Asks, Covers, Decision, Kept, Remember, Request, Rule, RuleEffect};
 use protocol::capability::asking::{Choose, PlanContext, Question, QuestionAnswer, QuestionOption, TypedAnswer};
 use protocol::capability::calls::{Call, CallKind};
-use protocol::client::{ClientFrame, ClientRequest, agent};
-use protocol::event::{About, EventBody, SessionEvent};
+use protocol::event::{About, ChatEvent, EventBody};
 use protocol::fixtures::typed_command;
 use serde_json::{Value, json};
 
 fn kept(body: Value) -> EventBody {
     let mut stored = json!({"session_id":"s","seq":1,"ts_ms":1,"place":1});
     stored["body"] = body;
-    let event: SessionEvent = serde_json::from_value(stored.clone()).unwrap();
+    let event: ChatEvent = serde_json::from_value(stored.clone()).unwrap();
     assert_eq!(serde_json::to_value(&event).unwrap(), stored, "and it's written the way it's read");
     event.body
 }
@@ -113,13 +112,9 @@ fn a_request_asking_what_this_build_doesnt_know_still_reads_and_one_that_asks_no
 #[test]
 fn every_decision_a_client_sends_keeps_its_form() {
     let decide = |decision: Value| {
-        let line = json!({"id":3,"request":{"method":"session_decide","id":"s","approval_id":"a","decision":decision}});
-        let frame: ClientFrame = serde_json::from_value(line.clone()).unwrap();
-        let ClientRequest::SessionDecide(agent::SessionDecide { decision: read, .. }) = &frame.request else {
-            panic!("{frame:?}")
-        };
-        assert_eq!(serde_json::to_value(&frame).unwrap(), line, "and it's written as it's read");
-        read.clone()
+        let read: Decision = serde_json::from_value(decision.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&read).unwrap(), decision);
+        read
     };
     assert_eq!(
         decide(json!({"decision":"allow","remember":{"remember":"conversation"}})),

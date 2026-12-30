@@ -1,12 +1,12 @@
 use protocol::capability::calls::call::Read;
 use protocol::capability::calls::{Call, CallOutput};
-use protocol::client::listed::SessionRecords;
+use protocol::client::related_records::Snapshot;
 use protocol::event::{ExitReason, TaskOutcome};
 use protocol::fixtures;
 use protocol::model::SubagentStatus::{Finished, Stopped, Working};
 
 use super::super::*;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{ByColumn, Columns, columns, lock, now_ms};
 
 pub(super) fn started(call: &str) -> EventBody {
@@ -52,7 +52,7 @@ pub(super) fn exited() -> EventBody {
     EventBody::AgentExited { reason: ExitReason::HubRestart, code: None, signal: None, stderr_tail: vec![] }
 }
 
-pub(super) fn record(store: &Store, body: &EventBody) -> (SessionEvent, Vec<String>) {
+pub(super) fn record(store: &Store, body: &EventBody) -> (ChatEvent, Vec<String>) {
     let appended = store.append(&"s".into(), None, body).unwrap();
     (appended.event, appended.subagents.iter().map(|call| call.as_str().to_owned()).collect())
 }
@@ -64,7 +64,7 @@ pub(super) fn subagent(store: &Store, call: &str) -> Subagent {
 #[test]
 fn a_subagents_record_starts_with_what_it_was_asked_counts_its_calls_and_ends_with_its_report() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
 
     let (start, changed) = record(&store, &started("agent"));
     assert_eq!(changed, ["agent"]);
@@ -100,7 +100,7 @@ fn a_subagents_record_starts_with_what_it_was_asked_counts_its_calls_and_ends_wi
 #[test]
 fn a_subagent_that_starts_again_after_it_ended_works_again_under_the_call_that_first_started_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let start = |call: &str, in_background| {
         let EventBody::SubagentStarted { kind, description, prompt, .. } = started(call) else { unreachable!() };
         let subagent = Some("task-1".into());
@@ -124,7 +124,7 @@ fn a_subagent_that_starts_again_after_it_ended_works_again_under_the_call_that_f
     assert_eq!(again.prompt, finished.prompt, "as it first started");
     assert_eq!(again.started_at_ms, restart.ts_ms, "at it from when it started again");
     assert!(again.rev > finished.rev);
-    let subagents = store.list_session_records(&"s".into()).unwrap().subagents;
+    let subagents = store.list_related_records(&"s".into()).unwrap().subagents;
     let listed: Vec<SubagentId> = subagents.iter().map(|subagent| subagent.id.clone()).collect();
     assert_eq!(
         listed,
@@ -142,7 +142,7 @@ fn a_subagent_that_starts_again_after_it_ended_works_again_under_the_call_that_f
 #[test]
 fn a_subagent_named_by_its_agent_is_kept_by_that_name_and_found_by_its_call_too() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let start = |call: &str, id: &str| {
         let mut start = started(call);
         if let EventBody::SubagentStarted { subagent, .. } = &mut start {
@@ -175,7 +175,7 @@ fn a_subagent_named_by_its_agent_is_kept_by_that_name_and_found_by_its_call_too(
 #[test]
 fn a_subagents_record_names_the_model_of_its_newest_reply_and_changes_only_when_that_does() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     record(&store, &started("agent"));
     let thinking = || vec![ContentBlock::Thinking { text: "x".into() }];
     let unchanged = Vec::<String>::new();
@@ -201,7 +201,7 @@ fn a_subagents_record_names_the_model_of_its_newest_reply_and_changes_only_when_
 #[test]
 fn a_subagents_record_counts_what_its_conversation_holds_and_changes_only_when_the_count_does() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     record(&store, &started("agent"));
     let holds = |call: &str, tokens| EventBody::SubagentContext { subagent: call.into(), tokens };
     let unchanged = Vec::<String>::new();
@@ -240,7 +240,7 @@ fn a_subagents_record_counts_what_its_conversation_holds_and_changes_only_when_t
 #[test]
 fn a_record_keeps_what_a_newer_build_stored_in_it_when_another_field_of_it_changes() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     record(&store, &started("newer"));
     record(&store, &started("working"));
     columns! {
@@ -294,7 +294,7 @@ pub(super) fn lately(store: &Store, call: &str) -> (Option<String>, Vec<(String,
 #[test]
 fn a_working_subagents_record_keeps_what_it_has_done_lately_and_lets_go_of_it_when_it_ends() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     record(&store, &started("agent"));
     record(&store, &started("other"));
     // The prompt the CLI sends a subagent run in the foreground, which its call already shows.
@@ -328,7 +328,7 @@ fn a_working_subagents_record_keeps_what_it_has_done_lately_and_lets_go_of_it_wh
 #[test]
 fn an_agent_that_exits_takes_the_subagents_still_working_with_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     for body in [started("working"), started("done"), ended("done", TaskOutcome::Finished, Some("Done."))] {
         record(&store, &body);
     }
@@ -344,22 +344,21 @@ fn an_agent_that_exits_takes_the_subagents_still_working_with_it() {
 }
 
 #[test]
-fn a_sessions_subagents_are_listed_oldest_first_as_of_a_revision() {
+fn a_chats_subagents_are_listed_oldest_first_as_of_a_revision() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let mut other = store.get_session(&"s".into()).unwrap();
-    other.session.id = "t".into();
-    store.insert_session(&other, None).unwrap();
+    let store = store_with_chat(dir.path());
+    let other = crate::store::tests::new_chat("t", "w");
+    store.create_chat(&other, crate::store::Creation::Seed).unwrap().unwrap();
     record(&store, &started("b"));
     record(&store, &started("a"));
     store.append(&"t".into(), None, &started("c")).unwrap();
 
-    let SessionRecords { subagents, rev, .. } = store.list_session_records(&"s".into()).unwrap();
+    let Snapshot { subagents, rev, .. } = store.list_related_records(&"s".into()).unwrap();
 
     let calls: Vec<&str> = subagents.iter().map(|subagent| subagent.call.as_str()).collect();
     assert_eq!(calls, ["b", "a"], "in the order they started, not by name");
     assert!(subagents.iter().all(|subagent| subagent.rev <= rev));
-    assert_eq!(store.list_session_records(&"t".into()).unwrap().subagents.len(), 1);
+    assert_eq!(store.list_related_records(&"t".into()).unwrap().subagents.len(), 1);
 
     record(&store, &ended("a", TaskOutcome::Finished, None));
     assert!(subagent(&store, "a").rev > rev, "a change since is newer than the list");

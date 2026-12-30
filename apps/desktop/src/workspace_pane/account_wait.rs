@@ -10,7 +10,7 @@ use gpui_kit::{
 use look::{Region, Typeset as _};
 use protocol::client::account_limits::Heard;
 use protocol::model::limits::Limit;
-use protocol::model::{Account, Reserve, SessionId};
+use protocol::model::{Account, ChatId, Reserve};
 
 use super::WorkspacePane;
 use super::composer::Hub;
@@ -30,22 +30,22 @@ enum Standing {
 
 struct Starting {
     pane: WeakEntity<WorkspacePane>,
-    session: SessionId,
+    chat: ChatId,
     off: bool,
 }
 
 impl WorkspacePane {
     /// The card shown while the chat showing needs an account, as its record says.
     pub(super) fn account_wait(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        let session = self.session().filter(|session| session.needs_an_account)?;
+        let chat = self.controls().filter(|chat| chat.agent.account.needs_an_account)?;
         let now_ms = look::now_ms(cx);
-        let (records, limits) = (self.shown.all(), self.limits.heard());
+        let (records, limits) = (self.shown.all(), self.reads.tabs.as_ref()?.limits.heard());
         let mut standings: Vec<(&Account, String, Standing)> = (records.accounts())
-            .filter(|account| account.works_for(session.agent, now_ms))
+            .filter(|account| account.works_for(chat.agent.selection.agent, now_ms))
             .map(|account| (account, crate::names::called(records, account), standing(&limits, account, now_ms)))
             .collect();
         standings.sort_by_cached_key(|(account, called, _)| (called.to_lowercase(), account.id.clone()));
-        let starting = Starting { pane: cx.weak_entity(), session: session.id.clone(), off: self.hub == Hub::Away };
+        let starting = Starting { pane: cx.weak_entity(), chat: chat.id.clone(), off: self.hub == Hub::Away };
         let card = card(&standings, &starting, window, cx);
         Some(client_transcript::in_column(card).flex_none().pb(look::Space::Small).into_any_element())
     }
@@ -127,11 +127,11 @@ fn row(account: &Account, called: &str, standing: &Standing, starting: &Starting
 
 fn start_on(account: &Account, called: &str, starting: &Starting) -> AnyElement {
     let id = SharedString::from(format!("start-on-{}", account.id));
-    let (pane, session, account) = (starting.pane.clone(), starting.session.clone(), account.clone());
+    let (pane, chat, account) = (starting.pane.clone(), starting.chat.clone(), account.clone());
     look::button(id, look::ButtonKind::Edged, look::ControlSize::Small, format!("Start on {called}"))
         .off(starting.off)
         .on_click(move |_, window, cx| {
-            let _ = pane.update(cx, |pane, cx| pane.put_on(session.clone(), &account, window, cx));
+            let _ = pane.update(cx, |pane, cx| pane.put_on(chat.clone(), &account, window, cx));
         })
         .into_any_element()
 }

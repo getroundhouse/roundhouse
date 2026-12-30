@@ -1,11 +1,11 @@
 use protocol::capability::Control;
 use protocol::model::{ClientMessageId, RunId};
 use protocol::prompt::ModelSelection;
-use protocol::worker::sessions::{ControlId, ControlOutcome, SentCommand, StopRequest, WorkerEvent};
+use protocol::worker::executions::{ControlId, ControlOutcome, SentCommand, StopRequest, WorkerEvent};
 use rrpc::SourceId;
 
 use super::asking::Requested;
-use super::prompts::PromptRecord;
+use super::prompts::Scheduled;
 
 /// What only the hub's memory has.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -24,6 +24,8 @@ pub struct InMemory {
     /// The stream in which the worker has said, on this connection, what it still has from those before. Anything else
     /// the hub sent on them has its outcome recorded or never arrived.
     reconciled: Option<SourceId>,
+    /// Only the last Outstanding on a caught-up link can rule out a previous delivery.
+    no_prompt: bool,
     /// What the worker has the files and launch inputs for, with the selection they're for.
     prepared: Option<(PreparedFor, ModelSelection)>,
 }
@@ -45,10 +47,10 @@ impl InMemory {
         self.prepared = None;
     }
 
-    pub(crate) fn is_prepared(&self, prompt: &PromptRecord) -> bool {
-        let selection = prompt.prompt.selection.as_deref();
-        let is_for = |what: &PreparedFor| matches!(what, PreparedFor::Prompt(id) if *id == prompt.id);
-        self.prepared.as_ref().is_some_and(|(what, of)| is_for(what) && Some(of) == selection)
+    pub(crate) fn is_prepared(&self, prompt: &impl Scheduled) -> bool {
+        let plan = prompt.plan();
+        let is_for = |what: &PreparedFor| matches!(what, PreparedFor::Prompt(id) if id == plan.id);
+        self.prepared.as_ref().is_some_and(|(what, of)| is_for(what) && Some(of) == plan.selection)
     }
 
     pub(crate) fn is_prepared_to_ask(&self, control: &ControlId, selection: &ModelSelection) -> bool {
@@ -64,8 +66,8 @@ impl InMemory {
         self.asking.is_some()
     }
 
-    pub fn sending(&self) -> bool {
-        self.in_flight.is_some()
+    pub fn rules_out_delivery(&self, stream: crate::Stream) -> bool {
+        stream == crate::Stream::CaughtUp && self.no_prompt && self.in_flight.is_none()
     }
 
     /// Called after the command is registered and before its result can be recorded.
@@ -95,6 +97,7 @@ impl InMemory {
     pub fn disconnected(&mut self) {
         self.stop_sent = false;
         self.reconciled = None;
+        self.no_prompt = false;
         self.in_flight = None;
         // It goes again unless the worker says it has it.
         self.asking = None;
@@ -115,7 +118,8 @@ impl InMemory {
     }
 
     pub fn learned(&mut self, source: SourceId, event: &WorkerEvent) {
-        if let WorkerEvent::Outstanding { stop, control, .. } = event {
+        if let WorkerEvent::Outstanding { stop, control, prompt } = event {
+            self.no_prompt = prompt.is_none();
             self.reconciled = Some(source);
             self.asking.clone_from(control);
             self.stop_sent |= stop;
@@ -137,5 +141,30 @@ impl InMemory {
             Some(SentCommand::Stop) => self.stop_sent = false,
             None => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Stream;
+
+    #[test]
+    fn only_the_last_outstanding_at_catch_up_can_rule_out_an_earlier_delivery() {
+        let source = SourceId { source: [1; 16], generation: [1; 16] };
+        let mut memory = InMemory::default();
+        let outstanding = |prompt| WorkerEvent::Outstanding { prompt, stop: false, control: None };
+        memory.learned(source, &outstanding(None));
+        assert!(!memory.rules_out_delivery(Stream::CatchingUp));
+        memory.learned(source, &outstanding(Some("p".into())));
+        assert!(!memory.rules_out_delivery(Stream::CaughtUp));
+        memory.disconnected();
+        memory.learned(source, &outstanding(None));
+        assert!(memory.rules_out_delivery(Stream::CaughtUp));
+        memory.sent(&SentCommand::Deliver("p".into()));
+        memory.learned(source, &outstanding(None));
+        assert!(!memory.rules_out_delivery(Stream::CaughtUp));
+        memory.disconnected();
+        assert!(!memory.rules_out_delivery(Stream::Disconnected));
     }
 }

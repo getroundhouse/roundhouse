@@ -1,15 +1,15 @@
 #![cfg(test)]
 
 use gpui_kit::{ScrollDelta, TestAppContext, point, px, size};
-use protocol::model::{ProjectId, SessionId, SessionStatus, WorkspaceId};
-use test_hub::TestHub;
+use protocol::model::{ChatId, ProjectId, WorkspaceId};
 use test_hub::events::{finished_turn, first_turn, text, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use crate::support::{MORE_THAN_FIT, Ui, project_row, sidebar_row as row, with_a_chat};
 
-fn unread(hub: &TestHub, workspace: &WorkspaceId) -> SessionId {
+fn unread(hub: &TestHub, workspace: &WorkspaceId) -> ChatId {
     let reply = first_turn(user_prompt("Check it."), [text("msg-1", "Done."), finished_turn(4, 0.01)]);
-    let chat = hub.chat(workspace, SessionStatus::Idle, reply);
+    let chat = hub.chat(workspace, Turn::Idle, reply);
     hub.unread(&chat);
     chat
 }
@@ -35,7 +35,7 @@ fn each_arrow_scrolls_to_the_nearest_unread_workspace_without_opening_it(cx: &mu
     unread(&hub, &bottom);
     unread(&hub, &bottom);
     let waiting = hub.workspace(&project, "waiting");
-    hub.chat(&waiting, SessionStatus::WaitingApproval, Vec::new());
+    hub.chat(&waiting, Turn::Working, spec_screens::chats::approval());
     let closed = hub.workspace(&project, "closed");
     hub.close(&unread(&hub, &closed), 1);
     fill(&hub, &project, "lower");
@@ -76,7 +76,7 @@ fn a_collapsed_project_counts_once_per_unread_workspace_and_the_arrow_leaves_it_
     unread(&hub, &one);
     unread(&hub, &hub.workspace(&first, "two"));
     let waiting = hub.workspace(&first, "waiting");
-    hub.chat(&waiting, SessionStatus::WaitingApproval, Vec::new());
+    hub.chat(&waiting, Turn::Working, spec_screens::chats::approval());
     with_a_chat(&hub, &first, "current");
     fill(&hub, &second, "more");
     let mut ui = open(cx, &hub);

@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use around::{Around, Closes, asks_questions, denied};
-use client_core::session_log::{Drawn, End, Recorded, Row};
+use client_core::transcript_log::{Drawn, End, Recorded, Row};
 use client_ui::goals;
 use client_ui::references::References;
 use gpui_kit::component::{h_flex, v_flex};
@@ -37,7 +37,7 @@ use crate::{attachments, find};
 pub(crate) struct Shared {
     pub(crate) tail: usize,
     pub(crate) this: WeakEntity<Transcript>,
-    pub(crate) session: protocol::model::SessionId,
+    pub(crate) chat: protocol::model::ChatId,
     pub(crate) read_only: bool,
     pub(crate) worktree: Option<SharedString>,
     pub(crate) linked: LinkedImages<Of>,
@@ -265,7 +265,7 @@ pub(super) fn render_item(
             prompted((seq, client_msg_id.as_ref(), prompt, from), around, prompt_at, shared, find, window, cx)
         }
         Body::Assistant { .. } | Body::AgentUser { .. } => message::draw(message, around, shared, find, window, cx),
-        Body::TurnEnded { .. } => turn_end::line(item, &shared.session, around, find, window, cx),
+        Body::TurnEnded { .. } => turn_end::line(item, &shared.chat, around, find, window, cx),
         // A question's line says what became of it, and so does a denied call's, as `Closes` says.
         Body::ApprovalResolved { decision, .. } => match decision {
             _ if matches!(around.closes, Closes::SaidElsewhere) => empty(),

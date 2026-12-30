@@ -7,9 +7,9 @@ use std::sync::atomic::Ordering;
 
 use parking_lot::Mutex;
 use protocol::client::listed::Listed;
-use protocol::client::subscriptions::{LogFrom, Refused, Subject, Subscribe, Subscribed, Subscription as Start};
+use protocol::client::subscriptions::{Refused, Subject, Subscribe, Subscribed, Subscription as Start};
 use protocol::client::{ClientRequest, Request as _};
-use protocol::model::{Level, Records, Seq, SessionId};
+use protocol::model::{Level, Records};
 
 use super::connection::{Inner, subscription_channel};
 use super::{Connection, Ended, Result, SubscriptionItem};
@@ -172,11 +172,6 @@ impl Connection {
         }
     }
 
-    /// The session's own records come first, as a [`SubscriptionItem::Listed`].
-    pub fn follow_session(&self, id: &SessionId, from: Seq) -> Result<Subscription> {
-        self.follow(Subject::Session { id: id.clone(), from: Some(LogFrom::Seq { seq: from }) })
-    }
-
     pub(super) fn follow_all(&self, subjects: Vec<Subject>) -> Result<(Subscription, Vec<Refused>)> {
         let channel = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let (sender, items) = subscription_channel();
@@ -205,19 +200,13 @@ impl SubscriptionItem {
     pub(super) fn level(&self) -> Option<Level> {
         match self {
             SubscriptionItem::Listed(listed) => match &**listed {
-                Listed::Workspace(observations) => Some(Level::Workspace { id: observations.workspace_id.clone() }),
                 Listed::Reference(observations) => Some(Level::Reference { reference: observations.reference.clone() }),
                 Listed::Hub(_) => Some(Level::Hub),
-                Listed::Session(records) => Some(Level::Session { id: records.session_id.clone() }),
                 Listed::Proposal(listed) => Some(Level::Proposal { id: listed.id.clone() }),
                 Listed::Unknown => None,
             },
             SubscriptionItem::Notice(notice) => notice.level(),
-            SubscriptionItem::Event(_)
-            | SubscriptionItem::Tail(_)
-            | SubscriptionItem::Delta(_)
-            | SubscriptionItem::Terminal(_)
-            | SubscriptionItem::TerminalPicture(_) => None,
+            SubscriptionItem::Terminal(_) | SubscriptionItem::TerminalPicture(_) => None,
         }
     }
 }

@@ -14,10 +14,10 @@ use protocol::model::{
 
 use super::kinds::{APP, chip, installation, models, s, v, w};
 use crate::hub::tests::{changes, github_kept, hub_in_again};
-use crate::hub::{self, Hub, Kind, SessionKey, WaitKey};
+use crate::hub::{self, ChatKey, Hub, Kind, WaitKey};
 use crate::store::BEFORE_APPS_OBSERVED;
 use crate::store::older::store_from_before;
-use crate::store::tests::idle_session;
+use crate::store::tests::new_chat;
 
 /// The hub is made on a database from before the app's observations left it, as one from before can only be given rows.
 pub(super) async fn hub_with_a_record_of_each(dir: &std::path::Path) -> Arc<Hub> {
@@ -29,7 +29,7 @@ pub(super) async fn hub_with_a_record_of_each(dir: &std::path::Path) -> Arc<Hub>
                 INSERT INTO workspaces (id, repo_id, name, branch, status, provider, instance_id, created_at_ms)
                     VALUES ('v', 'r', 'birch', 'birch', 'ready', 'local', 'v', 0);";
     let store = store_from_before(dir, BEFORE_APPS_OBSERVED, rows);
-    store.insert_session(&idle_session(crate::store::now_ms()), None).unwrap();
+    store.create_chat(&new_chat("s", "w"), crate::store::Creation::Seed).unwrap().unwrap();
     drop(store);
     let hub = hub_in_again(dir);
     github_kept(&hub, &chip(), protocol::fixtures::issue("example/project", 12, "Decide"));
@@ -43,7 +43,7 @@ pub(super) async fn hub_with_a_record_of_each(dir: &std::path::Path) -> Arc<Hub>
 pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
     use ObservationKey as K;
     let (said, at) = (round.to_string(), 1_000 * i64::from(round));
-    let session = SessionKey { workspace_id: w(), session_id: s() };
+    let chat = ChatKey { workspace_id: w(), chat_id: s() };
     match kind {
         K::WorkspaceLines { .. } => {
             read::<hub::WorkspaceLines>(hub, v(), LineCounts { added: round.into(), removed: 0 }, at).await;
@@ -124,7 +124,7 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
             let identity = AccountIdentity { plan: Some(said), ..AccountIdentity::default() };
             read::<hub::AccountIdentity>(hub, account.clone(), identity, at).await;
         }
-        K::SessionContext { .. } => {
+        K::ChatContext { .. } => {
             let context = ContextUsage {
                 used_tokens: round.into(),
                 max_tokens: 200_000,
@@ -132,9 +132,9 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
                 max_set_by: None,
                 parts: Vec::new(),
             };
-            read::<hub::SessionContext>(hub, session, context, at).await;
+            read::<hub::ChatContext>(hub, chat, context, at).await;
         }
-        K::SessionGoal { .. } => {
+        K::ChatGoal { .. } => {
             use protocol::capability::turns::{Goal, GoalStatus};
             let goal = Goal {
                 created_at: Some(17),
@@ -147,26 +147,26 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
                 reply: None,
                 blocked_at: None,
             };
-            read::<hub::SessionGoal>(hub, session, Some(goal), at).await;
+            read::<hub::ChatGoal>(hub, chat, Some(goal), at).await;
         }
-        K::SessionTodos { .. } => {
-            read::<hub::SessionTodos>(hub, session, TodoList { items: Vec::new(), note: Some(said) }, at).await;
+        K::ChatTodos { .. } => {
+            read::<hub::ChatTodos>(hub, chat, TodoList { items: Vec::new(), note: Some(said) }, at).await;
         }
-        K::SessionToolServers { .. } => {
+        K::ChatToolServers { .. } => {
             let state = ServerState::Connected;
             let server = ToolServerState::new(said.into(), state);
-            read::<hub::SessionToolServers>(hub, session, vec![server], at).await;
+            read::<hub::ChatToolServers>(hub, chat, vec![server], at).await;
         }
-        K::SessionCache { .. } => {
+        K::ChatCache { .. } => {
             let held = PromptCache { used_at_ms: at, ttl: CacheTtl::OneHour, model: None, tokens: round.into() };
             let cache = ConversationCache { held: Some(held), worth_telling: true };
-            worked_out::<hub::SessionCache>(hub, session, cache, at).await;
+            worked_out::<hub::ChatCache>(hub, chat, cache, at).await;
         }
         K::WaitRead { wait, .. } => {
             let follow = protocol::fixtures::pull_request_wait("a");
             let watching = protocol::fixtures::pull_requests_of(&follow).watch.clone().unwrap();
             let read = protocol::model::WaitRead { read_error: Some(said), ..watching.read() };
-            let of = WaitKey { workspace_id: w(), session_id: s(), wait: wait.clone() };
+            let of = WaitKey { workspace_id: w(), chat_id: s(), wait: wait.clone() };
             worked_out::<hub::WaitRead>(hub, of, read, at).await;
         }
         K::ProviderDeclared { name } => {

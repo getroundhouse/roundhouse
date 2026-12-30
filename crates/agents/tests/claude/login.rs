@@ -87,7 +87,7 @@ async fn unconfirmed_settings_refuse_session_and_title_before_either_receives_a_
 }
 
 async fn check_title(options: &AgentOptions, dir: &Path) -> Result<String, agents::AgentError> {
-    let selection = protocol::prompt::ModelSelection::execution(&protocol::fixtures::session("title"));
+    let selection = protocol::fixtures::open_chat("title").agent.selection;
     agents::check_title(selection, "Name this".into(), Prompt::new("hello"), options, dir).await
 }
 

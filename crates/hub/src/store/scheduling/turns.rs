@@ -1,28 +1,20 @@
 //! When the chat's turns start and end, for its record and for the transcript.
 
 use protocol::event::{EventBody, ModelReroute, TurnOutcome};
-use protocol::model::{RunCapabilities, RunId, Seq, SessionId};
-use protocol::worker::sessions::{Execution, TurnEnd};
+use protocol::model::{ChatId, RunId, Seq};
+use protocol::worker::executions::TurnEnd;
 use rusqlite::{Transaction, params};
 
-use super::super::claims::set_claims;
+use super::super::database::bump;
 use super::super::events::reroutes_on;
 use super::super::{OneValue, StoreError, seq_column, text_of};
-use crate::scheduling::Ended;
 
-/// Before the hub has recorded `now`. `ended` is what it recorded of `before` since.
-pub(super) fn starts_a_turn(before: Option<&Execution>, ended: Option<Ended>, now: &Execution) -> bool {
-    let Some(before) = before else { return now.in_turn() };
-    let another = ended.is_some() && now.foreground != before.foreground;
-    now.in_turn() && (another || !before.in_turn())
-}
-
-pub(super) fn turn_started_at(tx: &Transaction<'_>, chat: &SessionId) -> Result<Option<i64>, StoreError> {
+pub(super) fn turn_started_at(tx: &Transaction<'_>, chat: &ChatId) -> Result<Option<i64>, StoreError> {
     let started = "SELECT turn_started_at_ms FROM chats WHERE id = ?";
     Ok(tx.query_row(started, [chat.as_str()], OneValue::read)?)
 }
 
-pub(super) fn turn_started(tx: &Transaction<'_>, chat: &SessionId, at_ms: i64) -> Result<(), StoreError> {
+pub(super) fn turn_started(tx: &Transaction<'_>, chat: &ChatId, at_ms: i64) -> Result<(), StoreError> {
     tx.prepare_cached("UPDATE chats SET turn_started_at_ms = ?, retry_seq = NULL WHERE id = ?")?
         .execute(params![at_ms, chat.as_str()])?;
     Ok(())
@@ -30,14 +22,16 @@ pub(super) fn turn_started(tx: &Transaction<'_>, chat: &SessionId, at_ms: i64) -
 
 /// Makes what `seq` ended the chat's newest reply.
 pub(super) fn turn_replied(
-    tx: &Transaction<'_>,
-    chat: &SessionId,
+    tx: &super::Commit<'_>,
+    chat: &ChatId,
     seq: Seq,
     outcome: TurnOutcome,
     request_failed: bool,
 ) -> Result<(), StoreError> {
+    let since = bump(tx, "rev")?;
     tx.prepare_cached(
         "UPDATE chats SET reply_seq = ?1, reply_outcome = ?2,
+        unread_since = ?5, blocked_since = CASE WHEN ?6 THEN ?5 ELSE 0 END,
         retry_seq = CASE WHEN ?4 THEN (SELECT max(seq) FROM events WHERE session_id = ?3
             AND kind = 'request_failed' AND subagent IS NULL AND seq > chats.reply_seq) END
         WHERE id = ?3",
@@ -46,31 +40,24 @@ pub(super) fn turn_replied(
         seq_column(seq),
         text_of(&outcome),
         chat.as_str(),
-        request_failed && outcome == TurnOutcome::Error
+        request_failed && outcome == TurnOutcome::Error,
+        since,
+        outcome == TurnOutcome::Error
     ])?;
+    tx.replied.set(true);
     Ok(())
 }
 
-pub(super) fn running_claims(tx: &Transaction<'_>, chat: &SessionId, now: &Execution) -> Result<(), StoreError> {
-    if let Some(run) = &now.run
-        && let Some(claims) = &run.capabilities
-    {
-        set_claims(tx, chat, &RunCapabilities::new(run.id, claims.clone()))?;
-    }
-    Ok(())
-}
-
-/// The agent knows neither when the hub saw the turn start nor what the log says it was moved to meanwhile. Only the
-/// `current` run's turns are the chat's.
+/// Only a result for the observed turn can use its start time and reroutes.
 pub(super) fn turn_ended(
     tx: &Transaction<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     run: RunId,
     end: &TurnEnd,
-    current: bool,
+    observed: bool,
 ) -> Result<EventBody, StoreError> {
     let (started_at_ms, reroutes): (Option<i64>, Vec<ModelReroute>) =
-        if current { (turn_started_at(tx, chat)?, reroutes_on(tx, chat, run)?) } else { (None, Vec::new()) };
+        if observed { (turn_started_at(tx, chat)?, reroutes_on(tx, chat, run)?) } else { (None, Vec::new()) };
     let TurnEnd {
         outcome,
         errors,

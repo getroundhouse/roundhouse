@@ -2,35 +2,42 @@
 
 #![cfg(test)]
 
-use client_core::chat_waits;
-use gpui_kit::{ClipboardItem, ElementId, Image, ImageFormat, ScrollDelta, SharedString, TestAppContext, point, px};
+use gpui_kit::{
+    AppContext as _, ClipboardItem, ElementId, Image, ImageFormat, ScrollDelta, SharedString, TestAppContext, point, px,
+};
 use protocol::capability::settings::Effort;
-use protocol::client::chat_view::ChatStatus;
+use protocol::client::chat_controls::ChatStatus;
+use protocol::client::queue::{Queue, QueueRow};
 use protocol::event::EventBody;
-use protocol::model::{QueuedPrompt, SessionStatus};
-use protocol::prompt::{Prompt, PromptFrom};
+use protocol::prompt::Prompt;
 use test_hub::events::{first_turn, user_prompt};
-use test_hub::{AgentGate, TestHub};
+use test_hub::{AgentGate, TestHub, Turn};
 
 use crate::steering::{start_working, working};
 use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace};
 
 /// As the rows are drawn from it, so a prompt found in it can be pointed at.
-pub(crate) fn queued(ui: &Ui) -> Vec<QueuedPrompt> {
-    ui.chat_view().map_or_default(|view| chat_waits::queued(&view).cloned().collect())
+pub(crate) fn queued(ui: &Ui) -> Vec<QueueRow> {
+    ui.pane().map_or_default(|pane| ui.cx.read_entity(&pane, |p, _| p.queued().to_vec()))
 }
 
 /// Until someone sends a prompt.
 pub(crate) fn held(ui: &Ui) -> bool {
-    ui.chat_view().is_some_and(|view| view.status == ChatStatus::Stopped || view.suspended.is_some())
+    ui.chat_controls()
+        .is_some_and(|view| view.activity.status == ChatStatus::Stopped || view.delivery.suspended.is_some())
 }
 
-pub(crate) fn id(name: &str, prompt: &QueuedPrompt) -> ElementId {
+pub(crate) fn id(name: &str, prompt: &QueueRow) -> ElementId {
     ElementId::Name(SharedString::from(format!("{name}-{}", prompt.client_msg_id)))
 }
 
+pub(crate) fn open_edit(ui: &mut Ui, row: &QueueRow) {
+    ui.click(id("edit-queued", row));
+    ui.wait("the full prompt to edit", |ui| ui.visible(id("queued-editing", row)));
+}
+
 /// Points until the button shows, since what the hub says meanwhile can move the row out from under the pointer.
-fn send_now(ui: &mut Ui, prompt: &QueuedPrompt) {
+fn send_now(ui: &mut Ui, prompt: &QueueRow) {
     ui.wait("the button that sends it", |ui| {
         ui.hover(id("queued", prompt));
         ui.visible(id("send-queued", prompt))
@@ -48,12 +55,12 @@ pub(crate) fn at_work(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, AgentGate) {
 fn a_prompt_with_another_model_waits_for_the_turn_and_a_queued_one_keeps_its_choice(cx: &mut TestAppContext) {
     let (hub, mut ui, done) = at_work(cx);
     let chat = ui.active_chat();
-    let model = || hub.session(&chat).unwrap().model;
+    let model = || hub.controls(&chat).agent.selection.model;
     let original = model();
     ui.choose_model("model-picker", "Sonnet");
     ui.wait("Sonnet in the picker and the hub", |ui| {
         ui.label("model-picker").as_deref() == Some("Sonnet Extra high")
-            && hub.session(&chat).unwrap().composer_selection().model.as_str() == "sonnet"
+            && hub.controls(&chat).composer_selection().model.as_str() == "sonnet"
     });
     ui.wait_for_commands();
     let hint = ui.label("composer-warning").unwrap();
@@ -67,7 +74,7 @@ fn a_prompt_with_another_model_waits_for_the_turn_and_a_queued_one_keeps_its_cho
     ui.paste_text("say:reviewed");
     ui.press("secondary-enter");
     ui.wait("the queued review", |ui| queued(ui).len() == 1);
-    assert_eq!(queued(&ui)[0].prompt.selection.as_ref().unwrap().model.as_str(), "sonnet");
+    assert_eq!(queued(&ui)[0].selection.as_ref().unwrap().model.as_str(), "sonnet");
     let queued_review = queued(&ui).remove(0);
     assert!(
         !ui.has(id("queued-model", &queued_review)),
@@ -76,9 +83,9 @@ fn a_prompt_with_another_model_waits_for_the_turn_and_a_queued_one_keeps_its_cho
     ui.input("still writing");
     ui.press(if cfg!(target_os = "macos") { "secondary-escape" } else { "secondary-0" });
     ui.wait("back to the running model", |ui| {
-        let session = hub.session(&chat).unwrap();
+        let chat = hub.controls(&chat);
         ui.label("model-picker").as_deref() == Some("Opus Extra high")
-            && session.composer_selection() == protocol::prompt::ModelSelection::execution(&session)
+            && chat.composer_selection() == chat.agent.selection
     });
     assert!(!ui.has("composer-warning"));
     assert_eq!(ui.composer_text(), "still writing");
@@ -89,7 +96,7 @@ fn a_prompt_with_another_model_waits_for_the_turn_and_a_queued_one_keeps_its_cho
         text.find("checked").zip(text.find("reviewed")).is_some_and(|(sent, queued)| sent < queued)
     });
     assert!(model().as_str() == "sonnet" && queued(&ui).is_empty());
-    assert_eq!(hub.session(&chat).unwrap().composer_selection().model, original);
+    assert_eq!(hub.controls(&chat).composer_selection().model, original);
 }
 
 #[gpui_kit::test]
@@ -112,7 +119,7 @@ fn enter_and_send_now_can_each_change_effort_once_the_agent_has_read_the_prompt_
     });
     start_working(&mut ui);
     let chat = ui.active_chat();
-    let effort = || hub.session(&chat).unwrap().effort;
+    let effort = || hub.controls(&chat).agent.selection.effort;
     ui.paste_text("review");
     ui.press("secondary-enter");
     ui.wait("the queued review", |ui| queued(ui).len() == 1);
@@ -158,7 +165,7 @@ fn cmd_enter_queues_what_can_be_changed_or_taken_out_until_the_hub_sends_it_once
     let (first, second) = (queued(&ui)[0].clone(), queued(&ui)[1].clone());
 
     ui.hover(id("queued", &first));
-    ui.click(id("edit-queued", &first));
+    open_edit(&mut ui, &first);
     ui.press("secondary-a");
     ui.paste_text("say:changed");
     ui.press("enter");
@@ -167,16 +174,16 @@ fn cmd_enter_queues_what_can_be_changed_or_taken_out_until_the_hub_sends_it_once
 
     ui.wait("the change and the removal", |ui| {
         let queue = queued(ui);
-        queue.len() == 1 && queue[0].client_msg_id == first.client_msg_id && queue[0].prompt.text == "say:changed"
+        queue.len() == 1 && queue[0].client_msg_id == first.client_msg_id && queue[0].preview == "say:changed"
     });
     ui.hover(id("queued", &first));
-    ui.click(id("edit-queued", &first));
+    open_edit(&mut ui, &first);
     ui.input(" and then some");
     ui.press("escape");
     assert!(ui.has(id("queued", &first)), "after Escape, the text shows again, not the editor");
     ui.input("typed after");
     assert_eq!(ui.composer_text(), "typed after", "back in the composer");
-    assert_eq!(queued(&ui)[0].prompt.text, "say:changed", "and the queued prompt is as it was");
+    assert_eq!(queued(&ui)[0].preview, "say:changed", "and the queued prompt is as it was");
 
     done.open();
     ui.wait_idle_with("the changed prompt's answer", |text| text.contains("changed"));
@@ -195,7 +202,7 @@ fn the_edit_stays_open_when_writing_in_chat_and_only_changes_its_row(cx: &mut Te
     let first = queued(&ui).remove(0);
     ui.input("Draft");
     ui.hover(id("queued", &first));
-    ui.click(id("edit-queued", &first));
+    open_edit(&mut ui, &first);
     ui.press("secondary-a");
     ui.input("Edited");
     ui.click("composer");
@@ -203,13 +210,13 @@ fn the_edit_stays_open_when_writing_in_chat_and_only_changes_its_row(cx: &mut Te
     assert_eq!(ui.composer_text(), "Draft in chat");
     assert!(ui.visible("save-queued-edit"));
     ui.click("cancel-queued-edit");
-    assert_eq!(queued(&ui)[0].prompt.text, "First");
+    assert_eq!(queued(&ui)[0].preview, "First");
     ui.hover(id("queued", &first));
-    ui.click(id("edit-queued", &first));
+    open_edit(&mut ui, &first);
     ui.press("secondary-a");
     ui.input("Second");
     ui.click("save-queued-edit");
-    ui.wait("only the new text in the row", |ui| queued(ui)[0].prompt.text == "Second");
+    ui.wait("only the new text in the row", |ui| queued(ui)[0].preview == "Second");
     assert_eq!(ui.composer_text(), "Draft in chat");
     done.open();
     ui.wait_idle_with("the edited prompt's reply", |text| text.contains("Second"));
@@ -291,7 +298,8 @@ fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_
     hub.wire().held_replies.hold();
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png)));
     ui.wait("the image to be attached", |ui| ui.attached() == ["Pasted image.png"]);
-    ui.paste_text(&"Review the attached image. ".repeat(12));
+    let review = "Review the attached image. ".repeat(12);
+    ui.paste_text(&review);
 
     ui.press("secondary-enter");
 
@@ -301,7 +309,7 @@ fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_
     hub.wire().held_replies.let_go();
     ui.wait("the queue to show it with its file, from the hub", |ui| {
         let queue = queued(ui);
-        queue.first().is_some_and(|prompt| prompt.prompt.files.len() == 1 && ui.visible(id("queued-files", prompt)))
+        queue.first().is_some_and(|prompt| prompt.file_count == 1 && ui.visible(id("queued-files", prompt)))
     });
     assert_eq!(ui.shown("queued-files-").len(), 1, "it shows once, not again as pending");
     let first = queued(&ui).remove(0);
@@ -315,8 +323,9 @@ fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_
 
     assert_eq!(hub.asked().count("attachment_read"), 0);
     hub.wire().held_replies.hold();
-    ui.click(id("edit-queued", &first));
-    let file = &first.prompt.files[0].id;
+    open_edit(&mut ui, &first);
+    let files = ui.wait_for_queued_text(&review).prompt.files;
+    let file = &files[0].id;
     assert!(ui.has(SharedString::from(format!("queued-file-{file}"))));
     ui.press("secondary-a");
     ui.input("Check the screenshot.");
@@ -324,8 +333,7 @@ fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_
     let image = SharedString::from(format!("queued-image-{file}"));
     ui.wait("the preview to replace the filename", |ui| ui.visible(image.clone()));
     ui.click("save-queued-edit");
-    ui.wait("the revised prompt", |ui| queued(ui)[0].prompt.text == "Check the screenshot.");
-    assert_eq!(queued(&ui)[0].prompt.files, first.prompt.files);
+    assert_eq!(ui.wait_for_queued_text("Check the screenshot.").prompt.files, files);
 
     done.open();
     let said = format!("attached: image/png {len} bytes | Pasted image.png: on disk, {len} bytes");
@@ -336,28 +344,27 @@ fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_
 
 #[gpui_kit::test]
 fn a_long_queue_scrolls_rather_than_pushing_the_composer_out_of_the_window(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Running, first_turn(user_prompt("Work on it."), []));
-    hub.update_session(&chat, |s| {
-        s.queued = Vec::from_fn(30, |i| QueuedPrompt {
-            intent: None,
-            client_msg_id: format!("q{i}").into(),
-            prompt: Prompt::new(format!("say:queued {i}")),
-            from: PromptFrom::Person,
-            compaction: None,
-        });
-    });
+    let (hub, chat) = one_chat(Turn::Working, first_turn(user_prompt("Work on it."), []));
+    let count = Queue::PAGE_SIZE + 2;
+    let prompts = Vec::from_fn(count, |i| crate::support::queued_prompt(format!("q{i}"), format!("say:queued {i}")));
+    hub.set_queue(&chat, prompts, false);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
 
-    ui.wait("the whole queue", |ui| queued(ui).len() == 30 && ui.visible("queue"));
+    ui.wait("the whole queue", |ui| queued(ui).len() == count && ui.visible("queue"));
 
     assert!(ui.visible("stop"), "the composer's controls stay in the window");
-    let last = queued(&ui)[29].clone();
+    let last = queued(&ui)[count - 1].clone();
     assert!(!ui.visible(id("queued", &last)), "the queue keeps to its height");
     ui.scroll(id("queued", &queued(&ui)[0]), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
     assert!(ui.visible(id("queued", &last)), "and scrolls to the rest");
     assert!(ui.visible("stop"));
     ui.hover(id("queued", &last));
-    ui.click(id("edit-queued", &last));
+    open_edit(&mut ui, &last);
+    ui.input(" and more");
+    let first = queued(&ui)[0].client_msg_id.clone();
+    let other = hub.connect("other").unwrap();
+    other.send(|api: protocol::client::prompts::PromptsClient| api.withdraw(chat, first)).wait().unwrap().unwrap();
+    ui.wait("the later page to shift", |ui| queued(ui).len() == count - 1);
     assert!(ui.visible(id("queued-editing", &last)), "editing keeps the last row in view");
     ui.press("escape");
     assert!(ui.visible(id("queued", &last)));
@@ -372,7 +379,7 @@ fn editing_a_queued_prompt_keeps_links_whole_and_saves_their_addresses(cx: &mut 
     ui.wait("the prompt to edit", |ui| queued(ui).len() == 1);
     let prompt = &queued(&ui)[0];
     ui.hover(id("queued", prompt));
-    ui.click(id("edit-queued", prompt));
+    open_edit(&mut ui, prompt);
     assert!(ui.has(("prompt-link", "Check ".len())), "the restored link is a chip");
     ui.press("end");
     ui.press("backspace");
@@ -383,9 +390,8 @@ fn editing_a_queued_prompt_keeps_links_whole_and_saves_their_addresses(cx: &mut 
     ui.paste_text(&link);
     assert!(ui.has(("prompt-link", "Check this workspace ".len())), "the pasted link is a chip");
     ui.press("enter");
-    ui.wait("the saved edit", |ui| queued(ui)[0].prompt.text != prompt.prompt.text);
     let edited = format!("Check this workspace {link}");
-    assert_eq!(queued(&ui)[0].prompt.text, edited);
+    ui.wait_for_queued_text(&edited);
     done.open();
     ui.wait_idle_with("the agent to echo the edited link", |text| text.contains(&edited));
 }

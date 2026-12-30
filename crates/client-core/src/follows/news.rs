@@ -1,9 +1,9 @@
 //! A follow's news, as the chat and the outline say it.
 
+use protocol::client::chat_references::ChatReference;
 use protocol::link::Link;
 use protocol::model::{
-    FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, Session, SessionId, SetupStatus,
-    Workspace, WorkspaceId,
+    ChatId, FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, SetupStatus, WorkspaceId,
 };
 
 use crate::records::Snapshot;
@@ -16,7 +16,7 @@ pub const APART: &str = "\u{b7}\u{a0}";
 pub enum Subject {
     PullRequests(Vec<PullRequestNumber>),
     Workspace(WorkspaceId),
-    Chat(SessionId),
+    Chat(ChatId),
     /// Creation failed and the workspace record went with it.
     Gone(String),
 }
@@ -27,7 +27,7 @@ impl Subject {
         match self {
             Subject::PullRequests(numbers) => PullRequestNumber::named(numbers),
             Subject::Workspace(id) => named(self.live_name(records), Link::Workspace(id.clone())),
-            Subject::Chat(id) => named(self.live_name(records), Link::Session(id.clone())),
+            Subject::Chat(id) => named(self.live_name(records), Link::Chat(id.clone())),
             Subject::Gone(name) => name.clone(),
         }
     }
@@ -39,8 +39,8 @@ impl Subject {
     /// Only chips for these two can be renamed by a later record.
     pub fn live_name<'a>(&self, records: &'a Snapshot) -> Option<&'a str> {
         match self {
-            Self::Workspace(id) => records.workspace(id).map(Workspace::label),
-            Self::Chat(id) => records.session(id).map(Session::label),
+            Self::Workspace(id) => records.workspace(id).map(protocol::client::chat_lists::WorkspaceRow::label),
+            Self::Chat(id) => records.chat_reference(id).map(ChatReference::label),
             Self::PullRequests(_) | Self::Gone(_) => None,
         }
     }
@@ -95,7 +95,7 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
     let about = |title, number: &PullRequestNumber| NewsWords::new(title, Subject::PullRequests(vec![*number]));
     let ending = |title, numbers: &[PullRequestNumber]| NewsWords::new(title, Subject::PullRequests(numbers.to_vec()));
     Some(match news {
-        FollowNews::Chat { session, event } => return chat_news(session, event),
+        FollowNews::Chat { chat, event } => return chat_news(chat, event),
         FollowNews::ChecksFailed { pull_request, checks } => {
             about("Checks failed", pull_request).summary(checks.join(", "))
         }
@@ -123,10 +123,10 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
             };
             NewsWords::new("Stopped following", subject).reason("by you")
         }
-        FollowNews::PromptTaken { session, setup, .. } => sent(session, *setup),
-        FollowNews::PromptDropped { workspace, session, why, .. } => dropped(workspace, session.as_ref(), *why),
-        FollowNews::SettingsRefused { session, why, .. } => {
-            NewsWords::new("Prompt not sent", Subject::Chat(session.clone())).summary(why)
+        FollowNews::PromptTaken { chat, setup, .. } => sent(chat, *setup),
+        FollowNews::PromptDropped { workspace, chat, why, .. } => dropped(workspace, chat.as_ref(), *why),
+        FollowNews::SettingsRefused { chat, why, .. } => {
+            NewsWords::new("Prompt not sent", Subject::Chat(chat.clone())).summary(why)
         }
         FollowNews::ChatNotStarted { workspace, why, .. } => {
             NewsWords::new("Chat not started", Subject::Workspace(workspace.clone())).summary(why)
@@ -141,7 +141,7 @@ pub fn words(news: &FollowNews) -> Option<NewsWords> {
     })
 }
 
-fn chat_news(id: &SessionId, event: &protocol::model::ChatNews) -> Option<NewsWords> {
+fn chat_news(id: &ChatId, event: &protocol::model::ChatNews) -> Option<NewsWords> {
     use protocol::model::{ChatNews, FailureKind, StoppedBy};
     let line = |title| NewsWords::new(title, Subject::Chat(id.clone()));
     Some(match event {
@@ -199,8 +199,8 @@ fn running(tasks: &[protocol::event::TaskKind]) -> String {
     format!("{} still running", counts.join(", "))
 }
 
-fn sent(session: &SessionId, setup: SetupStatus) -> NewsWords {
-    let line = NewsWords::new("Prompt sent", Subject::Chat(session.clone()));
+fn sent(chat: &ChatId, setup: SetupStatus) -> NewsWords {
+    let line = NewsWords::new("Prompt sent", Subject::Chat(chat.clone()));
     match setup {
         SetupStatus::Failed { code: Some(code) } => line.reason(format!("setup failed (exit {code})")),
         SetupStatus::Failed { code: None } => line.reason("setup stopped"),
@@ -208,8 +208,8 @@ fn sent(session: &SessionId, setup: SetupStatus) -> NewsWords {
     }
 }
 
-fn dropped(workspace: &WorkspaceId, session: Option<&SessionId>, why: PromptDrop) -> NewsWords {
-    let target = match session {
+fn dropped(workspace: &WorkspaceId, chat: Option<&ChatId>, why: PromptDrop) -> NewsWords {
+    let target = match chat {
         Some(id) => Subject::Chat(id.clone()),
         None => Subject::Workspace(workspace.clone()),
     };

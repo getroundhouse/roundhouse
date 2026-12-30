@@ -2,9 +2,8 @@
 
 use client_core::RecordsFeed;
 use protocol::client::switches::{SetOutcome, Switch};
-use protocol::model::SessionStatus;
 
-use crate::support::{TestDaemon, wait_for_status, wait_until};
+use crate::support::{TestDaemon, wait_for_background, wait_until};
 
 #[test]
 fn a_change_reaches_every_client_and_outlives_the_hub() {
@@ -37,11 +36,11 @@ fn a_hub_set_not_to_keep_its_machine_awake_doesnt_once_it_starts_again() {
     daemon.kill_hub();
     daemon.start_hub();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
 
-    client.session_prompt(&session.id, &format!("background:{}", daemon.path("never").display()), None).unwrap();
-    wait_for_status(&client, &session.id, SessionStatus::Background);
+    client.chat_prompt(&chat.id, &format!("background:{}", daemon.path("never").display()), None).unwrap();
+    wait_for_background(&client, &chat.id);
 
-    // The hub looks at what's at work each time a session's status changes, which it now has.
+    // The hub looks at what's at work each time a chat's status changes, which it now has.
     assert!(!client.hub_status().unwrap().keeping_awake);
 }

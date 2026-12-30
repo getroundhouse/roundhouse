@@ -1,13 +1,13 @@
 use std::time::{Duration, Instant};
 
-use protocol::fixtures::workspace;
+use protocol::fixtures::workspace_row;
 use protocol::model::WorkspaceId;
 
 use super::{HOLDS_FOR, Hold, keep_held};
 
 #[test]
 fn a_held_order_keeps_each_where_it_was_and_puts_one_that_came_since_after_them_in_the_order_they_were() {
-    let workspaces = ["alder", "birch", "cedar", "elm", "fir"].map(workspace);
+    let workspaces = ["alder", "birch", "cedar", "elm", "fir"].map(|id| workspace_row(id).into());
     let held = ["cedar".into(), "alder".into(), "birch".into()];
     let mut listed = vec![4, 3, 1, 0, 2];
 

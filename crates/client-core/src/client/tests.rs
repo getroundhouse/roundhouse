@@ -36,7 +36,7 @@ fn a_reply_of_another_kind_than_its_request_names_fails_the_call() {
     let got = client.workspace_setup_log(&"w".into());
 
     assert!(matches!(got, Err(ClientError::Unexpected(_))), "{got:?}");
-    client.session_compact(&"s".into(), None).unwrap();
+    client.comment_delete(&"comment".into()).unwrap();
 }
 
 fn start_hub_that_floods_a_subscription(socket: &Path) -> flume::Receiver<ClientRequest> {

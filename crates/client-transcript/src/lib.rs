@@ -1,5 +1,5 @@
 //! `docs/decisions/transcript-on-gpui-kit.md` has why it's built on the kit's Markdown blocks. The data is in
-//! `client_core::session_log`, which knows nothing about rendering.
+//! `client_core::transcript_log`, which knows nothing about rendering.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

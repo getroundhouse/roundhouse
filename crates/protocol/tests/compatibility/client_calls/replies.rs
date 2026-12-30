@@ -1,28 +1,19 @@
-//! A reply that's a model type's form beside its `result`, such as a session's record, is pinned here by only its
+//! A reply that's a model type's form beside its `result` is pinned here by only its
 //! `result`, and the type's form is left to its own pins.
 
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
 use protocol::client::new_workspace::UnsentPrompt;
 use protocol::client::{
-    ApiError, ClientResponse, ErrorCode, HelloReply, HubStart, HubStatus, admin, attachments, log, new_workspace,
-    workspaces,
+    ApiError, ClientResponse, ErrorCode, HelloReply, HubStart, HubStatus, admin, attachments, new_workspace, workspaces,
 };
-use protocol::event::SessionEvent;
 use protocol::fixtures;
 use protocol::model::{
     Account, DiffComment, DiffSide, FileContents, FileOpened, FilePages, FileRange, FileVersion, GithubAccount,
-    GithubLoginKind, GithubSignIn, HeldGithubLogin, HubSettings, NewWorkspaceDraft, Project, Reserve, Rev, Seq,
+    GithubLoginKind, GithubSignIn, HeldGithubLogin, HubSettings, NewWorkspaceDraft, Project, Reserve, Rev,
     WorktreeFile, WorktreeFiles,
 };
 
 use super::answered;
-
-const EVENT: &str =
-    r#"{"session_id":"s","seq":4,"ts_ms":1,"place":3,"body":{"type":"tool_call_dropped","tool_use_id":"toolu_1"}}"#;
-
-fn event() -> SessionEvent {
-    serde_json::from_str(EVENT).unwrap()
-}
 
 #[test]
 fn a_github_accounts_record_keeps_its_form_held_or_disconnected() {
@@ -103,7 +94,7 @@ fn the_hub_s_status_keeps_its_form() {
         protocol_version: 3,
         started_at_ms: 1,
         workers: 4,
-        running_sessions: 2,
+        running_chats: 2,
         clients: 1,
         on_demand: true,
         started_by: Some(HubStart::OnDemand),
@@ -124,19 +115,16 @@ fn the_hub_s_status_keeps_its_form() {
 
 #[test]
 fn what_making_a_workspace_from_the_dialog_made_keeps_its_form() {
-    let (workspace, session) = (fixtures::workspace("w"), fixtures::session("s"));
-    let records = format!(
-        r#""workspace":{},"session":{}"#,
-        serde_json::to_string(&workspace).unwrap(),
-        serde_json::to_string(&session).unwrap()
-    );
+    let workspace = fixtures::workspace("w");
+    let records = format!(r#""workspace":{}"#, serde_json::to_string(&workspace).unwrap());
     let unsent = UnsentPrompt { error: ApiError::new(ErrorCode::Conflict, "busy"), in_composer: true };
-    let made = new_workspace::NewWorkspaceMade { workspace, session, unchosen: None, unsent: Some(unsent) };
+    let made =
+        new_workspace::NewWorkspaceMade { workspace, first_chat: "s".into(), unchosen: None, unsent: Some(unsent) };
 
     answered(
         ClientResponse::NewWorkspaceMade(Box::new(made)),
         &format!(
-            r#"{{"result":"new_workspace_made",{records},"unsent":{{"error":{{"code":"conflict","message":"busy"}},"in_composer":true}}}}"#
+            r#"{{"result":"new_workspace_made",{records},"first_chat":"s","unsent":{{"error":{{"code":"conflict","message":"busy"}},"in_composer":true}}}}"#
         ),
     );
 }
@@ -191,14 +179,6 @@ fn every_reply_about_a_workspace_keeps_its_form() {
 }
 
 #[test]
-fn every_reply_about_a_sessions_log_keeps_its_form() {
-    answered(
-        ClientResponse::Events(log::Events { events: vec![event()], last_seq: Seq::new(4) }),
-        &format!(r#"{{"result":"events","events":[{EVENT}],"last_seq":4}}"#),
-    );
-}
-
-#[test]
 fn every_reply_about_a_file_keeps_its_form() {
     let added = Attachment { id: "a1".into(), name: "build.log".into(), media_type: MediaType::Text, size_bytes: 2 };
     answered(
@@ -216,7 +196,6 @@ fn every_reply_about_a_file_keeps_its_form() {
 #[test]
 fn every_reply_that_holds_a_model_type_keeps_its_result() {
     let replies = [
-        (ClientResponse::Session(fixtures::session("s")), r#""result":"session""#),
         (ClientResponse::Workspace(fixtures::workspace("w")), r#""result":"workspace""#),
         (
             ClientResponse::HubSettings(HubSettings {

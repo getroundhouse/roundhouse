@@ -4,7 +4,7 @@ use std::time::Instant;
 use protocol::model::{AttachmentId, Rev};
 
 use super::save::Save;
-use super::{Agreed, Counts, DraftKey, FilesFor, PAUSE, Request, agree};
+use super::{Counts, DraftKey, FilesFor, PAUSE, Request, agree};
 use crate::{ClientError, Connection, FileToSend};
 
 pub(super) fn start(
@@ -14,6 +14,7 @@ pub(super) fn start(
     catching_up: flume::Sender<()>,
 ) {
     let keeper = Keeper {
+        generation: 0,
         retry_files: None,
         connection,
         pending: HashMap::new(),
@@ -27,6 +28,7 @@ pub(super) fn start(
 }
 
 struct Keeper {
+    generation: u64,
     connection: Option<Connection>,
     pending: HashMap<DraftKey, Pending>,
     /// Given to the hub before any draft is kept, in the order they came.
@@ -89,16 +91,15 @@ impl Keeper {
                 let due = Some(if at_once { now } else { waiting });
                 let save = Save::new(change, typed_at_ms);
                 if self.pending.insert(key.clone(), Pending { save, due }).is_some() {
-                    self.reached(&key, None);
+                    self.reached(&key);
                 }
             }
             Request::Attach { to, file } => self.adding.push_back((to, file)),
             Request::Detach { from, file } => self.detach(from, file),
-            Request::Reconnect(connection) => {
-                // Again, in case the last hub's answer came since `Drafts::reconnect` removed it.
+            Request::Reconnect(connection, generation) => {
+                self.generation = generation;
                 self.connection = Some(connection);
                 self.retry_files = None;
-                self.counts.lock().forget_dialog();
                 for pending in self.pending.values_mut() {
                     pending.due = Some(now);
                 }
@@ -117,7 +118,7 @@ impl Keeper {
         let waiting = self.adding.iter().position(|(to, waiting)| *to == from && waiting.attachment.id == file);
         if let Some(i) = waiting {
             self.adding.remove(i);
-            self.reached(&from.key(), None);
+            self.reached(&from.key());
             // Unless the hub has it anyway, such as a file of a prompt that came back because it couldn't be sent.
             if !matches!(&from, FilesFor::Chat(id) if self.has_given(id, &file)) {
                 return;
@@ -155,27 +156,36 @@ impl Keeper {
                 // Kept, or refused for good, such as for a closed chat or a composer changed elsewhere.
                 Some(answer) => {
                     self.pending.remove(&key);
-                    let kept = match answer {
-                        Ok(saved) if saved.changed_since => {
-                            self.counts.lock().overruled.insert(key.clone(), saved.copy.rev);
-                            None
+                    let mut counts = self.counts.lock();
+                    if self.generation == counts.generation {
+                        match answer {
+                            Ok(saved) if saved.changed_since => {
+                                counts.overruled.insert(key.clone(), saved.copy.rev);
+                            }
+                            Ok(saved) => {
+                                counts.overruled.remove(&key);
+                                agree(&mut counts, key.clone(), saved.copy);
+                            }
+                            Err(error)
+                                if matches!(key, DraftKey::Composer(_) | DraftKey::Question(..))
+                                    && error.is_conflict() =>
+                            {
+                                counts.overruled.insert(key.clone(), Rev::default());
+                            }
+                            Err(_) => {}
                         }
-                        Ok(saved) => Some(saved.copy),
-                        Err(error)
-                            if matches!(key, DraftKey::Composer(_) | DraftKey::Question(..)) && error.is_conflict() =>
-                        {
-                            self.counts.lock().overruled.insert(key.clone(), Rev::default());
-                            None
-                        }
-                        Err(_) => None,
-                    };
-                    self.reached(&key, kept);
+                    } else {
+                        // The old receipt cannot order this connection's snapshots.
+                        counts.overruled.insert(key.clone(), Rev::default());
+                    }
+                    drop(counts);
+                    self.reached(&key);
                 }
             }
         }
     }
 
-    fn has_given(&self, chat: &protocol::model::SessionId, file: &AttachmentId) -> bool {
+    fn has_given(&self, chat: &protocol::model::ChatId, file: &AttachmentId) -> bool {
         self.connection.as_ref().is_some_and(|connection| connection.has_given(chat, file))
     }
 
@@ -189,7 +199,7 @@ impl Keeper {
                     break;
                 }
                 // Added, or the hub won't take it however often it's asked, and then a draft goes without it.
-                Ok(()) | Err(_) => self.reached(&key, None),
+                Ok(()) | Err(_) => self.reached(&key),
             }
         }
     }
@@ -232,12 +242,8 @@ impl Keeper {
     }
 
     /// One of the draft's changes or files has reached the hub, or never needs to.
-    fn reached(&self, key: &DraftKey, kept: Option<Agreed>) {
+    fn reached(&self, key: &DraftKey) {
         let mut counts = self.counts.lock();
-        if let Some(kept) = kept {
-            counts.overruled.remove(key);
-            agree(&mut counts, key.clone(), kept);
-        }
         if let Some(count) = counts.unkept.get_mut(key) {
             *count -= 1;
             if *count == 0 {

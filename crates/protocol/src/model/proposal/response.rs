@@ -24,7 +24,7 @@ pub enum Response {
 }
 
 impl Response {
-    pub fn by(&self) -> Option<&crate::model::SessionId> {
+    pub fn by(&self) -> Option<&crate::model::ChatId> {
         if let Self::Replied(reply) = self { reply.by.as_ref() } else { None }
     }
 
@@ -64,7 +64,7 @@ pub struct ProposalResponse {
     /// The chat that answered. Only the hub sets this, from the authenticated caller.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(1)]
-    pub by: Option<crate::model::SessionId>,
+    pub by: Option<crate::model::ChatId>,
     #[n(2)]
     pub answers: Vec<ProposalPart>,
     #[serde(default, skip_serializing_if = "String::is_empty")]

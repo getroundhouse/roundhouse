@@ -1,6 +1,6 @@
 //! An event only names its files, so reading a log stays light. The worker writes a prompt's files into the worktree
 //! before the agent gets it, and the hub keeps only what the transcript draws. An image a tool sends back, or one the
-//! agent's text points to, is the session's attachment too.
+//! agent's text points to, is the chat's attachment too.
 
 #[cfg(test)]
 mod tests;

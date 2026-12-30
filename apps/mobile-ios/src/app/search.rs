@@ -9,7 +9,7 @@ use gpui_kit::{
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
 };
 use look::{ButtonKind, FieldKind, IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _};
-use protocol::model::Workspace;
+use protocol::client::chat_lists::WorkspaceRow;
 
 use super::workspaces::heading;
 use super::{Followed, MobileApp, Panel};
@@ -95,7 +95,7 @@ impl MobileApp {
             let mut ranked: Vec<_> = found
                 .into_iter()
                 .filter_map(|w| {
-                    let key = search::rank(w, search::number(records, w).as_deref(), &query)?;
+                    let key = search::rank(w, search::number(w).as_deref(), &query)?;
                     Some((key, w))
                 })
                 .collect();
@@ -135,10 +135,16 @@ impl MobileApp {
         list.child(div().h(crate::safe_area::insets(window, cx).effective().bottom)).into_any_element()
     }
 
-    fn result(w: &Workspace, records: &Snapshot, ready: bool, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+    fn result(
+        w: &WorkspaceRow,
+        records: &Snapshot,
+        ready: bool,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
         let project = records.project(&w.project_id).map_or_else(String::new, |p| p.name.clone());
-        let signal = client_ui::workspace_signal(w, records.sessions(&w.id));
-        let work = client_ui::recorded_work(&records.workspace_pull_request(&w.id));
+        let signal = client_ui::workspace_signal(w);
+        let work = client_ui::recorded_work(w);
         let id = w.id.clone();
         let title = w.label().to_string();
         let names = v_flex().flex_1().min_w_0().child(div().truncate().child(title.clone())).child(

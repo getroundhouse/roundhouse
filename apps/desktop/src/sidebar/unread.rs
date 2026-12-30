@@ -6,7 +6,6 @@ use gpui_kit::{
     ScrollHandle, Styled as _, Window, canvas, point, size,
 };
 use look::{ButtonKind, ControlSize, Space};
-use protocol::model::Workspace;
 
 use super::fold::Drawn;
 use super::{Heights, LINE_GAP, LIST_PAD, Line};
@@ -59,8 +58,6 @@ fn outside(app: &AppView, lines: &[Drawn], heights: Heights, cx: &App) -> [Optio
     let top = -scroll.offset().y;
     let visible = top..top + height;
     let workspaces = app.records().workspaces();
-    let unread =
-        |w: &Workspace| client_core::marking::has_unread(w, app.records().sessions(&w.id), app.shows_unread(&w.id, cx));
     let (mut above, mut below) = (None, None);
     let mut count = |center: Pixels, n: usize| {
         let target = if center < top { &mut above } else { &mut below };
@@ -76,7 +73,7 @@ fn outside(app: &AppView, lines: &[Drawn], heights: Heights, cx: &App) -> [Optio
             continue;
         }
         match drawn.line {
-            Line::Workspace(w) if !drawn.fold.collapsed() && unread(&workspaces[w]) => count(center, 1),
+            Line::Workspace(w) if !drawn.fold.collapsed() && app.has_unread(&workspaces[w].id, cx) => count(center, 1),
             Line::Project(at) | Line::Section(at) if drawn.fold.collapsed() => {
                 let n = app.sidebar.counts[at].unread;
                 if n > 0 {

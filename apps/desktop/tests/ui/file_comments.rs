@@ -5,8 +5,9 @@
 use desktop::file_comments::Comments;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ClientRequest, ErrorCode};
-use protocol::model::{DiffComment, DiffSide, FileContents, LineSpan, SessionStatus};
+use protocol::model::{DiffComment, DiffSide, FileContents, LineSpan};
 use scenes::support::chip;
+use test_hub::Turn;
 use test_hub::events::{text, user_prompt};
 
 use crate::all_files::{browsing_on_a_hub, open_lib, rendered, shown_text};
@@ -23,7 +24,7 @@ fn saved(ui: &Ui<'_>) -> Vec<DiffComment> {
 fn an_unchanged_file_opened_at_a_link_accepts_a_range_without_touching_the_text(cx: &mut TestAppContext) {
     let path = "/workspaces/ledger/stations.txt";
     let events = vec![user_prompt("Where?"), text("msg-1", &format!("[Stations]({path}:2-4)"))];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let source = "North\nWest\nSouth\nEast\nCentral\n";
     hub.set_worktree_file("stations.txt", FileContents::Text { text: source.into(), version: None });
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -164,7 +165,7 @@ fn saving_keeps_one_editor_and_a_late_reply_leaves_the_other_devices_draft_alone
 fn a_refused_comment_reopens_the_source_without_changing_the_preview_preference(cx: &mut TestAppContext) {
     let path = "/workspaces/ledger/notes.md";
     let reply = format!("[Line]({path}:1)");
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![user_prompt("Where?"), text("msg-1", &reply)]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![user_prompt("Where?"), text("msg-1", &reply)]);
     hub.set_worktree_file("notes.md", FileContents::Text { text: "# Heading\n".into(), version: None });
     hub.wire()
         .refuse(|r| matches!(r, ClientRequest::CommentAdd(_)), ApiError::new(ErrorCode::Conflict, "Review paused."));

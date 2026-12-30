@@ -3,43 +3,61 @@
 use client_core::runtime::AppTasks;
 use client_core::{DraftChange, Hub};
 use protocol::client::new_workspace::NewWorkspaceCreate;
-use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRestore};
+use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRestore, WorkspacesClient};
 use protocol::client::{ClientRequest, ErrorCode};
 use protocol::model::{NewWorkspaceDraftToKeep, ProjectId, WorkspaceStatus};
-use protocol::worker::PrepareWorkspace;
+use protocol::worker::{NamesGitHas, NamesGitHasReply, PrepareWorkspace};
 use test_hub::{HeldList, TestHub, block_on};
 
 fn creation(project: ProjectId) -> NewWorkspaceCreate {
-    NewWorkspaceCreate {
-        section: None,
-        made_of: NewWorkspaceDraftToKeep { project_id: Some(project), ..Default::default() },
-        client_request_id: client_core::new_request_id(),
-        workspace_id: None,
-    }
+    client_core::new_workspace_request(
+        NewWorkspaceDraftToKeep { project_id: Some(project), ..Default::default() },
+        None,
+    )
 }
 
 #[test]
-fn replies_on_seven_update_the_original_feed_even_while_workspace_notices_are_held() {
+fn workspace_commands_finish_even_when_the_directory_is_held() {
     let hub = TestHub::scripted();
     let request = creation(hub.project("maple"));
-    let client = hub.connector_with_seven()(&"desktop".into()).unwrap();
+    let held = &hub.wire().held_workspaces;
+    held.hold();
+    let client = hub.connect("desktop").unwrap();
     let app = Hub::caught_up_on(&client);
     let feed = app.records().unwrap();
-    waiting::thread::wait("the first list", || feed.connected());
-    hub.wire().held_workspaces.hold();
+    waiting::thread::wait("hub records and the pending directory", || feed.connected() && held.held() == 1);
+    assert!(!feed.snapshot().workspaces_loaded());
+    held.let_go();
+    waiting::thread::wait("the first directory", || feed.snapshot().workspaces_loaded());
+    assert!(feed.snapshot().workspaces().is_empty());
 
-    let made = app.create_workspace(request).wait().unwrap().into_result().unwrap();
+    held.hold();
+    let made = app.send(|api: WorkspacesClient| api.create(request)).wait().unwrap().into_result().unwrap();
     let id = made.workspace.id;
-    assert_eq!(feed.snapshot().workspace(&id).unwrap().status, WorkspaceStatus::Ready);
-    assert_eq!(feed.snapshot().session(&made.session.id).unwrap().workspace_id, id);
-    let renamed = app.send_workspace(|api| api.regenerate_title(WorkspaceRegenerateTitle { id: id.clone() }));
-    assert_eq!(renamed.wait().unwrap().into_result().unwrap_err().code, ErrorCode::Conflict);
+    assert_eq!(made.workspace.status, WorkspaceStatus::Ready);
+    assert_eq!(test_hub::listed_chat(&client, &made.first_chat).workspace_id, id);
+    let status = || feed.snapshot().workspace(&id).map(|workspace| workspace.status);
+    waiting::thread::wait("the held creation", || held.held() == 1);
+    assert_eq!(status(), None);
+    held.let_go();
+    waiting::thread::wait("the creation", || status() == Some(WorkspaceStatus::Ready));
 
-    client.workspace_archive(&id, false).unwrap();
-    assert_eq!(feed.snapshot().workspace(&id).unwrap().status, WorkspaceStatus::Archived);
-    client.workspace_restore(&id).unwrap();
-    assert_eq!(feed.snapshot().workspace(&id).unwrap().status, WorkspaceStatus::Ready);
-    hub.wire().held_workspaces.let_go();
+    let renamed = app.send(|api: WorkspacesClient| api.regenerate_title(WorkspaceRegenerateTitle { id: id.clone() }));
+    assert_eq!(renamed.wait().unwrap().into_result().unwrap_err().code, ErrorCode::Conflict);
+    for (before, after) in
+        [(WorkspaceStatus::Ready, WorkspaceStatus::Archived), (WorkspaceStatus::Archived, WorkspaceStatus::Ready)]
+    {
+        held.hold();
+        if after == WorkspaceStatus::Archived {
+            client.workspace_archive(&id, false).unwrap();
+        } else {
+            client.workspace_restore(&id).unwrap();
+        }
+        waiting::thread::wait("the held status update", || held.held() == 1);
+        assert_eq!(status(), Some(before));
+        held.let_go();
+        waiting::thread::wait("the changed status", || status() == Some(after));
+    }
     for method in ["create", "archive", "restore", "regenerate_title"] {
         assert_eq!(hub.asked().count(&format!("Workspaces.{method}")), 1);
     }
@@ -91,11 +109,11 @@ fn a_lost_archive_reply_never_replays_and_an_unsupported_restore_leaves_the_work
     let app = Hub::caught_up_on(&connect(&"desktop".into()).unwrap());
     hub.wire().disconnect_after_next_seven("Workspaces.archive");
 
-    let archive = app.send_workspace(|api| api.archive(WorkspaceArchive { id: id.clone(), force: false }));
+    let archive = app.send(|api: WorkspacesClient| api.archive(WorkspaceArchive { id: id.clone(), force: false }));
     assert_eq!(archive.wait(), Err(rrpc::Error::Disconnected));
     app.carry_on_to(&connect(&"desktop".into()).unwrap());
     hub.wire().omit_next_seven("Workspaces.restore");
-    let restore = app.send_workspace(|api| api.restore(WorkspaceRestore { id: id.clone() }));
+    let restore = app.send(|api: WorkspacesClient| api.restore(WorkspaceRestore { id: id.clone() }));
     assert_eq!(restore.wait(), Err(rrpc::Error::Unsupported));
 
     assert_eq!(hub.workspace_record(&id).status, WorkspaceStatus::Archived);
@@ -116,7 +134,7 @@ fn creating_in_a_section_places_the_workspace_once_even_if_the_reply_is_lost() {
     let created = edit(Edit::Create { name: "Delivery".into(), icon: None });
     let EditOutcome::Created { id } = created else { panic!("expected a section") };
     request.section = Some(id);
-    let make = || app.create_workspace(request.clone()).wait().unwrap().into_result().unwrap();
+    let make = || app.send(|api: WorkspacesClient| api.create(request.clone())).wait().unwrap().into_result().unwrap();
     let workspace = make().workspace.id;
     let members = || list.fresh().unwrap().and_then(|s| s.sections.first().map(|section| section.workspaces.clone()));
     waiting::thread::wait("created in Delivery", || members().as_deref() == Some(std::slice::from_ref(&workspace)));
@@ -133,45 +151,98 @@ fn new_tasks() -> AppTasks {
 #[test]
 fn a_workspace_shows_under_the_id_its_client_chose_while_its_still_being_made() {
     let hub = TestHub::scripted();
-    let mut request = creation(hub.project("maple"));
+    let project = hub.project("maple");
+    let request = creation(project.clone());
     let app = Hub::caught_up_on(&hub.connector_with_seven()(&"desktop".into()).unwrap());
     let feed = app.records().unwrap();
     waiting::thread::wait("the first list", || feed.connected());
-    let id = app.new_workspace_id().expect("this hub takes one");
-    assert_ne!(app.new_workspace_id().as_ref(), Some(&id), "another each time");
-    request.workspace_id = Some(id.clone());
+    let id = request.workspace_id.clone();
+    assert_ne!(id, creation(project).workspace_id);
+    assert_ne!(id.as_str(), request.client_request_id.as_str());
+    let (answer, pending) = tokio::sync::oneshot::channel();
+    let first_check = parking_lot::Mutex::new(Some(pending));
+    hub.on_worker_request(move |_: &NamesGitHas| first_check.lock().take().map(test_hub::WorkerAnswer::Later));
     let making = hub.hold_worker().of::<PrepareWorkspace>();
 
     let tasks = new_tasks();
     let made = app.create_after_drafts(&tasks, request);
     let status = || feed.snapshot().workspace(&id).map(|workspace| workspace.status);
     waiting::thread::wait("its first record", || status() == Some(WorkspaceStatus::Creating));
+    let first = feed.snapshot().workspace(&id).unwrap().name.clone();
+    let names = hub::workspace_names().iter().map(|name| (*name).to_string()).collect();
+    answer.send(Ok(NamesGitHasReply { names })).unwrap();
+    let numbered = format!("{first}-2");
+    waiting::thread::wait("the same workspace with its next name", || {
+        let snapshot = feed.snapshot();
+        matches!(snapshot.workspaces(), [row] if row.id == id && row.name == numbered && row.status == WorkspaceStatus::Creating)
+    });
     making.release();
     let made = block_on(waiting::task::for_signal("the creation", made)).unwrap().into_result().unwrap();
 
-    assert_eq!((&made.workspace.id, &made.session.workspace_id), (&id, &id));
-    assert_eq!(status(), Some(WorkspaceStatus::Ready));
+    assert_eq!(made.workspace.id, id);
+    assert_eq!(made.workspace.name, numbered);
+    waiting::thread::wait("the ready workspace", || status() == Some(WorkspaceStatus::Ready));
 }
 
 #[test]
-fn an_older_hub_is_offered_no_workspace_id_and_goes_on_choosing_each() {
-    let hub = TestHub::scripted();
-    let request = creation(hub.project("maple"));
-    let connect = hub.connector_with_seven();
-    let app = Hub::caught_up_on(&connect(&"desktop".into()).unwrap());
-    let chosen = NewWorkspaceCreate { workspace_id: app.new_workspace_id(), ..request.clone() };
-    assert!(chosen.workspace_id.is_some());
+fn reconnecting_as_the_same_device_keeps_the_old_directory_until_the_new_list_arrives() {
+    let first = TestHub::new();
+    let second = TestHub::new();
+    let project = second.project("maple");
+    let oak = second.workspace(&project, "oak");
+    let elm = second.workspace(&project, "elm");
+    second.update_workspace(&elm, |row| row.created_at_ms = 1);
 
-    hub.wire().before_chosen_workspace_ids();
-    app.carry_on_to(&connect(&"desktop".into()).unwrap());
-    let tasks = new_tasks();
-    let ask = |request| block_on(waiting::task::for_signal("the answer", app.create_after_drafts(&tasks, request)));
+    let old = first.workspace(&first.project("aspen"), "ash");
+    assert_eq!(old, oak);
+    let dial = |hub: &TestHub| hub.connector_with_seven_as("same-device")(&"desktop".into()).unwrap();
+    let app = Hub::caught_up_on(&dial(&first));
+    let feed = app.records().unwrap();
+    waiting::thread::wait("the original workspace", || feed.snapshot().workspace(&old).is_some());
+    let held = &second.wire().held_workspaces;
+    held.hold();
+    app.carry_on_to(&dial(&second));
+    waiting::thread::wait("the new hub's list to arrive", || held.held() == 1 && feed.connected());
+    let pending = feed.snapshot();
+    assert_eq!(pending.workspace(&old).unwrap().name, "ash");
 
-    assert_eq!(app.new_workspace_id(), None);
-    let refused = Err(rrpc::Error::Disconnected);
-    assert_eq!(app.create_workspace(chosen.clone()).wait(), refused, "chosen for the hub that was there before");
-    assert_eq!(ask(chosen), refused);
-    assert_eq!(hub.asked().count("Workspaces.create"), 0);
-    let made = ask(request).unwrap().into_result().unwrap();
-    assert_eq!(hub.workspace_record(&made.workspace.id).status, WorkspaceStatus::Ready);
+    held.let_go();
+    waiting::thread::wait("the new directory", || feed.snapshot().workspace(&elm).is_some());
+    let snapshot = feed.snapshot();
+    let [first, second] = snapshot.workspaces() else { panic!("expected two workspaces") };
+    assert_eq!((&first.id, &second.id), (&elm, &oak));
+    assert_eq!(second.name, "oak");
+}
+
+#[test]
+fn reconnecting_as_another_device_forgets_the_previous_directory_before_the_new_list_arrives() {
+    let first = TestHub::new();
+    let id = first.workspace(&first.project("aspen"), "ash");
+    let app = Hub::caught_up_on(&first.connect("desktop").unwrap());
+    let feed = app.records().unwrap();
+    let _detail = feed.follow_workspace(&id);
+    let _terminals = feed.follow_terminals(&id);
+    waiting::thread::wait("the original workspace and its pane", || {
+        let snapshot = feed.snapshot();
+        snapshot.workspace(&id).is_some() && snapshot.workspace_detail(&id).is_some() && snapshot.terminals_loaded(&id)
+    });
+
+    let second = TestHub::new();
+    let detail = second.wire().hold_seven_requests("Workspaces.detail");
+    let terminals = second.wire().hold_seven_requests("Workspaces.terminals");
+    let held = &second.wire().held_workspaces;
+    held.hold();
+    app.carry_on_to(&second.connector_with_seven_as("another-device")(&"desktop".into()).unwrap());
+    waiting::thread::wait("the new connection and its pending directory", || feed.connected() && held.held() == 1);
+    waiting::thread::wait("the previous device’s records to leave", || {
+        let snapshot = feed.snapshot();
+        !snapshot.workspaces_loaded() && snapshot.workspace_detail(&id).is_none() && !snapshot.terminals_loaded(&id)
+    });
+    assert!(feed.snapshot().workspace(&id).is_none());
+
+    detail.let_go();
+    terminals.let_go();
+    held.let_go();
+    waiting::thread::wait("the new directory", || feed.snapshot().workspaces_loaded());
+    assert!(feed.snapshot().workspaces().is_empty());
 }

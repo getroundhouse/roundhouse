@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use protocol::client::log::{TranscriptGroup, TranscriptScope};
 use protocol::find::transcript::{Rank, TranscriptQuery};
-use protocol::model::{ArchiveFilter, ProjectId, SessionId, WorkspaceId, WorkspaceStatus};
+use protocol::model::{ArchiveFilter, ChatId, ProjectId, WorkspaceId, WorkspaceStatus};
 use protocol::worker::reads::SearchPosition;
 use rusqlite::{Connection, OptionalExtension};
 
@@ -136,7 +136,7 @@ impl<'a> Tally<'a> {
         Ok(self.places[slot])
     }
 
-    fn find(&mut self, chat: &SessionId) -> Result<Place> {
+    fn find(&mut self, chat: &ChatId) -> Result<Place> {
         let c = Where::at(0);
         let sql = format!(
             "SELECT {} FROM chats s JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=?1",

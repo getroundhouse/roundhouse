@@ -8,13 +8,13 @@ use test_hub::{TestHub, ToolServerAsks, ToolServerPerson, ToolServerScript};
 use super::git_app::label_of;
 use super::tool_servers::{KEY, KEY_WAY, NONE_WAY, SIGN_IN_WAY, choose, fill_in, more, named, row, type_in, with_key};
 use super::tool_sign_in::{
-    NEEDS_SIGN_IN, WORKS, added_elsewhere, auth_of, in_servers, open_to_anyone, page_opened, refused, refuses_to_renew,
-    sent_back_to, signed_in_elsewhere, the_hubs, with_short_tokens,
+    NEEDS_SIGN_IN, NO_SIGN_IN, WORKS, added_elsewhere, auth_of, declined, in_servers, open_to_anyone, page_opened,
+    refused, refuses_to_renew, sent_back_to, signed_in_elsewhere, the_hubs, with_short_tokens,
 };
 use crate::support::Ui;
 
 const URL_WARNING: &str = "Every app on this hub can see this URL.";
-const ANOTHER_SIGN_IN: &str = "That's another server, so you sign in to it. Nothing changes until you have.";
+const CHECKS_CLIENT: &str = "Sign in checks whether you need to supply an OAuth client.";
 
 pub(super) fn edit(ui: &mut Ui<'_>, id: &ToolServerId) {
     ui.click(more(id));
@@ -215,7 +215,7 @@ fn a_server_thats_signed_in_to_moves_once_its_signed_in_to_where_it_moves(cx: &m
     type_in(&mut ui, "mcp-url", moved.server().as_str());
     type_in(&mut ui, "mcp-name", "Linear (Europe)");
     let typed = |ui: &mut Ui<'_>| {
-        assert_eq!(label_of(ui, "mcp-way-says"), ANOTHER_SIGN_IN);
+        assert_eq!(label_of(ui, "mcp-way-says"), CHECKS_CLIENT);
         assert_eq!(label_of(ui, "mcp-panel-go"), "Sign in");
     };
     typed(&mut ui);
@@ -229,8 +229,7 @@ fn a_server_thats_signed_in_to_moves_once_its_signed_in_to_where_it_moves(cx: &m
     ui.wait("the warning on the saved server", |ui| ui.has("mcp-sign-in-details"));
     assert!(ui.shows_label(&row(&linear), "More for Linear"));
     assert_eq!(label_of(&mut ui, "mcp-auth-status"), "Signed in");
-    ui.click("mcp-sign-in-details");
-    assert_eq!(label_of(&mut ui, "mcp-sign-in-reason"), "Couldn't sign in: the sign-in was refused");
+    declined(&mut ui);
     assert_eq!(
         (url_of(&ui, "Linear"), auth_of(&ui, "Linear")),
         (serving.server().as_str().to_owned(), Some(WORKS)),
@@ -258,13 +257,10 @@ fn a_server_with_a_key_is_signed_in_to_from_its_edit_and_then_its_key_is_forgott
     ui.wait("its row", |ui| ui.has(more(&server)));
     edit(&mut ui, &server);
     choose(&mut ui, SIGN_IN_WAY);
-    let until = "Your browser opens on its own page. Nothing changes until you've signed in.";
-    assert_eq!(label_of(&mut ui, "mcp-way-says"), until);
+    assert_eq!(label_of(&mut ui, "mcp-way-says"), CHECKS_CLIENT);
 
     ui.click("mcp-panel-go");
-    let no_sign_in = "This server has no sign-in. Anyone who can reach it can use it. To save it, choose None, or Key if \
-                      it gave you one.";
-    assert_eq!(refused(&mut ui), no_sign_in);
+    assert_eq!(refused(&mut ui), NO_SIGN_IN);
     assert_eq!(label_of(&mut ui, SIGN_IN_WAY), "Sign in", "it doesn't move by itself");
     serving.change(|script| script.asks = ToolServerScript::default().asks);
     ui.click("mcp-panel-go");

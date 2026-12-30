@@ -1,9 +1,8 @@
 #![cfg(test)]
 
-use protocol::model::SessionStatus;
 use scenes::clips::{Clip, FOCUS, Frames, Shot, Step, chat_world};
-use test_hub::TestHub;
 use test_hub::events::{text, turn, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::folder::record_into_its_folder;
 
@@ -34,5 +33,5 @@ pub(super) fn a_reply_with_a_match_at_each_end() -> TestHub {
     turn(&mut events, user_prompt("What came first?"), [text("early", &paragraphs("Early"))]);
     let both = format!("A needle here.\n\n{}\n\nA needle there.", paragraphs("Part"));
     turn(&mut events, user_prompt("Where are they?"), [text("both", &both)]);
-    chat_world(SessionStatus::Idle, events)
+    chat_world(Turn::Idle, events)
 }

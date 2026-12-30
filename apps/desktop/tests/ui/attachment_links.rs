@@ -3,11 +3,11 @@
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
-use protocol::model::{FileContents, SessionStatus, WorkspaceStatus};
+use protocol::model::{FileContents, WorkspaceStatus};
 use protocol::prompt::{Prompt, PromptFrom};
 use protocol::worker::{AttachmentWrite, AttachmentWritten};
 use test_hub::events::{finished_turn, first_turn, text};
-use test_hub::{TestHub, WorkerAnswer};
+use test_hub::{TestHub, Turn, WorkerAnswer};
 
 use crate::all_files::{shown_text, viewer};
 use crate::attachments::open_scripted_attached_chat;
@@ -17,7 +17,7 @@ use crate::support::{Ui, sidebar_row, with_a_chat};
 fn clicking_a_sent_text_file_opens_the_current_contents_at_the_path_the_worker_chose(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     let workspace = hub.workspace(&hub.project("signals"), "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let path = ".context/attachments/layout #1 (2).log";
     hub.on_worker_request(move |write: &AttachmentWrite| {
         let written = AttachmentWritten { path: format!("{}/{path}", write.path) };
@@ -31,7 +31,7 @@ fn clicking_a_sent_text_file_opens_the_current_contents_at_the_path_the_worker_c
     ui.attach_a_file("layout #1.log", "as sent");
     ui.press("enter");
     ui.wait_idle_with("the attached log to reach the agent", |text| text == "Seen.");
-    assert_eq!(hub.attachments().count_in_session(&chat), 0, "the hub has released the original bytes");
+    assert_eq!(hub.attachments().count_in_chat(&chat), 0, "the hub has released the original bytes");
     hub.set_worktree_file(path, FileContents::Text { text: "since edited".into(), version: None });
 
     click_only_attachment(&mut ui);
@@ -52,8 +52,7 @@ fn a_prompt_without_a_saved_path_doesnt_open_another_file_of_the_same_name(cx: &
         prompt: Prompt::carrying(String::new(), vec![file.clone()]),
         from: PromptFrom::Person,
     };
-    let chat =
-        hub.chat(&workspace, SessionStatus::Idle, first_turn(prompt, [text("seen", "Seen."), finished_turn(3, 0.01)]));
+    let chat = hub.chat(&workspace, Turn::Idle, first_turn(prompt, [text("seen", "Seen."), finished_turn(3, 0.01)]));
     hub.set_worktree_file(".context/attachments/build.log", FileContents::Text { text: "two".into(), version: None });
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the recorded prompt", |ui| ui.shown("bubble/").len() == 1);
@@ -62,7 +61,7 @@ fn a_prompt_without_a_saved_path_doesnt_open_another_file_of_the_same_name(cx: &
     ui.wait("the attachment is missing", |ui| {
         ui.view().latest_error() == Some("Couldn't open build.log: no attachment log")
     });
-    hub.attachments().add_to_session(&chat, &file, b"one".to_vec());
+    hub.attachments().add_to_chat(&chat, &file, b"one".to_vec());
     click_only_attachment(&mut ui);
     ui.wait("why the file can't open", |ui| {
         ui.view().latest_error() == Some("build.log hasn't been saved in this workspace")
@@ -90,7 +89,7 @@ fn a_late_location_cannot_take_the_file_tab_after_navigation_or_a_worktree_chang
     let pane = ui.pane().unwrap();
     let first = ui.active_chat();
     let workspace = ui.view().selected().unwrap().clone();
-    let second = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let second = hub.chat(&workspace, Turn::Idle, Vec::new());
     let other = with_a_chat(&hub, &ui.first_project_id(), "elsewhere");
     ui.wait("both chats and workspaces", |ui| ui.open_chats().len() == 2 && ui.has(sidebar_row(&other)));
     let held = hub.wire().hold_seven_requests("Attachments.location");

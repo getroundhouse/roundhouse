@@ -127,7 +127,7 @@ mod tests {
 
     use super::*;
     use crate::store::lock;
-    use crate::store::tests::store_with_session;
+    use crate::store::tests::store_with_chat;
 
     #[test]
     fn a_reply_is_never_larger_encoded_than_the_search_takes_it_to_be() {
@@ -145,7 +145,7 @@ mod tests {
     #[test]
     fn a_busy_reader_or_an_exhausted_scan_cannot_answer_with_partial_results() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         store.seed_events(&"s".into(), &[(1, user_prompt("plan"))]).unwrap();
         let scope = TranscriptScope::default();
         let search = Search { query: "plan".into(), scope: scope.clone() };

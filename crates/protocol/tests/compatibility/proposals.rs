@@ -46,7 +46,7 @@ fn proposal() -> (Proposal, String) {
     let proposal = Proposal {
         id: "p".into(),
         workspace_id: "w".into(),
-        session_id: "s".into(),
+        chat_id: "s".into(),
         current,
         revisions: Vec::new(),
         withdrawn: None,

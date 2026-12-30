@@ -52,7 +52,7 @@ async fn who_an_account_is_is_kept_across_a_restart_as_of_its_read() {
     assert!(record.is_some());
 }
 
-/// Who the account is can't be kept, as where the database gives no revision, so the session doesn't take the launch
+/// Who the account is can't be kept, as where the database gives no revision, so the chat doesn't take the launch
 /// as filed.
 #[tokio::test]
 async fn a_launch_whose_account_the_hub_couldnt_keep_fails() {

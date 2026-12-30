@@ -1,14 +1,14 @@
 use std::sync::Arc;
 
 use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::conversation::{ConversationIds, HistoryFormat};
+use protocol::capability::conversation::{Claims, ConversationIds, HistoryFormat};
 use protocol::capability::settings::Settings;
 use protocol::event::EventBody;
-use protocol::model::{AgentDescription, AgentKind, AgentSessionId};
+use protocol::model::{AgentConversationId, AgentDescription, AgentKind};
 use protocol::prompt::ModelSelection;
 
 /// Those the hub runs.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Agents(Arc<[AgentDescription]>);
 
 impl Agents {
@@ -16,10 +16,8 @@ impl Agents {
         Self(described)
     }
 
-    /// For a conversation that replaces another. `None` if the agent chooses it.
-    pub fn new_conversation_id(&self, agent: AgentKind) -> Option<AgentSessionId> {
-        let resume = self.describe(agent)?.capabilities.conversation.resume.as_ref()?;
-        (resume.ids == ConversationIds::Given).then(|| uuid::Uuid::new_v4().to_string().into())
+    pub fn new_conversation_id(&self, agent: AgentKind) -> Option<AgentConversationId> {
+        new_conversation_id(&self.describe(agent)?.capabilities.conversation)
     }
 
     /// With the settings the chat takes on, which plan only if it does in `mode`. `None` if the agent can't take over
@@ -49,4 +47,9 @@ impl Agents {
     pub fn describe(&self, agent: AgentKind) -> Option<&AgentDescription> {
         self.0.iter().find(|described| described.kind == agent)
     }
+}
+
+/// Only agents that take a hub-supplied ID need one before their first launch.
+pub fn new_conversation_id(claims: &Claims) -> Option<AgentConversationId> {
+    (claims.resume?.ids == ConversationIds::Given).then(|| uuid::Uuid::new_v4().to_string().into())
 }

@@ -1,7 +1,7 @@
 use protocol::client::sidebar::{Edit, EditOutcome, Icon, Section, SectionId};
 use protocol::model::{Title, WorkspaceId};
 
-use crate::store::tests::{open_in, store_with_session};
+use crate::store::tests::{open_in, store_with_chat};
 use crate::store::{Ended, Move, Store};
 
 fn apply(store: &Store, edit: &Edit) -> EditOutcome {
@@ -18,7 +18,7 @@ fn create(store: &Store, name: &str) -> SectionId {
 #[test]
 fn moving_a_workspace_leaves_empty_sections_in_place_and_unpinning_keeps_its_section() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let first = create(&store, "  New routes  ");
     let second = create(&store, "Fare changes");
     let move_to = |section| apply(&store, &Edit::Move { workspace: "w".into(), section });
@@ -58,7 +58,7 @@ fn moving_a_workspace_leaves_empty_sections_in_place_and_unpinning_keeps_its_sec
 #[test]
 fn section_order_and_icons_survive_a_restart_and_stale_edits_leave_them_alone() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let first = create(&store, "First");
     let second = create(&store, "Second");
     let third = create(&store, "Third");
@@ -91,7 +91,7 @@ fn section_order_and_icons_survive_a_restart_and_stale_edits_leave_them_alone() 
 #[test]
 fn deleting_an_archive_releases_its_membership_and_pin_but_keeps_its_section() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let id = create(&store, "First");
     let workspace = WorkspaceId::from("w");
     assert_eq!(
@@ -120,7 +120,7 @@ fn deleting_an_archive_releases_its_membership_and_pin_but_keeps_its_section() {
 #[test]
 fn a_failed_revision_rolls_back_the_move_without_waking_subscribers() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let section = create(&store, "Planning");
     let before = store.sidebar(None).unwrap();
     let changes = store.sidebar_changes();

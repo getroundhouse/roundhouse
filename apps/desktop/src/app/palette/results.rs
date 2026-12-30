@@ -5,8 +5,8 @@ use gpui_kit::{
     AnyElement, App, Context, Div, IntoElement, ParentElement as _, Styled as _, Window, div, relative, rems,
 };
 use look::{ListRow, RowSize, Size, Space, Typeset as _};
+use protocol::client::chat_lists::WorkspaceRow;
 use protocol::client::log::TranscriptGroup;
-use protocol::model::Workspace;
 
 use super::controls::{detail, icon, key, matched};
 use super::{Choice, Palette, choices};
@@ -64,8 +64,9 @@ impl Palette {
         let mark = if choices::archived(w) {
             h_flex().w(size.width(window)).justify_center().child(icon(Lucide::Archive, window, cx)).into_any_element()
         } else {
-            let work = client_ui::recorded_work(&self.records.workspace_pull_request(id));
-            look::mark(client_ui::workspace_signal(w, self.records.sessions(id)), work, size, cx).into_any_element()
+            let work = client_ui::recorded_work(w);
+            let signal = client_ui::workspace_signal(w);
+            look::mark(signal, work, size, cx).into_any_element()
         };
         let row = row.listed(format!("{} {place}", w.label()));
         if stacked {
@@ -83,7 +84,7 @@ impl Palette {
             .child(matched(origin, query, cx));
         row.child(mark)
             .child(div().truncate().min_w_0().child(matched(w.label(), query, cx)))
-            .child(self.branch(w, query, window, cx))
+            .child(Self::branch(w, query, window, cx))
             .child(location)
             .child(detail(window, cx).flex_none().child(look::ago(w.last_active_at_ms(), look::now_ms(cx))))
             .into_any_element()
@@ -91,7 +92,7 @@ impl Palette {
 
     fn workspace_lines(
         &self,
-        w: &Workspace,
+        w: &WorkspaceRow,
         group: Option<&TranscriptGroup>,
         mark: AnyElement,
         project: &str,
@@ -131,7 +132,7 @@ impl Palette {
                     .child(matched(&origin, query, cx)),
             )
             .when(group.is_none(), |row| {
-                row.when_some(self.number(w), |r, num| {
+                row.when_some(client_core::workspace_order::search::number(w), |r, num| {
                     r.child(detail(window, cx).flex_none().child(matched(&num, query, cx)))
                 })
             })
@@ -141,8 +142,8 @@ impl Palette {
         v_flex().min_w_0().flex_1().gap(Space::XSmall).child(title).child(info)
     }
 
-    fn branch(&self, w: &Workspace, query: &str, window: &Window, cx: &App) -> Div {
-        let number = self.number(w);
+    fn branch(w: &WorkspaceRow, query: &str, window: &Window, cx: &App) -> Div {
+        let number = client_core::workspace_order::search::number(w);
         // Give the branch what's left after the title, down to a few letters and the PR number.
         h_flex()
             .flex_1()
@@ -160,7 +161,7 @@ impl Palette {
     }
 }
 
-fn location(project: &str, w: &Workspace, query: &str) -> String {
+fn location(project: &str, w: &WorkspaceRow, query: &str) -> String {
     let branch = w.branch.as_str();
     if branch == w.name || !protocol::find::Needle::new(query).is_ok_and(|needle| needle.is_in(branch)) {
         format!("{project}  /  {}", w.name)

@@ -1,8 +1,7 @@
 #![cfg(test)]
 
 use gpui_kit::{BackGesturePhase, Edges, ElementId, TestAppContext, TouchPhase, point, px, size};
-use protocol::model::SessionStatus;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Phone, a_workspace, id};
 
@@ -24,7 +23,7 @@ fn swipe_until(phone: &mut Phone, from: (f32, f32), to: (f32, f32), ends: TouchP
 fn a_single_swipe_stops_at_the_drawer_and_the_strip_keeps_the_chat(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    let chat = hub.chat(&workspace.id, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace.id, Turn::Idle, Vec::new());
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     phone.type_into("composer", "still writing");
@@ -50,7 +49,7 @@ fn the_chat_and_drawer_follow_the_safe_area_when_the_status_bar_moves(cx: &mut T
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
     let mut phone = Phone::open_on(cx, &hub);
-    phone.wait("a connection", |p| p.is_connected());
+    phone.wait("the workspace list", |p| p.has("workspace-search"));
 
     let closed = Edges { right: px(84.0), bottom: px(34.0), ..Edges::default() };
     phone.cx.update(|cx| mobile::the_safe_area_is(closed, cx));
@@ -192,10 +191,12 @@ fn a_reply_that_arrives_behind_the_drawer_is_read_on_return(cx: &mut TestAppCont
     phone.send("Start");
     phone.tap("back");
     later.open();
-    phone.wait("the reply behind the drawer", |p| p.shown_record().is_some_and(|chat| chat.has_reply()));
-    assert!(hub.session(&chat).unwrap().unread());
+    phone.wait("the reply behind the drawer", |p| {
+        p.shown_record().is_some_and(|chat| chat.meta.reading.reply_seq != protocol::model::Seq::default())
+    });
+    assert!(hub.meta(&chat).unread());
     phone.tap("return-to-chat");
-    phone.wait("the reply to be read", |_| !hub.session(&chat).unwrap().unread());
+    phone.wait("the reply to be read", |_| !hub.meta(&chat).unread());
 }
 
 #[gpui_kit::test]
@@ -207,7 +208,7 @@ fn returning_after_search_preserves_the_message_in_view(cx: &mut TestAppContext)
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
     let replies = (0..60).map(|i| text(&format!("part-{i}"), "One more stop on the route.\n\n"));
-    hub.chat(&workspace.id, SessionStatus::Idle, first_turn(user_prompt("Explain the route"), replies));
+    hub.chat(&workspace.id, Turn::Idle, first_turn(user_prompt("Explain the route"), replies));
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     phone.wait("the route", |p| p.assistant_text().contains("One more stop"));
@@ -267,7 +268,7 @@ fn a_swipe_scrolls_only_the_table_it_started_in(cx: &mut TestAppContext) {
         )
     };
     let reply = format!("{}\n\n{}", table(&first), table(&second));
-    hub.chat(&workspace.id, SessionStatus::Idle, first_turn(user_prompt("Show the schedules"), [text("a", &reply)]));
+    hub.chat(&workspace.id, Turn::Idle, first_turn(user_prompt("Show the schedules"), [text("a", &reply)]));
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     let first = format!("chip/{first}/");
@@ -295,7 +296,7 @@ fn a_wide_file_in_a_reply_keeps_its_sideways_swipe(cx: &mut TestAppContext) {
     let workspace = a_workspace(&hub);
     let read = read_lines("read", "tool-1", "stations.rs", 1, 1);
     let result = read_back("tool-1", 1, &"terminus ".repeat(35));
-    hub.chat(&workspace.id, SessionStatus::Idle, first_turn(user_prompt("Show the route"), [read, result]));
+    hub.chat(&workspace.id, Turn::Idle, first_turn(user_prompt("Show the route"), [read, result]));
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     phone.wait("the file", |p| p.has_control("Read 1 line"));

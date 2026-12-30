@@ -1,25 +1,25 @@
 use hub_transcript::{CallSite, Evidence, Occurrence, Role, Task, visit};
 use protocol::event::EventBody;
-use protocol::model::{Seq, SessionId, SubagentId, TaskId};
+use protocol::model::{ChatId, Seq, SubagentId, TaskId};
 use rusqlite::{Connection, params};
 
 use crate::store::{StoreError, seq_column};
 
 pub(super) struct Index<'a> {
     pub(super) db: &'a Connection,
-    pub(super) session: &'a str,
+    pub(super) chat: &'a str,
     pub(super) source: Occurrence,
 }
 
 pub(in crate::store) fn record(
     db: &Connection,
-    id: &SessionId,
+    id: &ChatId,
     seq: Seq,
     document: Option<&SubagentId>,
     body: &EventBody,
 ) -> Result<(), StoreError> {
     visit(body, |member, evidence| {
-        let index = Index { db, session: id.as_str(), source: Occurrence { seq, member } };
+        let index = Index { db, chat: id.as_str(), source: Occurrence { seq, member } };
         match evidence {
             Evidence::Call(id, call) => index.add(id, &CallSite::new(index.source, document.cloned(), call)),
             Evidence::Result { id, task, denied } => {
@@ -81,7 +81,7 @@ impl Index<'_> {
             (session_id, source_seq, source_member, role, seq, member, task, child) VALUES (?,?,?,?,?,?,?,?)",
             )?
             .execute(params![
-                self.session,
+                self.chat,
                 seq_column(self.source.seq),
                 self.source.member,
                 name(role),
@@ -101,7 +101,7 @@ impl Index<'_> {
             WHERE session_id=? AND seq=? AND member=? AND role=?)",
             )?
             .query_row(
-                params![self.session, seq_column(owner.seq), owner.member, name(role)],
+                params![self.chat, seq_column(owner.seq), owner.member, name(role)],
                 crate::store::OneValue::read,
             )?)
     }

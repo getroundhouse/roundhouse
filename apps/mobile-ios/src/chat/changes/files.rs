@@ -106,8 +106,7 @@ impl Listing {
 
 impl Changes {
     pub(super) fn files(&self, screen: Div, back: look::Button, window: &Window, cx: &Context<Self>) -> Div {
-        let workspace = self.workspace();
-        let base = workspace.and_then(|w| w.base_ref.as_deref()).unwrap_or("HEAD");
+        let base = self.base().unwrap_or("HEAD");
         let colors = look::colors(cx);
         let nav = h_flex().flex_none().justify_between().child(back).child(
             h_flex()

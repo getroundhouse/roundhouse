@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use protocol::client::machines::{ChooseLocalCli, MachineLogin};
-use protocol::model::{AgentAccount, AgentKind, CliSource, ProviderName, SessionId};
+use protocol::model::{AgentAccount, AgentKind, ChatId, CliSource, ProviderName};
 use rusqlite::{OptionalExtension as _, params};
 
 use super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock};
@@ -53,8 +53,8 @@ impl Store {
         ambient_logins(&lock(&self.reader))
     }
 
-    /// Records the ambient login reported by a shared-machine preflight (such as Local), without a session.
-    /// Shares the `(provider, instance, agent)` key with local session launches so the newer reading wins.
+    /// Records the ambient login reported by a shared-machine preflight (such as Local), without a chat.
+    /// Shares the `(provider, instance, agent)` key with local chat launches so the newer reading wins.
     pub(crate) fn remember_provider_login(
         &self,
         provider: &ProviderName,
@@ -117,7 +117,7 @@ pub(super) fn ambient_logins(conn: &rusqlite::Connection) -> Result<AmbientLogin
 /// Returns `Some((agent, provider))` when a row was inserted or updated.
 pub(super) fn remember_login(
     db: &rusqlite::Connection,
-    session: &SessionId,
+    chat: &ChatId,
     identity: &AgentAccount,
     at: i64,
 ) -> rusqlite::Result<Option<(AgentKind, ProviderName)>> {
@@ -135,7 +135,7 @@ pub(super) fn remember_login(
                  identity=excluded.identity, read_at_ms=excluded.read_at_ms
              WHERE excluded.read_at_ms >= machine_agent_logins.read_at_ms
              RETURNING agent, provider",
-            params![json, at, session.as_str()],
+            params![json, at, chat.as_str()],
             |row| Ok((row.at(c.agent)?, row.at(c.provider)?)),
         )
         .optional()?;

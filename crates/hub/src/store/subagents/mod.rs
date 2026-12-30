@@ -1,5 +1,5 @@
 #[cfg(test)]
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
+use protocol::event::{ChatEvent, ContentBlock, EventBody};
 #[cfg(test)]
 use protocol::model::{Subagent, SubagentId};
 

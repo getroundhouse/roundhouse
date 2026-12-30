@@ -9,13 +9,15 @@ use protocol::model::{RecordKey, Records, Rev};
 mod by_revision;
 #[cfg(test)]
 mod laws;
-mod of_session;
+mod of_chat;
 mod snapshot;
+mod workspaces;
 
-pub use of_session::subagent_named;
+pub use of_chat::subagent_named;
 pub use snapshot::{
     AccountIdentity, Changes, GithubName, InWorkspace, ListOfModels, Snapshot, Tie, WorkerBuild, WorkspacePullRequest,
 };
+pub(crate) use workspaces::WorkspaceErrors;
 
 mod cache;
 pub use cache::HubRecords;

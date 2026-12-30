@@ -1,6 +1,6 @@
 # What a call promises
 
-**A call's type says what the caller can count on.** Use [Client 7](../../crates/protocol/src/client/v7.rs) and [Worker 7](../../crates/protocol/src/worker/v7.rs) for new calls. Keep storage-only fields in the hub. A [policy test](../../tools/policy/tests/policy/client_six.rs) blocks new Client 6 calls and settings.
+**A call's type says what the caller can count on.** Use [Client 7](../../crates/protocol/src/client/v7.rs) and [Worker 8](../../crates/protocol/src/worker/v8.rs) for new calls. Keep storage-only fields in the hub. A [policy test](../../tools/policy/tests/policy/client_six.rs) blocks new Client 6 calls and settings.
 
 **Use [typed rRPC calls](../../crates/client-core/src/link/mod.rs) as soon as the connection authenticates.** Wait for the legacy records feed to catch up only when the operation needs those records.
 
@@ -32,7 +32,7 @@
 
 **Strongly prefer client-generated IDs.** The app can then use one ID from the moment it shows a pending item through every update. The hub chooses IDs for things it creates itself, such as the instance that runs a workspace.
 
-**Check that the hub accepts the ID before relying on it.** Older hubs ignore a client's chosen workspace ID. Wait for their record before showing the workspace.
+**Honor the workspace ID the client chose.** Client 7 requires the ID. The hub creates the workspace under that ID or refuses the request.
 
 **A workspace ID names the workspace.** The [request ID](../../crates/protocol/src/client/new_workspace.rs) lets the hub recognize a repeat. A different request claiming the same workspace ID is a conflict.
 

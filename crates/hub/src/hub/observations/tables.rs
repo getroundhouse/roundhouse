@@ -10,8 +10,8 @@ use super::hub_kinds::{ProviderDeclared, ProviderImages};
 use super::keepers::Keeper;
 use super::kept::{Step, Table};
 use super::kinds::{
-    AccountIdentity, AccountLimits, Form, GoesWith, Kind, ModelCatalog, Referenced, SessionCache, SessionContext,
-    SessionGoal, SessionTodos, SessionToolServers, WaitRead, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
+    AccountIdentity, AccountLimits, ChatCache, ChatContext, ChatGoal, ChatTodos, ChatToolServers, Form, GoesWith, Kind,
+    ModelCatalog, Referenced, WaitRead, WorkspaceChanges, WorkspaceLines, WorkspacePullRequest,
     WorkspacePullRequestDetail, WorkspaceRepositoryUnseen,
 };
 use super::workspace_kinds::{ChildWorktreeBranches, WorkspaceBranches, WorkspaceWorkerBuild};
@@ -39,11 +39,11 @@ pub(crate) struct Tables {
     pub(super) model_catalog: Table<ModelCatalog>,
     pub(super) account_identity: Table<AccountIdentity>,
     pub(super) account_limits: Table<AccountLimits>,
-    pub(super) session_context: Table<SessionContext>,
-    pub(super) session_goal: Table<SessionGoal>,
-    pub(super) session_todos: Table<SessionTodos>,
-    pub(super) session_tool_servers: Table<SessionToolServers>,
-    pub(super) session_cache: Table<SessionCache>,
+    pub(super) chat_context: Table<ChatContext>,
+    pub(super) chat_goal: Table<ChatGoal>,
+    pub(super) chat_todos: Table<ChatTodos>,
+    pub(super) chat_tool_servers: Table<ChatToolServers>,
+    pub(super) chat_cache: Table<ChatCache>,
     pub(super) wait_read: Table<WaitRead>,
     pub(super) provider_declared: Table<ProviderDeclared>,
     pub(super) provider_images: Table<ProviderImages>,
@@ -144,11 +144,11 @@ impl Tables {
             model_catalog,
             account_identity,
             account_limits,
-            session_context,
-            session_goal,
-            session_todos,
-            session_tool_servers,
-            session_cache,
+            chat_context,
+            chat_goal,
+            chat_todos,
+            chat_tool_servers,
+            chat_cache,
             wait_read,
             provider_declared,
             provider_images,
@@ -157,8 +157,48 @@ impl Tables {
         )
     }
 
-    pub(super) fn listed(&mut self, level: &Level) -> Vec<Observation> {
-        self.each().iter().flat_map(|table| table.listed(level)).collect()
+    pub(super) fn listed(&self, level: &Level) -> Vec<Observation> {
+        // A hub subscription must never walk the workspaces or their chats.
+        let tables: &[&dyn AnyTable] = match level {
+            Level::Hub => &[
+                &self.repository_reach,
+                &self.github_owner_picture,
+                &self.github_repository,
+                &self.repository_unlinked,
+                &self.github_username,
+                &self.github_app_said,
+                &self.github_app_bot,
+                &self.installed_on,
+                &self.model_catalog,
+                &self.account_identity,
+                &self.provider_declared,
+            ],
+            Level::Workspace { id } => {
+                return [
+                    self.workspace_lines.at(id),
+                    self.workspace_changes.at(id),
+                    self.workspace_pull_request.at(id),
+                    self.workspace_pull_request_detail.at(id),
+                    self.workspace_repository_unseen.at(id),
+                    self.workspace_branches.at(id),
+                    self.workspace_worker_build.at(id),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+            }
+            Level::Reference { reference } => return self.referenced.at(reference).into_iter().collect(),
+            Level::Chat { .. } => &[
+                &self.chat_context,
+                &self.chat_goal,
+                &self.chat_todos,
+                &self.chat_tool_servers,
+                &self.chat_cache,
+                &self.wait_read,
+            ],
+            Level::Proposal { .. } | Level::Terminal { .. } | Level::Unknown => return Vec::new(),
+        };
+        tables.iter().flat_map(|table| table.listed(level)).collect()
     }
 
     pub(super) fn keep_of(&mut self, gone: Gone<'_>) -> bool {

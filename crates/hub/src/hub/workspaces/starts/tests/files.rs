@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
 use protocol::event::EventBody;
-use protocol::model::{AgentKind, AttachmentId, Follow, FollowEnd, Session, WorkspaceId};
+use protocol::model::{AgentKind, AttachmentId, Follow, FollowEnd, WorkspaceId};
 use protocol::prompt::PromptFrom;
 
 use super::starting::{asking, followed, given_a_prompt, left_ready, log, start, started_one, told, workspaces};
@@ -14,7 +14,7 @@ use crate::attachment_files::FileFor;
 use crate::hub::Hub;
 use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
 use crate::hub::workspaces::StartWorkspace;
-use crate::store::PendingStart;
+use crate::store::{Chat, PendingStart};
 
 pub(super) const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
 
@@ -41,12 +41,12 @@ pub(super) fn start_folders(dir: &Path) -> Vec<String> {
 }
 
 /// Whether the hub has the bytes of `id` in `chat`'s folder.
-pub(super) fn in_chats_folder(dir: &Path, chat: &Session, id: &str) -> bool {
+pub(super) fn in_chats_folder(dir: &Path, chat: &Chat, id: &str) -> bool {
     dir.join("attachments").join(chat.id.as_str()).join(id).exists()
 }
 
 /// As [`left_ready`], with the start carrying `files`, whose bytes are in its folder.
-pub(super) async fn left_ready_carrying(hub: &Arc<Hub>, asking: &Session, files: Vec<NewAttachment>) -> Follow {
+pub(super) async fn left_ready_carrying(hub: &Arc<Hub>, asking: &Chat, files: Vec<NewAttachment>) -> Follow {
     let records = files.iter().map(|file| file.attachment.clone()).collect();
     let follow = left_ready(hub, asking, |start| PendingStart { files: records, ..start }).await;
     let kept_for = FileFor::Start(followed(&follow));
@@ -57,7 +57,7 @@ pub(super) async fn left_ready_carrying(hub: &Arc<Hub>, asking: &Session, files:
 }
 
 /// The names of the files the prompt recorded in `chat` carries, with who it's from.
-fn carried(hub: &Hub, chat: &Session) -> Vec<(Vec<String>, PromptFrom)> {
+fn carried(hub: &Hub, chat: &Chat) -> Vec<(Vec<String>, PromptFrom)> {
     let prompts = log(hub, &chat.id).into_iter().filter_map(|event| {
         let EventBody::UserPrompt { prompt, from, .. } = event.body else { return None };
         Some((prompt.files.into_iter().map(|file| file.name).collect(), from))
@@ -66,7 +66,7 @@ fn carried(hub: &Hub, chat: &Session) -> Vec<(Vec<String>, PromptFrom)> {
 }
 
 /// What [`shot_and_log`] puts in the worktree of `chat`'s workspace.
-async fn both_in_the_worktree(hub: &Arc<Hub>, chat: &Session) -> [(String, Vec<u8>); 2] {
+async fn both_in_the_worktree(hub: &Arc<Hub>, chat: &Chat) -> [(String, Vec<u8>); 2] {
     let worktree = hub.workspace(&chat.workspace_id).await.unwrap().path.unwrap();
     let at = |name: &str| format!("{worktree}/.context/attachments/{name}");
     [(at("error.png"), PNG.to_vec()), (at("parser.log"), b"panic\n".to_vec())]
@@ -82,7 +82,7 @@ async fn a_starts_files_reach_its_chats_agent_with_its_prompt_and_the_hub_keeps_
     let answer = start(&hub, &chat, carrying(shot_and_log(), "toolu_1")).await.unwrap();
     let (started, _) = given_a_prompt(&hub, &asked, &started_one(&answer)).await;
 
-    let from_the_chat = PromptFrom::Session { session: chat.id.clone() };
+    let from_the_chat = PromptFrom::Chat { chat: chat.id.clone() };
     assert_eq!(carried(&hub, &started), [(vec!["error.png".to_string(), "parser.log".to_string()], from_the_chat)]);
     assert_eq!(asked.files_given(&started.id).await, both_in_the_worktree(&hub, &started).await);
     assert_eq!(start_folders(dir.path()), [] as [String; 0], "the start's folder goes once its prompt is queued");
@@ -164,6 +164,7 @@ async fn a_start_asked_again_by_a_new_request_finds_the_first_even_if_the_files_
     let params =
         json!({"name":"start_workspace","arguments":{"prompt":"Fix the parser","files":["error.png","parser.log"]}});
     let retry = ForwardMcp {
+        turn: None,
         question_run: None,
         headers: headers("tools/call", Some("start_workspace")),
         body: String::from_utf8(offering_tasks("tools/call", &params)).unwrap(),
@@ -205,7 +206,7 @@ async fn a_hub_carries_on_a_start_whose_chat_it_gave_the_files_already() {
     let follow = left_ready_carrying(&hub, &chat, shot_and_log()).await;
     let given = its_chat(&hub, &follow).await;
     for NewAttachment { attachment, data } in shot_and_log() {
-        hub.attachment_files.write(&FileFor::Session(given.id.clone()), &attachment.id, data.into_vec()).await.unwrap();
+        hub.attachment_files.write(&FileFor::Chat(given.id.clone()), &attachment.id, data.into_vec()).await.unwrap();
     }
 
     hub.clone().carry_on_starts().await;
@@ -218,10 +219,10 @@ async fn a_hub_carries_on_a_start_whose_chat_it_gave_the_files_already() {
 }
 
 /// The chat of the start `follow` follows, made and kept as the start's, as the hub does once the workspace is ready.
-pub(super) async fn its_chat(hub: &Arc<Hub>, follow: &Follow) -> Session {
+pub(super) async fn its_chat(hub: &Arc<Hub>, follow: &Follow) -> Chat {
     let workspace = followed(follow);
-    let chat = hub.session_ensure(workspace.clone(), AgentKind::Claude).await.unwrap();
-    hub.store.start_chat_made(&workspace, &follow.id, &chat.id).unwrap().expect("its start").session
+    let chat = crate::hub::tests::chats(hub).ensure_open(workspace.clone(), AgentKind::Claude).await.unwrap().unwrap();
+    hub.store.start_chat_made(&workspace, &follow.id, &chat).unwrap().expect("its start")
 }
 
 #[tokio::test]
@@ -242,8 +243,11 @@ async fn a_start_whose_files_the_hub_no_longer_has_sends_nothing_and_ends_its_fo
     );
     assert_eq!(news, [said]);
     assert_eq!(hub.store.follow(&follow.id).unwrap().ended.map(|ended| ended.how), Some(FollowEnd::PromptNotTaken));
-    let made = hub.store.list_sessions(&id).unwrap();
-    assert!(made.iter().all(|chat| chat.queued.is_empty() && asked.prompts_given(&chat.id).is_empty()));
+    let made = hub.store.chats(&id).unwrap();
+    assert!(
+        made.iter()
+            .all(|chat| hub.store.queued(&chat.id).unwrap().is_empty() && asked.prompts_given(&chat.id).is_empty())
+    );
     assert!(made.iter().all(|chat| !in_chats_folder(dir.path(), chat, "a-shot")), "what it was given goes");
     assert_eq!(start_folders(dir.path()), [] as [String; 0]);
 }

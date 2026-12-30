@@ -29,7 +29,7 @@ impl Hub {
         };
         let gate = self.worker_gate(&workspace.id);
         let mut cleared = gate.lock().await;
-        let current = self.worker_v7.held(&workspace.instance_id);
+        let current = self.worker_v8.held(&workspace.instance_id);
         if current.is_some_and(|current| Arc::ptr_eq(&current, link)) {
             self.stop_and_clear(workspace, provider.as_ref(), &mut cleared).await;
         }
@@ -44,11 +44,11 @@ impl Hub {
     ) {
         // Until it's gone, so a stop dropped partway leaves the next worker to clear the instance first.
         *cleared = false;
-        if let Some(link) = self.worker_v7.held(&workspace.instance_id) {
+        if let Some(link) = self.worker_v8.held(&workspace.instance_id) {
             jobs::step(format!("stopping {link}"));
             self.stop_link(&link, Instant::now() + self.timers.shutdown_grace).await;
         }
-        self.retire_worker_v7(&workspace.instance_id);
+        self.retire_worker_v8(&workspace.instance_id);
         *cleared = self.clear_instance(provider, &workspace.instance_id).await;
         if *cleared {
             self.work_ended_with_worker(&workspace.id).await;

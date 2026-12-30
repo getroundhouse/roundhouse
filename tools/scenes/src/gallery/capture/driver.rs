@@ -33,8 +33,6 @@ pub(super) struct Driver {
     pub(super) hub: HubSource,
     /// Keeps the live in-memory hub alive until the app's window has closed.
     pub(super) live_hub: Option<TestHub>,
-    // Goes at client protocol 7. Legacy settings fixtures have no transcript service.
-    pub(super) client_six: bool,
     /// Keeps the scene's client runtime alive until the driver drops.
     pub(super) _runtime: client_dial::ClientRuntime,
 }
@@ -55,15 +53,13 @@ impl Driver {
                 v.select(id, cx);
             });
         });
-        let client_six = self.client_six;
         self.wait("the chat, the sidebar of changes and the pull request to load", |view, cx| {
             selected_pane(view).is_some_and(|pane| {
                 let pane = pane.read(cx);
-                let ready = client_six
-                    || pane.transcript().is_some_and(|t| {
-                        let chat = t.read(cx);
-                        chat.window_ready() && chat.log().outline_ready()
-                    });
+                let ready = pane.transcript().is_some_and(|t| {
+                    let chat = t.read(cx);
+                    chat.window_ready() && chat.log().outline_ready()
+                });
                 ready && sidebar_loaded(pane, cx) && pane.pull_request() != Lookup::Looking
             })
         });
@@ -183,7 +179,7 @@ impl Driver {
             Step::OpenSetupLog => self.open_setup_log(),
             Step::OpenBuildActions => self.open_build_actions(),
             Step::OpenProvider(label) => self.open_provider(label),
-            Step::SavedHubs(_) | Step::Checkout(_) | Step::ClientSeven | Step::ClientSix => {}
+            Step::SavedHubs(_) | Step::Checkout(_) => {}
         }
     }
 

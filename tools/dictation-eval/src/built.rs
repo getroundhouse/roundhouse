@@ -1,7 +1,8 @@
 use client_core::hints::{Around, Field, Workspace};
 use client_core::records::{HubRecords, InWorkspace};
-use client_core::session_log::SessionLog;
+use client_core::transcript_log::TranscriptLog;
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
+use protocol::client::chat_lists::{WorkspaceIndex, WorkspaceRow};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures;
 use protocol::model::{Place, Project, ProposalOption, ProposalQuestion, Proposed, PullRequestSaid, Records, Rev, Seq};
@@ -14,7 +15,7 @@ pub(crate) struct Built<'c> {
     case: &'c Case,
     shown: Option<InWorkspace>,
     pull_request: Option<PullRequestSaid>,
-    chat: Option<SessionLog>,
+    chat: Option<TranscriptLog>,
     question: Option<Question>,
     proposal: Option<Proposed>,
 }
@@ -96,7 +97,8 @@ fn in_workspace(case: &WorkspaceCase) -> InWorkspace {
     workspace.project_id = "r1".into();
     let repo = Project { name: case.repo.clone(), rev: Rev::new(1), ..fixtures::project("r1") };
     let mut records = HubRecords::default();
-    records.apply_list(Records { projects: vec![repo], workspaces: vec![workspace], ..Records::default() });
+    records.apply_list(Records { projects: vec![repo], ..Records::default() });
+    records.apply_workspaces(WorkspaceIndex { workspaces: vec![WorkspaceRow::from(&workspace).into()] }.into());
     records.snapshot().in_workspace(&"w1".into()).unwrap_or_else(|| unreachable!("the workspace was just listed"))
 }
 
@@ -106,8 +108,8 @@ fn pull_request(title: &str) -> PullRequestSaid {
     said
 }
 
-fn chat(entries: &[ChatEntry]) -> SessionLog {
-    let mut log = SessionLog::new(Place::default());
+fn chat(entries: &[ChatEntry]) -> TranscriptLog {
+    let mut log = TranscriptLog::new(Place::default());
     let mut seq = Seq::default();
     let mut record = |body| {
         seq = seq.next();

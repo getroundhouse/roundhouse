@@ -1,5 +1,6 @@
 //! What the hub keeps as it carries a start on: its chat, then its prompt, each written only while the start is there.
 
+use protocol::client::related_records::{Start, Target};
 use protocol::model::Seq;
 use protocol::prompt::PromptFrom;
 
@@ -11,12 +12,17 @@ fn its_chat_is_kept_as_the_starts_and_as_started_by_whoever_started_the_workspac
     let dir = tempfile::tempdir().unwrap();
     let store = started(dir.path());
     with_a_chat(&store);
+    let caller = "s".into();
+    let starts = store.watch_starts(&caller);
 
     let kept = store.start_chat_made(&lisbon_id(), &"f".into(), &chat()).unwrap().expect("its start is there");
 
-    assert_eq!(kept.session.started_by, lisbon().started_by);
-    assert_eq!(store.get_session(&chat()).unwrap().session.started_by, lisbon().started_by);
-    assert_eq!(pending(&store).and_then(|start| start.session), Some(chat()));
+    assert_eq!(kept.started_by, lisbon().started_by);
+    assert_eq!(store.chat(&chat()).unwrap().started_by, lisbon().started_by);
+    assert_eq!(pending(&store).and_then(|start| start.chat), Some(chat()));
+    assert!(starts.has_changed().unwrap());
+    let destination = Start { call: "toolu_f".into(), target: Target::Workspace(lisbon_id()) };
+    assert_eq!(store.list_related_records(&caller).unwrap().starts, [destination]);
 }
 
 /// From the chat that asked for it, under the ID that finds its follow, in the commit that clears what the start would
@@ -31,10 +37,10 @@ fn its_prompt_goes_from_the_asking_chat_as_what_the_start_would_send_is_cleared(
 
     assert!(sent);
     assert_eq!(judged.chats, [chat()].into(), "its own task doesn't know yet");
-    let [prompt] = store.saved_session(&chat()).unwrap().queue.try_into().unwrap();
+    let [prompt] = store.saved_schedule(&chat()).unwrap().queue.try_into().unwrap();
     assert_eq!((prompt.id, prompt.disposition), (start().prompt_id(), Disposition::Pending));
     assert_eq!(prompt.prompt.text, "Make the build faster");
-    assert_eq!(prompt.from, PromptFrom::Session { session: "s".into() });
+    assert_eq!(prompt.from, PromptFrom::Chat { chat: "s".into() });
     assert_eq!(pending(&store), None);
 }
 
@@ -51,7 +57,7 @@ fn nothing_is_kept_for_a_start_that_has_gone_or_isnt_the_follows() {
     let sent = store.send_start_prompt(&lisbon_id(), &"f".into()).unwrap().0;
 
     assert!(!another && chat_kept.is_none() && !sent);
-    assert_eq!(store.get_session(&chat()).unwrap().session.started_by, lisbon().started_by, "as it was kept");
+    assert_eq!(store.chat(&chat()).unwrap().started_by, lisbon().started_by, "as it was kept");
     assert!(store.read_events(&chat(), Seq::FIRST, 10, u64::MAX, false).unwrap().is_empty());
 }
 
@@ -69,4 +75,21 @@ fn a_start_is_carried_on_by_the_next_hub_once_its_workspace_is_ready_and_until_i
     let sent = store.ready_starts().unwrap();
 
     assert_eq!((making, ready, sent), (vec![], vec![lisbon_id()], vec![]));
+}
+
+#[test]
+fn a_start_cannot_send_to_an_agent_that_replaced_the_one_it_claimed() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = started(dir.path());
+    with_its_chat(&store);
+    store
+        .holding_writes()
+        .execute("UPDATE chat_execution SET agent='codex' WHERE chat_id=?", [chat().as_str()])
+        .unwrap();
+
+    let result = store.send_start_prompt(&lisbon_id(), &"f".into());
+
+    assert!(matches!(result, Err(crate::store::StoreError::NotFound { .. })));
+    assert!(store.saved_schedule(&chat()).unwrap().queue.is_empty());
+    assert!(pending(&store).is_some(), "the caller can still end the follow");
 }

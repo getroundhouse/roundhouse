@@ -1,93 +1,96 @@
-//! What a client is told as it follows the real hub's records and a session's log, and what it's told once it stops.
+//! Following changes on a separate connection keeps command replies out of the copy.
 
-use client_core::records::{HubRecords, Snapshot};
-use client_core::{RecordsFeed, Subscription, SubscriptionItem};
-use protocol::capability::settings::Settings;
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{AgentKind, DiffSide, Level, Rev, Seq, SessionId, SessionStatus};
+use client_core::RecordsFeed;
+use protocol::client::chat_controls::ChatStatus;
+use protocol::model::{DiffSide, Level, NewWorkspaceDraftToKeep};
+use protocol::terminal::TerminalSize;
 use test_hub::TestHub;
 
-fn turn_ended(hub: &TestHub, chat: &SessionId) -> bool {
-    hub.session(chat).is_some_and(|session| session.status == SessionStatus::Idle && session.reply_seq.get() > 0)
-}
-
-/// The session's events, through the turn's end.
-fn events_through_the_turn(followed: &Subscription) -> Vec<SessionEvent> {
-    let mut events = Vec::new();
-    while !events.iter().any(|event: &SessionEvent| matches!(event.body, EventBody::TurnEnded { .. })) {
-        match followed.items.recv_timeout(waiting::LIMIT) {
-            Ok(SubscriptionItem::Event(event)) => events.push(*event),
-            Ok(_) => {}
-            Err(error) => panic!("the session's events through its turn, with {events:?} so far: {error}"),
-        }
-    }
-    events
-}
-
-#[test]
-fn a_dropped_subscription_is_followed_no_more_and_its_connection_carries_on() {
-    let hub = TestHub::scripted();
-    let project = hub.project("aspen");
-    let workspace = hub.workspace(&project, "elm");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
-    let following = hub.following();
-    let client = hub.connect("test").unwrap();
-    let followed = || following.count(|level| *level == Level::Session { id: chat.clone() });
-    let first = client.follow_session(&chat, Seq::new(1)).unwrap();
-    waiting::thread::wait("the hub to count the follow", || followed() == 1);
-
-    drop(first);
-
-    waiting::thread::wait("the hub to stop following the session", || followed() == 0);
-    hub.queue_turn(|mut turn| async move {
-        turn.say("hello");
-    });
-    client.session_prompt(&chat, "hello", None).unwrap();
-    waiting::thread::wait("the turn to end", || turn_ended(&hub, &chat));
-    let again = client.follow_session(&chat, Seq::new(1)).unwrap();
-    let (followed, log) = (events_through_the_turn(&again), hub.events_from(&chat, Seq::default()));
-    assert_eq!(followed, log[..followed.len()], "the log from its start");
-}
-
-/// The copy is on a separate connection from the calls that make the changes, so only what the hub tells it, and none
-/// of the replies to those calls, can bring it the changes.
 #[test]
 fn a_client_copy_of_the_records_keeps_up_with_what_the_hub_lists() {
     let hub = TestHub::scripted();
     let project = hub.project("aspen");
-    let workspace = hub.workspace(&project, "elm");
     let client = hub.connect("test").unwrap();
-    let feed = RecordsFeed::start(&hub.connect("the copy").unwrap());
-    waiting::thread::wait("the copy to follow", || feed.connected());
+    let copy = hub.connect("the copy").unwrap();
+    let feed = RecordsFeed::start(&copy);
+    waiting::thread::wait("the copy to follow", || feed.connected() && feed.snapshot().workspaces_loaded());
 
-    let session = client.session_create(&workspace, AgentKind::Claude, Settings::default(), None).unwrap();
+    let draft = NewWorkspaceDraftToKeep { project_id: Some(project), ..Default::default() };
+    let made = test_hub::create_from_draft(&client, draft).unwrap();
+    let workspace = made.workspace.id;
+    let _following = feed.follow_workspace(&workspace);
+    waiting::thread::wait("the first detail", || feed.snapshot().workspace_detail(&workspace).is_some());
     hub.queue_turn(|mut turn| async move {
         turn.say("hello");
     });
-    client.session_prompt(&session.id, "hello", None).unwrap();
-    waiting::thread::wait("the turn to end", || turn_ended(&hub, &session.id));
+    client.chat_prompt(&made.first_chat, "hello", None).unwrap();
+    waiting::thread::wait("the turn to end", || {
+        test_hub::chat_meta(&client, &made.first_chat).reading.reply_seq.get() > 0
+            && test_hub::listed_chat(&client, &made.first_chat).activity.status == ChatStatus::Idle
+    });
     let kept = client.comment_add(&workspace, "a.txt", DiffSide::New, 1, "Kept", None).unwrap();
     let removed = client.comment_add(&workspace, "a.txt", DiffSide::New, 2, "Removed", None).unwrap();
+    waiting::thread::wait("both comments", || feed.snapshot().comments(&workspace).len() == 2);
     client.comment_delete(&removed.id).unwrap();
 
-    // A session's newest event and each record's revision move without a notice, so they're left out.
-    let shown = |records: &Snapshot| {
-        let mut workspaces = records.workspaces().to_vec();
-        let mut sessions: Vec<_> = workspaces.iter().map(|w| records.sessions(&w.id).to_vec()).collect();
-        for session in sessions.iter_mut().flatten() {
-            (session.last_seq, session.updated_at_ms, session.rev) = (Seq::default(), 0, Rev::default());
-        }
-        for workspace in &mut workspaces {
-            workspace.rev = Rev::default();
-        }
-        let comments: Vec<_> = workspaces.iter().map(|w| records.comments(&w.id).to_vec()).collect();
-        (records.projects().to_vec(), workspaces, sessions, comments)
-    };
-    let listed = || {
-        let mut listed = HubRecords::default();
-        listed.apply_list(client.records().unwrap());
-        shown(&listed.snapshot())
-    };
-    waiting::thread::wait("the copy to match a list", || shown(&feed.snapshot()) == listed());
+    waiting::thread::wait("the copy to match a list", || {
+        let snapshot = feed.snapshot();
+        snapshot.projects() == client.records().unwrap().projects
+            && snapshot.workspaces() == test_hub::listed_workspaces(&client).workspaces
+            && snapshot.comments(&workspace) == test_hub::listed_comments(&client, &workspace)
+    });
     assert_eq!(feed.snapshot().comments(&workspace), [kept]);
+}
+
+#[test]
+fn a_hidden_terminal_tab_follows_shells_without_requesting_workspace_detail() {
+    let hub = TestHub::new();
+    let project = hub.project("aspen");
+    let workspace = hub.workspace(&project, "elm");
+    let client = hub.connect("test").unwrap();
+    let feed = RecordsFeed::start(&client);
+    let tab = feed.follow_terminals(&workspace);
+    waiting::thread::wait("the empty terminal list", || feed.snapshot().terminals_loaded(&workspace));
+    assert!(feed.snapshot().terminals(&workspace).is_empty());
+
+    let terminal = hub.terminal(&workspace, TerminalSize { cols: 80, rows: 24 }, b"hello");
+    waiting::thread::wait("the new shell", || {
+        feed.snapshot().terminals(&workspace).iter().any(|shell| shell.id == terminal)
+    });
+    let snapshot = feed.snapshot();
+    assert_eq!(snapshot.terminals(&workspace), test_hub::listed_terminals(&client, &workspace));
+    assert!(snapshot.workspace_detail(&workspace).is_none());
+    assert!(!hub.following().any(|level| matches!(level, Level::Workspace { .. })));
+    assert_eq!(hub.asked().count("Workspaces.detail"), 0);
+    drop(tab);
+    waiting::thread::wait("the last tab to release the list", || !feed.snapshot().terminals_loaded(&workspace));
+}
+
+#[test]
+fn skipping_setup_reaches_the_pane_while_the_directory_still_shows_it_running() {
+    use protocol::client::workspaces::WorkspacesClient;
+    use protocol::model::SetupStatus;
+
+    let hub = TestHub::new();
+    let id = hub.workspace(&hub.project("aspen"), "elm");
+    let client = hub.connect("desktop").unwrap();
+    let feed = RecordsFeed::start(&client);
+    let pane = feed.follow_workspace(&id);
+    let detail = || feed.snapshot().workspace_detail(&id).and_then(|d| d.running_setup);
+    let status = || feed.snapshot().workspace(&id).map(|w| w.setup);
+    waiting::thread::wait("the pane", || feed.snapshot().workspace_detail(&id).is_some());
+    test_hub::block_on(hub.hub().seed_setup(&id)).unwrap();
+    waiting::thread::wait("the running script", || detail().is_some() && status() == Some(SetupStatus::Running));
+    let shown = detail().unwrap();
+    assert!(!shown.skipping);
+
+    client.send(|api: WorkspacesClient| api.skip_setup(id.clone(), shown.attempt)).wait().unwrap().unwrap();
+    waiting::thread::wait("the pane to show the skip", || detail().is_some_and(|setup| setup.skipping));
+    assert_eq!(status(), Some(SetupStatus::Running));
+    test_hub::block_on(hub.hub().seed_setup_exit(&id, 0)).unwrap();
+    waiting::thread::wait("the script to stop", || {
+        detail().is_none() && status() == Some(SetupStatus::Failed { code: None })
+    });
+    drop(pane);
+    waiting::thread::wait("the pane to release setup", || feed.snapshot().workspace_detail(&id).is_none());
 }

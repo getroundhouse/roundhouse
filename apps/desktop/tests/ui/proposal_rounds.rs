@@ -202,7 +202,7 @@ fn a_link_in_the_note_edits_as_one_and_goes_with_the_answer_as_an_address(cx: &m
     ui.click("choose-0-0");
     ui.click("proposal-note");
     let view = ui.cx.read_entity(&ui.pane().unwrap(), |pane, _| pane.proposal_tab_view()).unwrap();
-    let link = protocol::link::Link::Session(chat.clone()).to_string();
+    let link = protocol::link::Link::Chat(chat.clone()).to_string();
     ui.paste_text(&format!("See {link}"));
     ui.press("backspace");
     assert_eq!(ui.cx.read_entity(&view, ProposalView::note_text), "See ");

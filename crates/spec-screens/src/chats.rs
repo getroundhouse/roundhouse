@@ -159,6 +159,12 @@ fn writing(message: &str, kind: BlockKind, text: &str) -> Tail {
     }
 }
 
+/// A pending approval for a sidebar row without adding a prompt to transcript search.
+pub fn sidebar_approval() -> Vec<EventBody> {
+    let call = Call::Command(fixtures::typed_command("cargo clean"));
+    vec![approval_request("cleanup", Asks::Call { call }).into()]
+}
+
 /// Waiting for someone to allow a command.
 pub fn approval() -> Vec<EventBody> {
     let mut events = looked_around();
@@ -278,7 +284,7 @@ pub fn looked_around() -> Vec<EventBody> {
             EventBody::AgentInit {
                 launch_only: false,
                 recovered: false,
-                agent_session_id: None,
+                agent_conversation_id: None,
                 model: Some("claude-opus".to_string()),
                 cwd: Some("/workspaces/aspen".to_string()),
                 mode: Some(protocol::fixtures::full_access()),

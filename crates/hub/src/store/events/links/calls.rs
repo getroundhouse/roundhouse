@@ -15,7 +15,7 @@ impl Index<'_> {
             VALUES (?,?,?,?,?,?,?)",
             )?
             .execute(params![
-                self.session,
+                self.chat,
                 seq_column(call.at.seq),
                 call.at.member,
                 id.as_str(),
@@ -31,7 +31,7 @@ impl Index<'_> {
             return Ok(None);
         }
         let mut query = self.db.prepare_cached(&lookup())?;
-        let mut rows = query.query(params![self.session, id.as_str()])?;
+        let mut rows = query.query(params![self.chat, id.as_str()])?;
         let Some(row) = rows.next()? else { return Ok(None) };
         let c = Site::at(0);
         let at = Occurrence { seq: seq_of(row, c.seq)?, member: row.at(c.member)? };
@@ -53,12 +53,12 @@ impl Index<'_> {
         let interrupted = self
             .db
             .prepare_cached(INTERRUPTED)?
-            .query_row(params![self.session, seq_column(from), seq_column(source)], OneValue::read::<bool>)?;
+            .query_row(params![self.chat, seq_column(from), seq_column(source)], OneValue::read::<bool>)?;
         if interrupted {
             return Ok(false);
         }
         let mut ids = self.db.prepare_cached(CONVERSATION)?;
-        let mut at = |seq| ids.query_row(params![self.session, seq_column(seq)], OneValue::read::<String>).optional();
+        let mut at = |seq| ids.query_row(params![self.chat, seq_column(seq)], OneValue::read::<String>).optional();
         Ok(at(from)?.zip(at(source)?).is_none_or(|(a, b)| a == b))
     }
 }
@@ -81,7 +81,7 @@ const INTERRUPTED: &str = "SELECT EXISTS(
 )";
 
 fn lookup() -> String {
-    // Without the index SQLite can scan every earlier call in the session for each return.
+    // Without the index SQLite can scan every earlier call in the chat for each return.
     format!(
         "SELECT {} FROM transcript_calls c INDEXED BY calls_by_id
          CROSS JOIN events e ON e.session_id=c.session_id AND e.seq=c.seq
@@ -93,12 +93,12 @@ fn lookup() -> String {
 #[cfg(test)]
 mod tests {
     use crate::store::events::tests::plans::plan;
-    use crate::store::tests::store_with_session;
+    use crate::store::tests::store_with_chat;
 
     #[test]
-    fn lookup_reads_only_the_named_call_in_one_session() {
+    fn lookup_reads_only_the_named_call_in_one_chat() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         for (sql, index) in [
             (super::lookup(), "calls_by_id (session_id=? AND call=?)"),
             (super::CONVERSATION.into(), "conversation_ids (session_id=? AND run=? AND seq<?)"),

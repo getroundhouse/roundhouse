@@ -18,7 +18,7 @@ use crate::error::internal;
 use crate::store::{Made, Store, StoreError, WorkspacePlacement};
 
 pub(in crate::hub) struct WorkspaceToMake {
-    /// `None` for the hub to choose one.
+    /// Image setup leaves this to the hub and can replay with only its request ID.
     pub workspace_id: Option<WorkspaceId>,
     pub project_id: ProjectId,
     pub section: Option<protocol::model::SectionId>,
@@ -129,10 +129,8 @@ impl Hub {
         (workspace_id, client_request_id): (Option<WorkspaceId>, Option<ClientRequestId>),
         first_chat: Option<AgentKind>,
     ) -> Result<Made<Workspace>, ApiError> {
-        let mut workspace = self.unmade_workspace(repository, provider_name, StartedBy::Person).await?;
-        if let Some(id) = workspace_id {
-            workspace.id = id;
-        }
+        let id = workspace_id.unwrap_or_else(|| new_id().into());
+        let workspace = self.unmade_workspace(id, repository, provider_name, StartedBy::Person).await?;
         let placement = placement.clone();
         let inserting = move |store: &Store, record: &Workspace| {
             store.insert_workspace_in(record, &placement, client_request_id.as_ref(), section.as_ref())
@@ -150,13 +148,14 @@ impl Hub {
     /// A new workspace of `repository`'s, being made, before it's named.
     pub(super) async fn unmade_workspace(
         &self,
+        id: WorkspaceId,
         repository: &Repository,
         provider_name: &ProviderName,
         started_by: StartedBy,
     ) -> Result<Workspace, ApiError> {
         let now = self.now_ms();
         Ok(Workspace {
-            id: new_id().into(),
+            id,
             repository_id: Some(repository.id.clone()),
             project_id: repository.project_id.clone(),
             name: String::new(),

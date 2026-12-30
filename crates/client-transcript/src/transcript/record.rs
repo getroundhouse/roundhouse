@@ -4,7 +4,8 @@ use client_core::records::{Snapshot, subagent_named};
 use client_core::tool_servers::ToolServerNames;
 use client_ui::LiveChip;
 use gpui_kit::Context;
-use protocol::model::{AgentDescription, Seq, Session, Subagent};
+use protocol::client::chat_controls::ChatControlState;
+use protocol::model::{AgentDescription, Seq, Subagent};
 
 use super::at_work::{AtWork, tick};
 use super::{Transcript, TranscriptEvent};
@@ -30,25 +31,27 @@ impl Transcript {
         true
     }
 
-    /// Each is taken only if it changed, so a client can call this whenever its records do. The subagent tab's
-    /// transcript takes whether it's at work from its subagent's record, and what that has in the background from the
-    /// chat's.
+    /// Each is taken only if it changed, so a client can call this whenever its records do.
     pub fn records_changed(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
+        if self.reader.active().is_none() {
+            return;
+        }
         self.caught_up_again(cx);
-        let id = self.session_id.clone();
-        let session = records.session(&id);
-        if self.model.borrow().alone.is_none()
-            && let Some(session) = session
-        {
-            self.set_session(records, session, cx);
-            self.sync_questions(records, session, cx);
+        let id = self.chat_id.clone();
+        let chat = self.chat.clone();
+        let chat = chat.as_ref();
+        if self.model.borrow().alone.is_none() {
+            self.set_chat(records, chat, cx);
+            if let Some(meta) = self.meta.clone() {
+                self.sync_questions(records, &meta, cx);
+            }
         }
         self.set_subagents(records.subagents(&id), cx);
-        self.follow_the_subagent(session, cx);
         self.set_proposals(records.proposals(&id), cx);
         self.set_replies_heard(records.replies_heard(&id), cx);
-        self.set_tool_servers(&records.tool_server_names(&id), cx);
+        self.set_tool_servers(&records.tool_server_names(chat), cx);
         self.set_chips(records, cx);
+        self.work_changed(cx);
         self.set_starts(records, cx);
         self.references.links.records_changed(records, cx);
         if let Some(panel) = self.question() {
@@ -62,8 +65,8 @@ impl Transcript {
             if self.outline.names_changed(&m.records, records) {
                 cx.notify();
             }
-            let worktree_changed = m.records.workspace(&self.workspace_id).and_then(|w| w.path.as_deref())
-                != records.workspace(&self.workspace_id).and_then(|w| w.path.as_deref());
+            let worktree_changed = m.records.workspace_detail(&self.workspace_id).and_then(|w| w.path.as_deref())
+                != records.workspace_detail(&self.workspace_id).and_then(|w| w.path.as_deref());
             m.records = records.clone();
             let mut drawn = m.chips_drawn.borrow_mut();
             let mut changed = Vec::new();
@@ -99,37 +102,47 @@ impl Transcript {
         cx.notify();
     }
 
-    pub fn set_session(&mut self, records: &Snapshot, session: &Session, cx: &mut Context<Self>) {
-        let agent_changed = self.set_agent(records.agents().of(session.agent), cx);
+    fn set_chat(&mut self, records: &Snapshot, chat: &ChatControlState, cx: &mut Context<Self>) {
+        let agent_changed = self.set_agent(records.agents().of(chat.agent.selection.agent), cx);
         // What the run claims, which rows are drawn by, changes as a run starts.
-        let run_changed = self.model.borrow().claims != session.agent_capabilities;
+        let run_changed = self.model.borrow().claims != chat.agent.capabilities;
         if run_changed {
-            self.model.borrow_mut().claims.clone_from(&session.agent_capabilities);
+            self.model.borrow_mut().claims.clone_from(&chat.agent.capabilities);
             self.list.all_out_of_date();
             cx.notify();
         }
         if agent_changed || run_changed {
             self.follow_requests(cx);
         }
-        let at_work = AtWork::of(records, session);
-        let replies = {
-            let mut m = self.model.borrow_mut();
-            if m.at_work == at_work {
-                return;
-            }
-            if m.at_work.working != at_work.working || m.at_work.cache != at_work.cache {
-                self.ticking = tick(&at_work, cx);
-            }
-            // The newest turn's line and card say what the cache holds, and an older one's say nothing of it.
-            let replies = [m.at_work.reply_seq, at_work.reply_seq];
-            task_lines::forget_gone(&at_work.background, &mut m.folds);
-            m.at_work = at_work;
-            replies
+    }
+
+    pub(super) fn work_changed(&mut self, cx: &mut Context<Self>) {
+        let mut model = self.model.borrow_mut();
+        let at_work = if let Some(id) = &model.alone {
+            let Some(subagent) = model.subagents.get(id) else { return };
+            AtWork::of_subagent(subagent, &self.background)
+        } else {
+            AtWork::of(&model.records, &self.chat, self.meta.as_deref(), &self.background)
         };
-        for reply in replies {
-            self.redraw(reply, cx);
+        if model.at_work == at_work {
+            return;
         }
-        // The rest is drawn in the last row, with the streaming tail.
+        let before = &model.at_work;
+        let cache_changed = before.cache != at_work.cache || before.reply_seq != at_work.reply_seq;
+        if before.working != at_work.working || cache_changed {
+            self.ticking = tick(&at_work, cx);
+        }
+        // Only the newest reply shows what the cache holds.
+        let replies = [before.reply_seq, at_work.reply_seq];
+        task_lines::forget_gone(&at_work.background, &mut model.folds);
+        model.at_work = at_work;
+        model.follow_chips();
+        drop(model);
+        if cache_changed {
+            for reply in replies {
+                self.redraw(reply, cx);
+            }
+        }
         self.redraw(Of::Tail, cx);
     }
 
@@ -206,22 +219,5 @@ impl Transcript {
             }
         }
         cx.notify();
-    }
-
-    fn follow_the_subagent(&mut self, session: Option<&Session>, cx: &mut Context<Self>) {
-        {
-            let mut m = self.model.borrow_mut();
-            let Some(subagent) = m.alone.as_ref().and_then(|alone| m.subagents.get(alone)) else { return };
-            let at_work = AtWork::of_subagent(subagent, session);
-            if m.at_work == at_work {
-                return;
-            }
-            if m.at_work.working != at_work.working {
-                self.ticking = tick(&at_work, cx);
-            }
-            task_lines::forget_gone(&at_work.background, &mut m.folds);
-            m.at_work = at_work;
-        }
-        self.redraw(Of::Tail, cx);
     }
 }

@@ -2,13 +2,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::attachment::Attachment;
 use crate::event::{Denied, TaskOutcome};
-use crate::model::{ModelName, Rev, Seq, SessionId, SubagentId, ToolUseId};
+use crate::model::{ChatId, ModelName, Rev, Seq, SubagentId, ToolUseId};
 
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Subagent {
     #[n(1)]
-    pub session_id: SessionId,
+    #[serde(rename = "session_id")]
+    pub chat_id: ChatId,
     #[n(2)]
     pub id: SubagentId,
     #[n(3)]

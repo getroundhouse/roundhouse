@@ -3,7 +3,9 @@ use serde_json::{Value, json};
 
 use super::fields::{chat_input, definition, sender, starter};
 use crate::hub::tools::mcp::proposals;
-use crate::hub::tools::mcp::schema::{choices, flag, link, nonempty, object, positive, text, timestamp, until};
+use crate::hub::tools::mcp::schema::{
+    choices, flag, link, nonempty, nonnegative, object, positive, text, timestamp, until,
+};
 
 pub(in crate::hub::tools::mcp::reads) fn chat() -> Value {
     definition(
@@ -114,11 +116,12 @@ fn approval() -> Value {
 
 fn queued() -> Value {
     json!({"oneOf":[
-        object(&["queued_prompt_id","from","text"], json!({
-            "queued_prompt_id":text(), "from":sender(), "text":text(), "files":nonempty(text()), "omitted_chars":positive()
+        object(&["queued_prompt_id","revision","from","text"], json!({
+            "queued_prompt_id":text(), "revision":nonnegative(), "from":sender(),
+            "text":text(), "files":nonempty(text()), "omitted_chars":positive()
         })),
-        object(&["queued_prompt_id","from","kind"], json!({
-            "queued_prompt_id":text(), "from":sender(), "kind":choices(&["compaction"])
+        object(&["queued_prompt_id","revision","from","kind"], json!({
+            "queued_prompt_id":text(), "revision":nonnegative(), "from":sender(), "kind":choices(&["compaction"])
         }))
     ]})
 }

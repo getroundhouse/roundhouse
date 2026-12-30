@@ -2,8 +2,8 @@
 
 use gpui_kit::px;
 use look::Region;
-use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorktreeFiles};
-use test_hub::TestHub;
+use protocol::model::{CommitId, FileContents, GitDiff, WorktreeFiles};
+use test_hub::{TestHub, Turn};
 
 use super::super::steps::Target;
 use super::super::worktree::{SHOT_HEIGHT, png};
@@ -67,7 +67,7 @@ const BEFORE: &str = "pub fn rows(lines: usize, context: usize) -> usize {
 fn deep() -> TestHub {
     let hub = TestHub::new();
     let focus = worlds::sidebar(&hub);
-    hub.chat(&focus, SessionStatus::Idle, vec![]);
+    hub.chat(&focus, Turn::Idle, vec![]);
     hub.set_worktree(WorktreeFiles {
         paths: [PICTURE, SOURCE, NOTES].map(String::from).to_vec(),
         folders: vec![],

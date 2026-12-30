@@ -1,26 +1,25 @@
 use protocol::capability::settings::Effort;
-use protocol::client::ErrorCode;
 use protocol::fixtures::plan_mode;
 use protocol::link::Link;
-use protocol::model::{DraftToKeep, GitFile, GitStatus, SessionId, WorkspaceStatus};
-use protocol::prompt::{ModelSelection, Prompt};
+use protocol::model::{ChatId, DraftToKeep, GitFile, GitStatus, WorkspaceStatus};
+use protocol::prompt::Prompt;
 use serde_json::json;
 use test_worker::WorkerAnswer;
 
 use super::support::{Server, problem};
 use super::*;
-use crate::scheduling::{SessionControl, Timing};
+use crate::scheduling::{ScheduleControl, Timing};
+use crate::store::tests::{chat_meta, control_state};
 
-fn another_chat() -> (Server, SessionId, String) {
+fn another_chat() -> (Server, ChatId, String) {
     let server = Server::new();
     let id = server.foreign_chat().id;
-    let link = Link::Session(id.clone()).to_string();
+    let link = Link::Chat(id.clone()).to_string();
     (server, id, link)
 }
 
-async fn send(server: &Server, id: &SessionId, timing: Timing) {
-    let chat = server.hub.session_get(id.clone()).await.unwrap();
-    let prompt = Prompt::new("work").with_selection(ModelSelection::execution(&chat));
+async fn send(server: &Server, id: &ChatId, timing: Timing) {
+    let prompt = Prompt::new("work").with_selection(server.hub.store.chat_selection(id).unwrap());
     server.hub.submit_prompt(id.clone(), crate::hub::new_id().into(), prompt, timing, None).await.unwrap();
 }
 
@@ -84,25 +83,27 @@ async fn work_in_another_workspace_needs_force_and_no_retry_archives_it_after_a_
 #[tokio::test]
 async fn a_change_is_made_once_and_its_retry_preserves_later_edits() {
     let (server, id, chat) = another_chat();
-    let current = || server.hub.store.get_session(&id).unwrap().session;
+    let store = &server.hub.store;
+    let current = || (chat_meta(store, &id), control_state(store, &id));
     let args = json!({"chat":chat,"title":"Review","model":"sonnet","effort":"low","mode":"plan"});
     let result = server.success("edit", "change_chat", &args).await;
     assert_eq!(result, json!({"chat":chat}));
-    let edited = current();
-    assert_eq!((edited.title.as_deref(), edited.model.as_str()), (Some("Review"), "sonnet"));
-    assert_eq!((&edited.effort, edited.mode), (&Effort::Low, plan_mode()));
+    let (meta, edited) = current();
+    assert_eq!((meta.title.as_deref(), edited.agent.selection.model.as_str()), (Some("Review"), "sonnet"));
+    assert_eq!((&edited.agent.selection.effort, edited.agent.mode), (&Effort::Low, plan_mode()));
 
     server.success("rename", "change_chat", &json!({"chat":chat,"title":"Inspect"})).await;
     server.success("effort", "change_chat", &json!({"chat":chat,"effort":"high"})).await;
     assert_eq!(server.success("edit", "change_chat", &args).await, result);
-    let after = current();
-    assert_eq!((after.title.as_deref(), after.effort), (Some("Inspect"), Effort::High));
+    let (meta, after) = current();
+    assert_eq!((meta.title.as_deref(), after.agent.selection.effort), (Some("Inspect"), Effort::High));
 }
 
 #[tokio::test]
 async fn an_invalid_change_leaves_the_whole_chat_alone() {
     let (server, id, chat) = another_chat();
-    let read = || server.hub.store.get_session(&id).unwrap().session;
+    let store = &server.hub.store;
+    let read = || (chat_meta(store, &id), control_state(store, &id));
     let before = read();
     for change in [
         json!({}),
@@ -121,10 +122,7 @@ async fn an_invalid_change_leaves_the_whole_chat_alone() {
         let refusal = problem(&result);
         assert_eq!(refusal["code"], "invalid_input", "{args}: {refusal}");
     }
-    assert_eq!(read().title, before.title);
-    assert_eq!(read().effort, before.effort);
-    assert_eq!(read().mode, before.mode);
-    assert_eq!(read().model, before.model);
+    assert_eq!(read(), before);
 }
 
 #[tokio::test]
@@ -133,15 +131,15 @@ async fn a_chat_closes_and_reopens_once_for_each_call() {
     let hub = &server.hub;
     let args = json!({"chat":chat});
     send(&server, &id, Timing::Now).await;
-    hub.session_draft(id.clone(), DraftToKeep::new("unsent"), None).await.unwrap();
-    let open = async || hub.session_get(id.clone()).await.unwrap().is_open();
+    hub.store.set_draft(&id, &DraftToKeep::new("unsent"), None).unwrap();
+    let open = || hub.store.chat(&id).unwrap().is_open();
 
     assert_eq!(server.success("close", "close_chat", &args).await, args);
-    assert!(!open().await);
+    assert!(!open());
     assert_eq!(problem(&server.call("closed", "stop_chat", &args).await)["code"], "refused");
     assert_eq!(server.success("open", "reopen_chat", &args).await, args);
     assert_eq!(server.success("close", "close_chat", &args).await, args);
-    assert!(open().await, "a retried close closes nothing");
+    assert!(open(), "a retried close closes nothing");
 }
 
 #[tokio::test]
@@ -149,7 +147,7 @@ async fn closing_an_unused_chat_deletes_it_and_a_retry_says_the_same() {
     let (server, id, chat) = another_chat();
     let args = json!({"chat":chat});
     assert_eq!(server.success("close", "close_chat", &args).await, args);
-    assert_eq!(server.hub.session_get(id).await.unwrap_err().code, ErrorCode::NotFound);
+    assert!(matches!(server.hub.store.chat(&id), Err(crate::store::StoreError::NotFound { .. })));
     assert_eq!(server.success("close", "close_chat", &args).await, args);
 }
 
@@ -159,14 +157,14 @@ async fn a_retried_stop_cannot_stop_what_was_sent_since_even_after_a_restart() {
     let args = json!({"chat":chat});
     send(&server, &id, Timing::Later).await;
     server.success("stop", "stop_chat", &args).await;
-    let stopped = server.hub.session_get(id.clone()).await.unwrap();
-    assert!(stopped.queue_held);
-    assert_eq!(stopped.queued.len(), 1);
+    let stopped = server.hub.store.activity(&id).unwrap();
+    assert!(stopped.held());
+    assert_eq!(stopped.queued, 1);
 
     send(&server, &id, Timing::Now).await;
     let server = server.restarted().await;
     server.success("stop", "stop_chat", &args).await;
     // Its worker can't start here, which can fail the chat in the meantime but never stops it.
-    let control = server.hub.store.saved_session(&id).unwrap().control;
-    assert!(!matches!(control, SessionControl::Stopping { .. } | SessionControl::Stopped), "{control:?}");
+    let control = server.hub.store.saved_schedule(&id).unwrap().control;
+    assert!(!matches!(control, ScheduleControl::Stopping { .. } | ScheduleControl::Stopped), "{control:?}");
 }

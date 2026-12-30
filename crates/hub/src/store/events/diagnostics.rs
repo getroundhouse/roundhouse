@@ -1,6 +1,6 @@
 use diagnostics::{Entry, History};
 use protocol::event::EventBody;
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use rusqlite::params;
 
 use super::rows::{EventColumns, event_in};
@@ -11,7 +11,7 @@ impl Store {
     /// for delivery, lifecycle, title and failure evidence. Never fetch the raw provider log.
     pub(crate) fn diagnostics(
         &self,
-        id: &SessionId,
+        id: &ChatId,
         through: Seq,
         mut visit: Option<&mut dyn FnMut(Entry, EventBody)>,
     ) -> Result<History, StoreError> {

@@ -5,9 +5,9 @@ use crate::capability::output::TodoList;
 use crate::capability::settings::ModelCatalog;
 use crate::capability::setup::ToolServerState;
 use crate::model::{
-    AccountId, AccountIdentity, Branches, ContextUsage, ConversationCache, FollowId, GithubAccountId, GithubAppId,
-    GithubAppSaid, GithubUser, GithubUsername, ModelListKey, Observation, Observed, OtherBuild, Reach, RepositoryId,
-    Rev, SessionId, WaitRead, WorkspaceId,
+    AccountId, AccountIdentity, Branches, ChatId, ContextUsage, ConversationCache, FollowId, GithubAccountId,
+    GithubAppId, GithubAppSaid, GithubUser, GithubUsername, ModelListKey, Observation, Observed, OtherBuild, Reach,
+    RepositoryId, Rev, WaitRead, WorkspaceId,
 };
 
 /// 1 November 2026, at 3 PM in UTC, when `test-hub`'s pictures are drawn.
@@ -72,26 +72,26 @@ pub fn worker_build(workspace: impl Into<WorkspaceId>, build: Option<&str>) -> O
     Observation::WorkspaceWorkerBuild { workspace_id: workspace.into(), build: current(build), rev: REV }
 }
 
-pub fn context(session: impl Into<SessionId>, context: ContextUsage) -> Observation {
-    Observation::SessionContext { session_id: session.into(), context: said(context), rev: REV }
+pub fn context(chat: impl Into<ChatId>, context: ContextUsage) -> Observation {
+    Observation::ChatContext { chat_id: chat.into(), context: said(context), rev: REV }
 }
 
-pub fn tool_servers(session: impl Into<SessionId>, servers: Vec<ToolServerState>) -> Observation {
-    Observation::SessionToolServers { session_id: session.into(), servers: said(servers), rev: REV }
+pub fn tool_servers(chat: impl Into<ChatId>, servers: Vec<ToolServerState>) -> Observation {
+    Observation::ChatToolServers { chat_id: chat.into(), servers: said(servers), rev: REV }
 }
 
-pub fn goal(session: impl Into<SessionId>, goal: Option<crate::capability::turns::Goal>) -> Observation {
-    Observation::SessionGoal { session_id: session.into(), goal: said(goal), rev: REV }
+pub fn goal(chat: impl Into<ChatId>, goal: Option<crate::capability::turns::Goal>) -> Observation {
+    Observation::ChatGoal { chat_id: chat.into(), goal: said(goal), rev: REV }
 }
 
-pub fn todos(session: impl Into<SessionId>, todos: TodoList) -> Observation {
-    Observation::SessionTodos { session_id: session.into(), todos: said(todos), rev: REV }
+pub fn todos(chat: impl Into<ChatId>, todos: TodoList) -> Observation {
+    Observation::ChatTodos { chat_id: chat.into(), todos: said(todos), rev: REV }
 }
 
-pub fn cache(session: impl Into<SessionId>, cache: ConversationCache) -> Observation {
-    Observation::SessionCache { session_id: session.into(), cache: said(cache), rev: REV }
+pub fn cache(chat: impl Into<ChatId>, cache: ConversationCache) -> Observation {
+    Observation::ChatCache { chat_id: chat.into(), cache: said(cache), rev: REV }
 }
 
-pub fn wait_read(session: impl Into<SessionId>, wait: impl Into<FollowId>, read: WaitRead) -> Observation {
-    Observation::WaitRead { session_id: session.into(), wait: wait.into(), read: said(read), rev: REV }
+pub fn wait_read(chat: impl Into<ChatId>, wait: impl Into<FollowId>, read: WaitRead) -> Observation {
+    Observation::WaitRead { chat_id: chat.into(), wait: wait.into(), read: said(read), rev: REV }
 }

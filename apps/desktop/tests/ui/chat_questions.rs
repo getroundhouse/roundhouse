@@ -5,8 +5,9 @@ use protocol::capability::asking::TypedAnswer;
 use protocol::event::EventBody;
 use protocol::fixtures::events::text;
 use protocol::fixtures::question;
-use protocol::model::{ApprovalId, ChatQuestion, QuestionReply, SessionStatus};
+use protocol::model::{ApprovalId, ChatQuestion, QuestionReply};
 use protocol::prompt::PromptFrom;
+use test_hub::Turn;
 
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
@@ -20,7 +21,7 @@ pub(crate) fn ask(key: &str) -> EventBody {
 
 /// Those in the chat's log, in the order they were sent.
 fn answers(ui: &Ui) -> Vec<(ApprovalId, QuestionReply)> {
-    let reply = |event: protocol::event::SessionEvent| match event.body {
+    let reply = |event: protocol::event::ChatEvent| match event.body {
         EventBody::UserPrompt { from: PromptFrom::QuestionReply { question_id, reply, .. }, .. } => {
             Some((question_id, *reply))
         }
@@ -42,7 +43,7 @@ fn cmd_enter_sends_only_the_focused_card_and_leaves_the_composer_draft_alone(cx:
         reply: None,
         withdrawn: None,
     };
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![checks, ask("branch")]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![checks, ask("branch")]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the question with a write button", |ui| ui.visible("write"));
     ui.input("Keep this draft.");
@@ -89,7 +90,7 @@ fn cmd_enter_sends_only_the_focused_card_and_leaves_the_composer_draft_alone(cx:
 
 #[gpui_kit::test]
 fn an_answer_shows_on_its_question_and_leaves_the_composer_alone(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![ask("branch")]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![ask("branch")]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the open card", |ui| ui.visible("skip"));
     ui.input("Keep this in the composer.");
@@ -120,7 +121,7 @@ fn an_answer_shows_on_its_question_and_leaves_the_composer_alone(cx: &mut TestAp
 fn review_leaves_space_above_a_question_on_an_earlier_page(cx: &mut TestAppContext) {
     let mut events = vec![text("before", "I found two branches."), ask("branch")];
     events.extend((0..650).map(|i| text(&format!("m-{i}"), "Still checking.")));
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the shortcut above the composer", |ui| ui.visible("questions") && !ui.visible("skip"));
 
@@ -148,7 +149,7 @@ fn review_stays_hidden_through_a_tall_question_until_either_end_moves_into_the_c
     let EventBody::QuestionAsked { questions, .. } = &mut card else { unreachable!() };
     questions[0].context = Some("A change to review.\n".repeat(60));
     let events = vec![text("before", "I found two branches."), card, text("after", &"Still checking.\n\n".repeat(50))];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("Review for the earlier question", |ui| ui.visible("questions") && !ui.visible("skip"));
 
@@ -211,7 +212,7 @@ fn a_dropped_answer_brings_back_review_and_the_original_choices_and_note(cx: &mu
     };
     events.push(EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Release"), from });
     events.push(EventBody::PromptDropped { prompt: Seq::new(652) });
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the reminder at the bottom", |ui| ui.visible("questions") && !ui.visible("skip"));
     ui.click("questions");
@@ -234,7 +235,7 @@ fn a_withdrawn_card_opens_to_the_questions_and_one_reason(cx: &mut TestAppContex
         asked: protocol::model::Seq::FIRST,
         why: "I found the release checklist.".into(),
     };
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![card, withdrawal]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![card, withdrawal]);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let row = "call/event/1/0";
     ui.wait("the withdrawn card", |ui| ui.visible(row));

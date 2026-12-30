@@ -3,13 +3,13 @@
 use protocol::capability::Control;
 use protocol::capability::approvals::{ApprovalMode, Decision};
 use protocol::capability::settings::Settings;
-use protocol::client::chat_view::Waiting;
+use protocol::client::chat_controls::Waiting;
 use protocol::model::{ApprovalId, InteractionMode, RunId};
 use protocol::prompt::ModelSelection;
-use protocol::worker::sessions::{ControlId, Execution, Foreground, Input};
+use protocol::worker::executions::{ControlId, Execution, Foreground, Input};
 use serde::{Deserialize, Serialize};
 
-use super::decision::{Ended, Facts, Next};
+use super::decision::{Facts, Next, ToPrepare};
 use super::memory::InMemory;
 
 /// Someone waits to hear what came of it, so it's kept only in memory.
@@ -55,20 +55,33 @@ impl Due<'_> {
     }
 }
 
-impl<'a> Facts<'a> {
+impl<'a, P: crate::Scheduled> Facts<'a, P> {
     /// `None` if the next prompt can go first.
-    pub(crate) fn control(self) -> Option<Next<'a>> {
+    pub(crate) fn control(self) -> Option<Next<'a, &'a P>> {
         if self.memory.asking.is_some() {
             return Some(Next::Wait(Waiting::Handoff));
         }
         let to_a_run = self.memory.requested.iter().find(|requested| requested.launch.is_none());
         let requested = to_a_run.or_else(|| self.memory.requested.first().filter(|_| !self.gives_way()));
         let Some(requested) = requested else { return self.due() };
-        let waiting = match &requested.launch {
-            None => self.before_asking(),
-            Some(selection) => self.before_launching(requested, selection),
-        };
-        Some(waiting.map_or(Next::Ask(Question::Requested(requested)), Next::Wait))
+        if let Some(waiting) = requested.launch.as_ref().and(self.saved.hold) {
+            return Some(Next::Wait(Waiting::Held(waiting)));
+        }
+        if let Some(waiting) = self.before_asking() {
+            return Some(Next::Wait(waiting));
+        }
+        if let Some(selection) = &requested.launch {
+            let execution = self.saved.execution.as_ref()?;
+            match execution.foreground {
+                Foreground::Starting => return Some(Next::Wait(Waiting::AgentStarting)),
+                Foreground::Terminating { .. } => return Some(Next::Wait(Waiting::AgentEnding)),
+                Foreground::Idle | Foreground::Running { .. } | Foreground::WaitingApproval { .. } => {}
+            }
+            if execution.run.is_none() && !self.memory.is_prepared_to_ask(&requested.id, selection) {
+                return Some(Next::Prepare(ToPrepare::Control(&requested.id, selection)));
+            }
+        }
+        Some(Next::Ask(Question::Requested(requested)))
     }
 
     /// A prompt already sent for would find the agent it started busy with something else.
@@ -80,29 +93,8 @@ impl<'a> Facts<'a> {
         self.behind_the_stream().or_else(|| self.memory.stop_sent.then_some(Waiting::AgentEnding))
     }
 
-    fn before_launching(self, requested: &Requested, selection: &ModelSelection) -> Option<Waiting> {
-        if let Some(hold) = self.saved.hold {
-            return Some(Waiting::Held(hold));
-        }
-        if let Some(waiting) = self.before_asking() {
-            return Some(waiting);
-        }
-        let execution = self.saved.execution.as_ref()?;
-        if self.saved.ended == Some(Ended::Run) {
-            return Some(Waiting::AgentEnding);
-        }
-        match execution.foreground {
-            Foreground::Starting => Some(Waiting::AgentStarting),
-            Foreground::Terminating => Some(Waiting::AgentEnding),
-            Foreground::Idle | Foreground::Running { .. } | Foreground::WaitingApproval { .. } => {
-                let ready = execution.run.is_some() || self.memory.is_prepared_to_ask(&requested.id, selection);
-                (!ready).then_some(Waiting::Preparing)
-            }
-        }
-    }
-
     /// No setting the agent already refused, since it would refuse it again. An answer it refused is no longer owed.
-    fn due(self) -> Option<Next<'a>> {
+    fn due(self) -> Option<Next<'a, &'a P>> {
         let (None, Some(execution)) = (self.before_asking(), &self.saved.execution) else { return None };
         let run = self.saved.run().filter(|_| listens(execution))?;
         let claims = run.capabilities.as_ref()?;
@@ -125,7 +117,7 @@ fn listens(execution: &Execution) -> bool {
     match execution.foreground {
         Foreground::Idle => execution.input == Input::Ready,
         Foreground::Running { .. } | Foreground::WaitingApproval { .. } => true,
-        Foreground::Starting | Foreground::Terminating => false,
+        Foreground::Starting | Foreground::Terminating { .. } => false,
     }
 }
 
@@ -145,16 +137,16 @@ mod tests {
     use protocol::capability::Capabilities;
     use protocol::capability::settings::{LiveChanges, Takes};
     use protocol::fixtures::deny;
-    use protocol::worker::sessions::{ControlOutcome, Intent, WorkerEvent};
+    use protocol::worker::executions::{ControlOutcome, Intent, WorkerEvent};
 
     use super::*;
     use crate::deciding::{chat, pending};
     use crate::testing::{busy, claude, idle, run, running};
-    use crate::{Agents, PreparedFor, SavedSession, SentCommand, Stream, ToPrepare};
+    use crate::{Agents, PreparedFor, SavedSchedule, SentCommand, Stream};
 
     const SOURCE: rrpc::SourceId = rrpc::SourceId { source: [1; 16], generation: [1; 16] };
 
-    fn next<T>(saved: &SavedSession, memory: &InMemory, read: impl FnOnce(Facts<'_>) -> T) -> T {
+    fn next<T>(saved: &SavedSchedule, memory: &InMemory, read: impl FnOnce(Facts<'_>) -> T) -> T {
         let agents = Agents::new([claude()].into());
         read(Facts { saved, memory, agents: &agents, stream: Stream::CaughtUp })
     }
@@ -167,7 +159,7 @@ mod tests {
 
     #[test]
     fn an_answer_passes_the_prompt_waiting_for_it_and_a_launch_doesnt() {
-        let approval = Execution { foreground: Foreground::WaitingApproval { turn: None }, ..busy() };
+        let approval = Execution { foreground: Foreground::WaitingApproval { turn: 1 }, ..busy() };
         let mut saved = chat(run().selection.agent, approval);
         saved.queue.push(pending(Intent::Immediate));
         saved.handoff = Some("a".into());
@@ -184,13 +176,12 @@ mod tests {
         let mut saved = chat(run().selection.agent, Execution::without_an_agent());
         let mut memory = asks(Some(run().selection));
         next(&saved, &memory, |facts| {
-            assert_eq!(facts.next(), Next::Wait(Waiting::Preparing));
-            assert_eq!(facts.to_prepare(), Some(ToPrepare::Control(&"c".into(), &run().selection)));
+            assert_eq!(facts.next(), Next::Prepare(ToPrepare::Control(&"c".into(), &run().selection)));
         });
         memory.prepared(PreparedFor::Control("c".into()), run().selection);
         next(&saved, &memory, |facts| assert!(matches!(facts.next(), Next::Ask(Question::Requested(_)))));
-        saved.hold = Some(protocol::client::chat_view::Hold::SetupRunning);
-        let held = Next::Wait(Waiting::Held(protocol::client::chat_view::Hold::SetupRunning));
+        saved.hold = Some(protocol::client::chat_controls::Hold::SetupRunning);
+        let held = Next::Wait(Waiting::Held(protocol::client::chat_controls::Hold::SetupRunning));
         next(&saved, &memory, |facts| assert_eq!(facts.next(), held));
     }
 
@@ -224,11 +215,13 @@ mod tests {
         let answered = |run, approval: &str| Answered { run, approval: approval.into(), decision: deny(None) };
         saved.answered = vec![answered(run().id, "ls"), answered(RunId::new(9), "old")];
         let mut memory = InMemory::default();
-        let due = |saved: &SavedSession, memory: &InMemory| {
+        let due = |saved: &SavedSchedule, memory: &InMemory| {
             next(saved, memory, |facts| match facts.next() {
                 Next::Ask(Question::Due(_, due)) => Some(due.control()),
                 Next::Nothing => None,
-                other @ (Next::Wait(_) | Next::Offer(_) | Next::Stop(_) | Next::Ask(_)) => panic!("{other:?}"),
+                other @ (Next::Prepare(_) | Next::Wait(_) | Next::Offer(_) | Next::Stop(_) | Next::Ask(_)) => {
+                    panic!("{other:?}")
+                }
             })
         };
         assert_eq!(due(&saved, &memory), Some(Due::Answer(&saved.answered[0]).control()));

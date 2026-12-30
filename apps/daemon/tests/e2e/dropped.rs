@@ -1,11 +1,10 @@
 #![cfg(test)]
 
+use protocol::client::chat_controls::ChatStatus;
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::SessionStatus;
 
 use crate::support::{
-    TIMEOUT, TestDaemon, assert_gapless, assistant_text, is_alive, read_all, started_pid, wait_for_status,
-    wait_for_turn_end, wait_until,
+    TIMEOUT, TestDaemon, assert_gapless, assistant_text, is_alive, started_pid, wait_for_status, wait_until,
 };
 
 /// The local provider says a killed worker is gone once the system lets go of its claim.
@@ -13,11 +12,11 @@ use crate::support::{
 fn a_worker_killed_while_the_hub_runs_is_found_gone_and_the_next_prompt_gets_a_new_one() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first; hang", None).unwrap();
+    let (workspace, chat) = daemon.workspace(&client);
+    client.chat_prompt(&chat.id, "say:first; hang", None).unwrap();
     // Said, so the agent has taken the prompt, which a worker killed before it had would leave sent and not answered.
-    wait_until("the agent to take the prompt", || assistant_text(&read_all(&client, &session.id)) == "first");
-    let pid = started_pid(&read_all(&client, &session.id)).unwrap();
+    wait_until("the agent to take the prompt", || assistant_text(&daemon.events(&chat.id)) == "first");
+    let pid = started_pid(&daemon.events(&chat.id)).unwrap();
     let before = daemon.recorded_processes(&workspace);
     let Some(agent) = before.iter().find(|record| record.pid == pid) else {
         panic!("the worker never recorded agent {pid}, recorded {before:?}");
@@ -30,9 +29,9 @@ fn a_worker_killed_while_the_hub_runs_is_found_gone_and_the_next_prompt_gets_a_n
     // provider having been asked.
     wait_until("the hub to have lost the worker", || client.hub_status().unwrap().workers == 0);
     client.workspace_files(&workspace.id).unwrap();
-    wait_for_status(&client, &session.id, SessionStatus::Interrupted);
-    let events = read_all(&client, &session.id);
-    let lost = |e: &protocol::event::SessionEvent| {
+    wait_for_status(&client, &chat.id, &ChatStatus::Failed);
+    let events = daemon.events(&chat.id);
+    let lost = |e: &protocol::event::ChatEvent| {
         matches!(e.body, EventBody::AgentExited { reason: ExitReason::WorkerLost, .. })
     };
     assert!(events.iter().any(lost), "{events:#?}");
@@ -50,8 +49,8 @@ fn a_worker_killed_while_the_hub_runs_is_found_gone_and_the_next_prompt_gets_a_n
             )
         },
     );
-    client.session_prompt(&session.id, "say:back", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    client.chat_prompt(&chat.id, "say:back", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
     assert_gapless(&events);
     assert!(assistant_text(&events).ends_with("back"));
 }
@@ -61,17 +60,16 @@ fn a_worker_killed_while_the_hub_runs_is_found_gone_and_the_next_prompt_gets_a_n
 fn a_chat_with_an_idle_agent_records_its_loss_when_the_worker_is_found_gone() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:first");
 
     TestDaemon::kill_worker(daemon.worker_pid());
 
-    wait_until("the chat to record the loss of its agent", || lost_agents(&read_all(&client, &session.id)) == 1);
+    wait_until("the chat to record the loss of its agent", || lost_agents(&daemon.events(&chat.id)) == 1);
 }
 
-fn lost_agents(events: &[protocol::event::SessionEvent]) -> usize {
-    let lost = |e: &&protocol::event::SessionEvent| {
+fn lost_agents(events: &[protocol::event::ChatEvent]) -> usize {
+    let lost = |e: &&protocol::event::ChatEvent| {
         matches!(e.body, EventBody::AgentExited { reason: ExitReason::WorkerLost, .. })
     };
     events.iter().filter(lost).count()
@@ -94,11 +92,11 @@ fn a_connection_the_worker_drops_is_replaced_by_the_one_it_dials_and_the_agents_
 
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let tool = Gate::new(&daemon, "tool");
-    client.session_prompt(&session.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
-    wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
+    client.chat_prompt(&chat.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
+    wait_until("the agent to start its tool", || assistant_text(&daemon.events(&chat.id)) == "before");
+    let agent = started_pid(&daemon.events(&chat.id)).unwrap();
 
     // Neither the hub nor the worker stops: the hub is held still, and let go once the worker logs that it dropped it.
     let stopped = ContinueOnDrop(daemon.hub_pid());
@@ -110,6 +108,6 @@ fn a_connection_the_worker_drops_is_replaced_by_the_one_it_dials_and_the_agents_
     wait_until("the worker to be carried on with", || hub_logged(&daemon, "workspace_worker.connected_again") > 0);
     assert!(is_alive(agent), "the connection dropping ended the agent");
     tool.open();
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
     assert_one_agent_said_it_all_once(&events, "beforeafter");
 }

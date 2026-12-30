@@ -178,7 +178,7 @@ async fn collect_until_end(h: &mut Harness) -> Vec<Seen> {
     loop {
         let seen = match h.next().await {
             AgentOutput::Event { body, .. } => classify(body),
-            AgentOutput::Execution(ExecutionReport::Handoff { outcome: HandoffOutcome::Accepted { .. }, .. }) => {
+            AgentOutput::Execution(ExecutionReport::Handoff { outcome: HandoffOutcome::Accepted, .. }) => {
                 Some(Seen::Taken)
             }
             AgentOutput::Delta(_)

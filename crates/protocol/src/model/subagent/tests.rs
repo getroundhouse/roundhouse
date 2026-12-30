@@ -2,7 +2,7 @@ use super::lately::{CALLS_KEPT, RESULT_KEPT, TEXT_KEPT, kept};
 use crate::capability::calls::call::Read;
 use crate::capability::calls::output::{FileOutcome, Found, Lines, McpContent};
 use crate::capability::calls::{Call, CallOutput};
-use crate::event::{ContentBlock, Denied, EventBody, ExitReason, FileChange, SessionEvent, TaskOutcome};
+use crate::event::{ChatEvent, ContentBlock, Denied, EventBody, ExitReason, FileChange, TaskOutcome};
 use crate::fixtures;
 use crate::model::{Lately, Seq, Subagent, SubagentId, SubagentStatus, TouchedSubagents};
 
@@ -174,7 +174,7 @@ fn an_event_changes_only_the_records_it_touches() {
 
     let (mut every, mut kept) = (Vec::new(), Vec::new());
     for (seq, (from, body)) in log.into_iter().enumerate() {
-        let event = SessionEvent {
+        let event = ChatEvent {
             subagent: from.map(Into::into),
             ts_ms: i64::try_from(seq).unwrap(),
             ..fixtures::event(Seq::new(u64::try_from(seq).unwrap()), body)
@@ -186,7 +186,7 @@ fn an_event_changes_only_the_records_it_touches() {
     assert_eq!(kept.len(), 3, "a call starts only one");
 }
 
-fn noted_as_the_hub_does(kept: &mut Vec<Subagent>, event: &SessionEvent) -> Vec<SubagentId> {
+fn noted_as_the_hub_does(kept: &mut Vec<Subagent>, event: &ChatEvent) -> Vec<SubagentId> {
     let touches = |it: &&Subagent| match Subagent::touched_by(event) {
         Some(TouchedSubagents::One(id)) => it.id == id,
         Some(TouchedSubagents::Starting { subagent, call }) => it.id == subagent || it.call == call,

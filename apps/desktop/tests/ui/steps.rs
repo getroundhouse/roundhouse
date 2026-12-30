@@ -5,8 +5,7 @@ use protocol::capability::calls::{Call, CallOutput};
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::event::EventBody;
 use protocol::fixtures::{observed, typed_call, typed_result};
-use protocol::model::{QueuedPrompt, SessionStatus};
-use protocol::prompt::{Prompt, PromptFrom};
+use test_hub::Turn;
 use test_hub::events::{command, first_turn, printed, text, user_prompt};
 
 use crate::support::{one_chat, open_on_the_chat};
@@ -46,7 +45,7 @@ fn steps_tray_toggles_and_hides_todo_tool_calls_from_the_transcript(cx: &mut Tes
             text("m3", "Working through the steps now."),
         ],
     );
-    let (hub, chat) = one_chat(SessionStatus::Running, events);
+    let (hub, chat) = one_chat(Turn::Working, events);
     hub.say_todos(&chat, todos);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
 
@@ -70,7 +69,7 @@ fn opening_a_finished_steps_tray_stays_open_across_record_updates(cx: &mut TestA
         items: vec![step("First", TodoStatus::Done, None), step("Second", TodoStatus::Cancelled, None)],
         note: None,
     };
-    let (hub, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("All done."), [text("m1", "Done.")]));
+    let (hub, chat) = one_chat(Turn::Idle, first_turn(user_prompt("All done."), [text("m1", "Done.")]));
     hub.say_todos(&chat, finished);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
 
@@ -102,16 +101,8 @@ fn a_long_step_list_scrolls_without_pushing_the_composer_off_screen(cx: &mut Tes
     let (hub, chat) = crate::goals::codex_with(first_turn(user_prompt("Do twenty steps."), []));
     hub.say_todos(&chat, TodoList { items, note: None });
     hub.observe(observed::goal(chat.clone(), Some(spec_screens::goal_chats::goal())));
-    hub.update_session(&chat, |s| {
-        s.status = SessionStatus::Running;
-        s.queued = vec![QueuedPrompt {
-            intent: None,
-            client_msg_id: "q1".into(),
-            prompt: Prompt::new("Follow-up prompt"),
-            from: PromptFrom::Person,
-            compaction: None,
-        }];
-    });
+    hub.working(&chat);
+    hub.set_queue(&chat, vec![crate::support::queued_prompt("q1", "Follow-up prompt")], false);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
 
     ui.wait("the goal, steps and queue", |ui| ui.visible("goal") && ui.visible("steps") && ui.visible("queue"));

@@ -6,14 +6,16 @@ use protocol::capability::settings::Settings;
 use protocol::client::error_chain;
 use protocol::model::{AgentKind, ClientMessageId};
 use protocol::prompt::ModelSelection;
+use protocol::worker::executions::Intent;
 use serde_json::json;
 use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout_at};
 
+use super::super::Shared;
 use super::super::covering::Covering;
+use super::super::execution::Conversation;
 use super::super::prompt::user_message;
 use super::super::running::{change, send};
-use super::super::{Shared, execution};
 use crate::claude::normalize::PromptProgress;
 use crate::jsonrpc::REPLY_WAIT;
 use crate::registry::Launch;
@@ -52,36 +54,42 @@ pub(in super::super) async fn give(shared: &Arc<Shared>, handoff: &Handoff) -> R
         if shared.run.is_gone() {
             return Err(NotHandedOff::Gone);
         }
-        match next(shared, handoff) {
+        let mut state = shared.state.lock().await;
+        match next(&mut state, handoff) {
             Next::Settled(outcome) => {
-                execution::settled(shared, handoff.id.clone(), outcome).await;
+                state.settled(shared, handoff.id.clone(), outcome).await;
                 return Ok(());
             }
-            Next::Set(settings) => match change(shared, &settings).await {
-                Ok(()) => {}
-                // None of the prompt was written, so another process can have it once this one has exited.
-                Err(AgentError::Exited | AgentError::Write(_)) => {
-                    shared.run.terminate();
-                    return Err(NotHandedOff::Gone);
+            Next::Set(settings) => {
+                drop(state);
+                match change(shared, &settings).await {
+                    Ok(()) => {}
+                    // None of the prompt was written, so another process can have it once this one has exited.
+                    Err(AgentError::Exited | AgentError::Write(_)) => {
+                        shared.run.terminate();
+                        return Err(NotHandedOff::Gone);
+                    }
+                    Err(error) => {
+                        let outcome = HandoffOutcome::Rejected { why: error_chain(&error) };
+                        shared.state.lock().await.settled(shared, handoff.id.clone(), outcome).await;
+                        return Ok(());
+                    }
                 }
-                Err(error) => {
-                    let outcome = HandoffOutcome::Rejected { why: error_chain(&error) };
-                    execution::settled(shared, handoff.id.clone(), outcome).await;
-                    return Ok(());
-                }
-            },
-            Next::Send { uuid, read } => break (uuid, read),
+            }
+            Next::Send { uuid, read } => {
+                Covering::sent(shared, handoff, state.in_turn());
+                break (uuid, read);
+            }
         }
     };
     message["uuid"] = json!(uuid);
-    Covering::sent(shared, &handoff.id, &handoff.prompt.text, handoff.prompt.spoken);
     let by = Instant::now() + REPLY_WAIT;
     let sending = Arc::clone(shared);
     match unattended::within(by, async move { send(&sending, message).await }).await {
         Ok(()) => {}
         // Its input was closed before this, so none of it was written.
         Err(AgentError::Exited) => {
-            shared.state.lock().handoff = None;
+            shared.state.lock().await.handoff = None;
             return Err(NotHandedOff::Gone);
         }
         // Some of it may have been written, and the rest may yet be.
@@ -98,8 +106,7 @@ pub(in super::super) async fn give(shared: &Arc<Shared>, handoff: &Handoff) -> R
 
 /// Decided under the lock the reader changes the conversation under, so it's by the last thing the CLI said before the
 /// prompt is written.
-fn next(shared: &Shared, handoff: &Handoff) -> Next {
-    let mut state = shared.state.lock();
+fn next(state: &mut Conversation, handoff: &Handoff) -> Next {
     let wanted = match handoff.prompt.selection.as_deref() {
         Some(selection) => match asked_for(selection, &state.settings.agreed) {
             Ok(wanted) => wanted,
@@ -110,8 +117,8 @@ fn next(shared: &Shared, handoff: &Handoff) -> Next {
     let model = state.settings.needs_model(&wanted.model).then_some(wanted.model);
     let effort = state.settings.needs_effort(&wanted.effort).then_some(wanted.effort);
     // A turn keeps its model, and takes another effort at its next request.
-    let joins = !handoff.prompt.separate_turn && model.is_none();
-    if !state.takes_input() || state.handoff.is_some() || (state.turn().is_some() && !joins) {
+    let joins = handoff.intent == Intent::Immediate && model.is_none();
+    if !state.takes_input() || state.handoff.is_some() || (state.in_turn() && !joins) {
         return Next::Settled(HandoffOutcome::Blocked);
     }
     if model.is_some() || effort.is_some() {
@@ -140,44 +147,30 @@ fn asked_for(selection: &ModelSelection, now: &Launch) -> Result<Launch, Handoff
 
 /// Says so if nothing has been said of the prompt. It stays in flight, since the CLI can still take it.
 async fn unknown(shared: &Shared, uuid: &str, why: &AgentError) {
-    let prompt = {
-        let mut state = shared.state.lock();
-        let handoff = state.handoff.as_mut().filter(|handoff| handoff.uuid == uuid);
-        handoff.and_then(|handoff| handoff.unread.take().map(|_| handoff.id.clone()))
-    };
-    if let Some(prompt) = prompt {
-        execution::settled(shared, prompt, HandoffOutcome::Unknown { why: error_chain(why) }).await;
+    let mut state = shared.state.lock().await;
+    let handoff = state.handoff.as_mut().filter(|handoff| handoff.uuid == uuid);
+    if let Some(prompt) = handoff.and_then(|handoff| handoff.unread.take().map(|_| handoff.id.clone())) {
+        state.settled(shared, prompt, HandoffOutcome::Unknown { why: error_chain(why) }).await;
     }
 }
 
-pub(in super::super) fn is_in_flight(shared: &Shared, uuid: &str) -> bool {
-    shared.state.lock().handoff.as_ref().is_some_and(|handoff| handoff.uuid == uuid)
-}
+impl InFlight {
+    pub(in super::super) fn matches(&self, uuid: &str) -> bool {
+        self.uuid == uuid
+    }
 
-/// The CLI said what it has done with the prompt in flight.
-pub(in super::super) async fn moved(shared: &Shared, progress: PromptProgress) {
-    let settled = {
-        let mut state = shared.state.lock();
+    /// A completion alone proves delivery even if the turn has already ended.
+    pub(in super::super) fn progress(&mut self, progress: PromptProgress) -> Option<(ClientMessageId, HandoffOutcome)> {
         let outcome = match progress {
-            PromptProgress::Started => {
-                let Some(uuid) = state.handoff.as_ref().map(|handoff| handoff.uuid.clone()) else { return };
-                HandoffOutcome::Accepted { turn: Some(state.in_a_turn(&uuid)) }
-            }
-            // It never said it had started.
-            PromptProgress::Completed => HandoffOutcome::Accepted { turn: state.turn().cloned() },
+            PromptProgress::Started | PromptProgress::Completed => HandoffOutcome::Accepted,
             PromptProgress::Cancelled | PromptProgress::Discarded => HandoffOutcome::Blocked,
             PromptProgress::Refused => HandoffOutcome::Rejected { why: "Claude Code wouldn't take the prompt".into() },
             PromptProgress::Queued => {
-                if let Some(handoff) = &mut state.handoff {
-                    handoff.unread = None;
-                }
-                return;
+                self.unread = None;
+                return None;
             }
-            PromptProgress::Other => return,
+            PromptProgress::Other => return None,
         };
-        state.handoff.take().map(|handoff| (handoff.id, outcome))
-    };
-    if let Some((prompt, outcome)) = settled {
-        execution::settled(shared, prompt, outcome).await;
+        Some((self.id.clone(), outcome))
     }
 }

@@ -1,11 +1,12 @@
-use protocol::client::chat_view::Failure;
+use protocol::client::chat_controls::Suspension;
+use protocol::client::prompts::PromptRefusal;
 use protocol::model::StoppedBy;
 use serde::{Deserialize, Serialize};
 
 /// Whether the chat may start work, whatever its agent is doing.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(tag = "state", rename_all = "snake_case")]
-pub enum SessionControl {
+pub enum ScheduleControl {
     #[default]
     Active,
     /// Prompts already sent still go. Nothing is taken from the queue until someone sends another.
@@ -20,6 +21,43 @@ pub enum SessionControl {
     Stopped,
 }
 
+/// The stored failure includes the original diagnostic.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "failed", rename_all = "snake_case")]
+pub enum Failure {
+    Turn {
+        errors: Vec<String>,
+    },
+    Launch {
+        cause: String,
+    },
+    /// During a turn.
+    Exit {
+        code: Option<i32>,
+        signal: Option<i32>,
+    },
+    /// The worker was replaced during a turn, so nobody can say how the turn ended.
+    Interrupted,
+    #[serde(other)]
+    Unknown,
+}
+
+impl Failure {
+    pub fn suspension(&self) -> Suspension {
+        match self {
+            Self::Turn { .. } => Suspension::Turn,
+            Self::Launch { .. } => Suspension::Launch,
+            Self::Exit { .. } => Suspension::Exit,
+            Self::Interrupted => Suspension::Interrupted,
+            Self::Unknown => Suspension::Unknown,
+        }
+    }
+
+    pub fn interrupted(&self) -> bool {
+        self.suspension().interrupted()
+    }
+}
+
 /// Nothing was saved. The message is for the person or the agent that asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
@@ -31,6 +69,8 @@ pub enum Refusal {
     AgentBusy,
     #[error("that prompt has already been sent")]
     AlreadySent,
+    #[error("the queued prompt changed since you read it")]
+    EditConflict,
     #[error("that prompt isn't queued")]
     Missing,
     #[error("a prompt has to say something or carry a file")]
@@ -52,7 +92,7 @@ pub enum Refusal {
     ConversationElsewhere,
 }
 
-impl SessionControl {
+impl ScheduleControl {
     /// After a fresh prompt or goal. `None` while stopping, which refuses it.
     #[must_use]
     pub fn resumed(&self) -> Option<Self> {
@@ -82,7 +122,7 @@ impl SessionControl {
         }
     }
 
-    /// After the worker says all the session's work has ended.
+    /// After the worker says all the chat's work has ended.
     #[must_use]
     pub fn all_work_ended(self) -> Self {
         match self {
@@ -96,6 +136,27 @@ impl SessionControl {
         match self {
             Self::Stopping { by, .. } => Self::Stopping { failed: Some(cause), by },
             Self::Active | Self::Failed { .. } | Self::Stopped => self,
+        }
+    }
+}
+
+impl From<Refusal> for PromptRefusal {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Stopping => Self::Stopping,
+            Refusal::UnfinishedGoal => Self::UnfinishedGoal,
+            Refusal::AgentBusy => Self::AgentBusy,
+            Refusal::AlreadySent => Self::AlreadySent,
+            Refusal::EditConflict => Self::EditConflict,
+            Refusal::Missing => Self::Missing,
+            Refusal::MissingFile => Self::MissingFile,
+            Refusal::Empty
+            | Refusal::IdTooLong
+            | Refusal::NothingToCompact
+            | Refusal::ChatClosed
+            | Refusal::WorkspaceNotOpen
+            | Refusal::ConversationOff
+            | Refusal::ConversationElsewhere => Self::Other(refusal.to_string()),
         }
     }
 }

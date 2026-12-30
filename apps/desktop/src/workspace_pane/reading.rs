@@ -1,6 +1,7 @@
-use client_core::marking::{self, Mark};
+use client_core::marking::{self, Alerts, Mark};
 use gpui_kit::Context;
-use protocol::model::{Session, SessionId};
+use protocol::client::chat_lists::ChatRow;
+use protocol::model::{ChatId, Seq};
 
 use super::composer::Hub;
 use super::{PaneEvent, Showing, WorkspacePane};
@@ -26,7 +27,11 @@ impl WorkspacePane {
     /// A chat that comes to be read is, and the files are listed again if a turn ended while it wasn't.
     pub(crate) fn set_on_screen(&mut self, on_screen: OnScreen, cx: &mut Context<Self>) {
         if self.reading.on_screen != on_screen {
+            let reappeared = !self.drawn();
             self.reading.on_screen = on_screen;
+            if reappeared && self.hub == Hub::Here {
+                self.shown(cx);
+            }
             self.finish_if_hidden(cx);
             self.showing_changed(cx);
             if self.being_read() {
@@ -35,7 +40,7 @@ impl WorkspacePane {
         }
     }
 
-    pub(super) fn drawn(&self) -> bool {
+    pub(crate) fn drawn(&self) -> bool {
         self.reading.on_screen != OnScreen::No
     }
 
@@ -44,7 +49,7 @@ impl WorkspacePane {
     }
 
     /// The chat showing while the pane is being read, and not while the file tab covers it.
-    pub(crate) fn chat_being_read(&self) -> Option<&SessionId> {
+    pub(crate) fn chat_being_read(&self) -> Option<&ChatId> {
         self.active.as_ref().filter(|_| self.being_read() && self.showing() == Showing::Chat)
     }
 
@@ -57,15 +62,16 @@ impl WorkspacePane {
         self.leave_dropped_unless_in_front();
         self.file_tab_follows(cx);
         self.dictation_follows_its_composer(cx);
+        self.sync_chat_reads(cx);
         self.read_showing(cx);
         self.transcripts_shown(cx);
         self.terminals_shown(cx);
     }
 
     fn read_showing(&mut self, cx: &mut Context<Self>) {
-        // Without a hub, nothing is read. A chat that isn't in front any more, because another app or chat is, is
-        // forgotten, so coming back reads it again once the hub is back.
-        if self.hub == Hub::Away {
+        // The link can come back before the selected chat. Keep the same reply marked unread
+        // while its metadata reloads, unless the person has gone elsewhere.
+        if self.hub == Hub::Away || (self.drawn() && self.reads.open.is_none()) {
             let in_front = self
                 .active
                 .as_ref()
@@ -75,23 +81,38 @@ impl WorkspacePane {
             }
             return;
         }
-        let showing = self.session().filter(|_| self.being_read() && self.showing() == Showing::Chat).cloned();
-        if self.reading.read.read(showing.as_ref())
-            && let Some(session) = showing
+        let showing = self
+            .reads
+            .open
+            .as_ref()
+            .map(|chat| chat.meta.as_ref())
+            .filter(|_| self.being_read() && self.showing() == Showing::Chat);
+        if self.reading.read.read(showing)
+            && let Some(chat) = showing
         {
-            self.held(&session.id).marking = Some(session.reply_seq);
-            self.mark(&session, Mark::Read, cx);
+            let (id, reply) = (chat.id.clone(), chat.reading.reply_seq);
+            let marking = Mark::Read.open_chat(&self.linked, chat);
+            self.held(&id).marking = Some(reply);
+            Self::marked(id, reply, Mark::Read, marking, cx);
         }
     }
 
-    pub fn shows_unread(&self, session: &Session) -> bool {
-        session.unread()
-            && self.chats.get(&session.id).and_then(|chat| chat.marking).is_none_or(|reply| reply < session.reply_seq)
+    pub fn shows_unread(&self, chat: &ChatRow) -> bool {
+        self.chat_alerts(chat).unread > 0
     }
 
-    pub(crate) fn mark(&mut self, session: &Session, mark: Mark, cx: &mut Context<Self>) {
-        let (id, reply) = (session.id.clone(), session.reply_seq);
-        let marking = mark.chat(&self.linked, session);
+    pub(super) fn chat_alerts(&self, chat: &ChatRow) -> Alerts {
+        let alerts = Alerts::chat(chat);
+        let marking = self.chats.get(&chat.id).and_then(|chat| chat.marking);
+        if marking.is_some_and(|reply| reply >= chat.reply_seq) { alerts.after_read() } else { alerts }
+    }
+
+    pub(crate) fn mark(&mut self, chat: &ChatRow, mark: Mark, cx: &mut Context<Self>) {
+        let (id, reply) = (chat.id.clone(), chat.reply_seq);
+        Self::marked(id, reply, mark, mark.chat(&self.linked, chat), cx);
+    }
+
+    fn marked(id: ChatId, reply: Seq, mark: Mark, marking: client_core::Reply<()>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let marked = marking.recv().await;
             let _ = this.update(cx, |t, cx| {

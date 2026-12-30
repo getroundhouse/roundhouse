@@ -3,14 +3,14 @@ use std::sync::Arc;
 
 use protocol::capability::settings::{Effort, Speed};
 use protocol::model::ModelName;
-use protocol::prompt::{ModelSelection, Prompt};
+use protocol::prompt::ModelSelection;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::codex::running::CodexProcess;
 use crate::codex::tests::harness::Harness;
 use crate::codex::tests::script::{item, message, turn};
-pub(super) use crate::testing::codex_selection as launched;
+pub(super) use crate::testing::{codex_selection as launched, prompt};
 use crate::{AgentOutput, Handoff};
 
 /// Unlike what the harness launches in all a prompt can choose.
@@ -22,10 +22,6 @@ pub(super) fn with(selection: &ModelSelection, id: &str) -> Handoff {
     let mut handoff = prompt(id);
     handoff.prompt = handoff.prompt.with_selection(selection.clone());
     handoff
-}
-
-pub(super) fn prompt(id: &str) -> Handoff {
-    Handoff { id: id.into(), prompt: Prompt::new(id), context: None }
 }
 
 pub(super) fn accepted(turn: &str) -> Value {

@@ -64,7 +64,7 @@ fn a_newer_refusal_reads_as_unknown_on_both_links() {
 }
 
 #[test]
-fn a_request_names_the_computer_the_command_and_where_the_prompt_came_from() {
+fn only_historical_requests_name_a_prompt_source() {
     // An older client with no computer variant falls back to the unknown request.
     #[derive(serde::Deserialize)]
     #[serde(tag = "asks", rename_all = "snake_case")]
@@ -80,7 +80,7 @@ fn a_request_names_the_computer_the_command_and_where_the_prompt_came_from() {
         hub: "Mac Studio".into(),
         prompt_from: Some(device("b", "MacBook Pro")),
     };
-    let asks = Asks::Computer { request };
+    let asks = Asks::Computer { request: request.clone() };
 
     let line = serde_json::to_value(&asks).unwrap();
 
@@ -103,6 +103,11 @@ fn a_request_names_the_computer_the_command_and_where_the_prompt_came_from() {
     assert_eq!(serde_json::from_value::<Asks>(line.clone()).unwrap(), asks);
 
     assert!(matches!(serde_json::from_value::<Earlier>(line), Ok(Earlier::Unknown)));
+
+    let current = Asks::Computer { request: ComputerRequest { prompt_from: None, ..request } };
+    let line = serde_json::to_value(&current).unwrap();
+    assert!(line["request"].get("prompt_from").is_none());
+    assert_eq!(serde_json::from_value::<Asks>(line).unwrap(), current);
 }
 
 /// The hub writes it for the agent, and a chat reads it back to draw the step.

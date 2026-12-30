@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use hub::{Hub, WorkerLinkV7};
+use hub::{Hub, WorkerLinkV8};
 use hub_endpoint::{HubEndpoint, address_file};
 use protocol::client::ErrorCode;
 use protocol::dialing::{HubAddress, WorkerTicket};
@@ -17,7 +17,7 @@ use tokio::process::Child;
 use tokio::time::timeout;
 use worker::Timers;
 
-use crate::worker_seven::{BUILD, WITHIN, listen};
+use crate::worker_eight::{BUILD, WITHIN, listen};
 
 // Keep the identity but omit the saved port so the test need not wait out the hub's retry timer.
 pub(super) async fn rebind(dir: &Path) -> HubEndpoint {
@@ -41,12 +41,12 @@ async fn hub_with_instance(dir: &Path, provider: &str) -> (Arc<Hub>, InstanceId)
     (hub, instance)
 }
 
-async fn process_link(hub: &Arc<Hub>, listener: &HubEndpoint) -> (String, WorkerLinkV7) {
+async fn process_link(hub: &Arc<Hub>, listener: &HubEndpoint) -> (String, WorkerLinkV8) {
     let (key, link) = timeout(WITHIN, async {
         loop {
             // A worker can abandon a slow handshake just as the hub accepts it.
             let Ok(wire) = listener.accept().await.unwrap().await else { continue };
-            match hub.admit_worker_v7(wire.clone()).await {
+            match hub.admit_worker_v8(wire.clone()).await {
                 Err(e) if e.code == ErrorCode::Worker && wire.close_reason().is_some() => {}
                 admitted => break (connection_iroh::remote_key(&wire), admitted.unwrap().expect("worker refused")),
             }
@@ -64,7 +64,7 @@ async fn exited(mut worker: Child) {
 }
 
 async fn worker_process(dir: &Path, hub: &Hub, listener: &HubEndpoint, instance: &InstanceId, timers: Timers) -> Child {
-    let ticket = hub.worker_ticket_v7(instance, listener.address().await.unwrap()).await.unwrap();
+    let ticket = hub.worker_ticket_v8(instance, listener.address().await.unwrap()).await.unwrap();
     launch(dir, &ticket, timers)
 }
 
@@ -73,7 +73,6 @@ fn launch(dir: &Path, ticket: &WorkerTicket, timers: Timers) -> Child {
     tokio::process::Command::from(crate::dialing::worker_command(dir, ticket))
         .arg("--hub-address-file")
         .arg(dir.join("address"))
-        .env(protocol::testing::ENV_TEST_WORKER_PROTOCOL, "7")
         .env(protocol::testing::ENV_TEST_BUILD, BUILD.version())
         .env(name, value)
         .kill_on_drop(true)
@@ -87,7 +86,7 @@ async fn a_worker_refuses_machine_credentials_on_redial_and_keeps_its_supplied_s
     let dir = temp.path();
     let listener = listen(dir).await;
     let (hub, instance) = hub_with_instance(dir, "remote").await;
-    let ticket = hub.worker_ticket_v7(&instance, listener.address().await.unwrap()).await.unwrap();
+    let ticket = hub.worker_ticket_v8(&instance, listener.address().await.unwrap()).await.unwrap();
 
     // Two stores disagree about the provider for the same ticket. Each redeems it once.
     // Both stores then readmit the worker by its registered key.

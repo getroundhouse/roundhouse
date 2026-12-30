@@ -4,12 +4,12 @@ use protocol::event::EventBody;
 use protocol::fixtures::events::{first_turn, mcp, mcp_said, user_prompt};
 use protocol::fixtures::{observed, pull_requests_of_mut};
 use protocol::model::{
-    AgentKind, CheckState, Follow, FollowUntil, ModelName, OwnPullRequest, PullRequest, PullRequestNumber,
-    PullRequestSelection, QueueState, QueuedCompaction, QueuedPrompt, SessionId, SessionStatus, WaitRead, WorkspaceId,
+    AgentKind, ChatId, CheckState, Follow, FollowUntil, ModelName, OwnPullRequest, PullRequest, PullRequestNumber,
+    PullRequestSelection, QueueState, QueuedCompaction, QueuedPrompt, WaitRead, WorkspaceId,
 };
 use protocol::prompt::{ModelSelection, Prompt, PromptFrom};
 use spec_screens::{chats, directed_chats, follow_chats};
-use test_hub::{GithubAnswer, GithubPullRequestState, GithubPullRequests, GithubScript, TestHub};
+use test_hub::{GithubAnswer, GithubPullRequestState, GithubPullRequests, GithubScript, TestHub, Turn};
 
 use super::github::{ada, add_with_token};
 use super::sidebar;
@@ -34,7 +34,7 @@ pub(in crate::gallery) fn streaming() -> TestHub {
 
 pub(in crate::gallery) fn streaming_on(hub: TestHub) -> TestHub {
     let focus = sidebar(&hub);
-    let chat = hub.chat(&focus, SessionStatus::Running, chats::streaming());
+    let chat = hub.chat(&focus, Turn::Working, chats::streaming());
     hub.working_for(&chat, 72_400);
     hub.set_tail(&chat, chats::streaming_tail());
     hub
@@ -43,7 +43,7 @@ pub(in crate::gallery) fn streaming_on(hub: TestHub) -> TestHub {
 pub(in crate::gallery) fn steered() -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
-    let chat = hub.chat(&focus, SessionStatus::Running, chats::steered());
+    let chat = hub.chat(&focus, Turn::Working, chats::steered());
     hub.working_for(&chat, 31_600);
     hub
 }
@@ -51,7 +51,7 @@ pub(in crate::gallery) fn steered() -> TestHub {
 pub(in crate::gallery) fn working_background() -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
-    let chat = hub.chat(&focus, SessionStatus::Running, chats::started_in_background());
+    let chat = hub.chat(&focus, Turn::Working, chats::started_in_background());
     hub.working_for(&chat, 48_300);
     hub.set_tail(&chat, chats::calling_tail());
     hub
@@ -64,10 +64,10 @@ pub(in crate::gallery) fn waiting_on_checks() -> TestHub {
     pull_requests.set_checks(182, 7, 0, 2);
     let hub = reading_github(pull_requests);
     let focus = sidebar(&hub);
-    let chat = hub.chat(&focus, SessionStatus::Background, chats::waiting());
+    let chat = hub.chat(&focus, Turn::Idle, chats::waiting());
     let opened = sidebar_pr_state(7, 2);
     let mut wait = protocol::fixtures::pull_request_wait("w1");
-    wait.session_id = chat.clone();
+    wait.chat_id = chat.clone();
     wait.workspace_id = focus.clone();
     wait.call = Some("toolu-1".into());
     let followed = pull_requests_of_mut(&mut wait);
@@ -88,7 +88,7 @@ pub(in crate::gallery) fn following_pull_request() -> TestHub {
     pull_requests.set_checks(182, 5, 0, 2);
     let hub = reading_github(pull_requests);
     let focus = sidebar(&hub);
-    let chat = hub.chat(&focus, SessionStatus::Idle, follow_chats::following());
+    let chat = hub.chat(&focus, Turn::Idle, follow_chats::following());
     on_github(&hub, &focus, false);
     let follow = follow_chats::follow(chat.clone(), focus.clone());
     hub.add_wait(&follow);
@@ -101,7 +101,7 @@ pub(in crate::gallery) fn following_pull_request() -> TestHub {
 pub(in crate::gallery) fn followed_pull_request() -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
-    hub.chat(&focus, SessionStatus::Idle, follow_chats::followed());
+    hub.chat(&focus, Turn::Idle, follow_chats::followed());
     on_github(&hub, &focus, true);
     hub
 }
@@ -125,7 +125,7 @@ fn sidebar_pr_state(passed: usize, running: usize) -> OwnPullRequest {
 pub(in crate::gallery) fn several_follows() -> TestHub {
     let events =
         chats::answered("Keep an eye on the nine parser PRs.", "I’ll follow each PR until its required checks pass.");
-    following(9, SessionStatus::Idle, events)
+    following(9, Turn::Idle, events)
 }
 
 pub(in crate::gallery) fn calls_and_follows() -> TestHub {
@@ -136,11 +136,11 @@ pub(in crate::gallery) fn calls_and_follows() -> TestHub {
         events.push(mcp(&id, &id, "roundhouse", "follow_pull_requests", input));
         events.push(mcp_said(&id, &format!("Following #{number} until its required checks pass."), false));
     }
-    following(5, SessionStatus::Running, events)
+    following(5, Turn::Working, events)
 }
 
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
-fn following(count: u64, status: SessionStatus, events: Vec<EventBody>) -> TestHub {
+fn following(count: u64, turn: Turn, events: Vec<EventBody>) -> TestHub {
     let prs = GithubPullRequests::default();
     for number in 1241..=1240 + count {
         prs.set(number, GithubPullRequestState::Open);
@@ -148,7 +148,7 @@ fn following(count: u64, status: SessionStatus, events: Vec<EventBody>) -> TestH
     }
     let hub = reading_github(prs);
     let focus = sidebar(&hub);
-    let chat = hub.chat(&focus, status, events);
+    let chat = hub.chat(&focus, turn, events);
     let project = hub.workspaces().into_iter().find(|w| w.id == focus).unwrap().project_id;
     let repo = hub.link_to_github(&project);
     for (follow, read, reference) in follow_chats::several(&chat, &focus, &repo, count, None) {
@@ -170,14 +170,14 @@ pub(in crate::gallery) fn waiting_on_stacks() -> TestHub {
     let focus = sidebar(&hub);
     let chat = hub.chat(
         &focus,
-        SessionStatus::Background,
+        Turn::Idle,
         chats::answered(
             "Watch #7's stack for required checks and also wait for #9 to merge.",
             "I'm watching #6 and #7 for required checks, and #9 for its merge.",
         ),
     );
     let mut wait = protocol::fixtures::pull_request_wait("stack");
-    wait.session_id = chat.clone();
+    wait.chat_id = chat.clone();
     wait.workspace_id = focus.clone();
     let watch = pull_requests_of_mut(&mut wait).watch.as_mut().unwrap();
     **watch = watch.recorded();
@@ -224,7 +224,7 @@ fn read(pull_requests: Vec<PullRequest>) -> WaitRead {
 pub(in crate::gallery) fn thinking_streaming() -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
-    let chat = hub.chat(&focus, SessionStatus::Running, chats::thinking_so_far());
+    let chat = hub.chat(&focus, Turn::Working, chats::thinking_so_far());
     hub.working_for(&chat, 12_700);
     hub.set_tail(&chat, chats::thinking_tail());
     hub
@@ -233,7 +233,7 @@ pub(in crate::gallery) fn thinking_streaming() -> TestHub {
 pub(in crate::gallery) fn steered_thinking() -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
-    let chat = hub.chat(&focus, SessionStatus::Running, chats::steered_thinking());
+    let chat = hub.chat(&focus, Turn::Working, chats::steered_thinking());
     hub.working_for(&chat, 14_200);
     hub.set_tail(&chat, chats::thinking_tail());
     hub
@@ -248,8 +248,8 @@ fn three_queued() -> Vec<QueuedPrompt> {
     };
     vec![
         QueuedPrompt {
-            intent: None,
             client_msg_id: "queued-1".into(),
+            revision: 0,
             prompt: Prompt::carrying(
                 "Once that's in, add the PR state to the header as well, as in this sketch.",
                 vec![Attachment {
@@ -264,15 +264,15 @@ fn three_queued() -> Vec<QueuedPrompt> {
             compaction: None,
         },
         QueuedPrompt {
-            intent: None,
             client_msg_id: "queued-2".into(),
+            revision: 0,
             prompt: Prompt::new("Then open a draft PR for all of it.").with_selection(claude("sonnet", Effort::Low)),
             from: PromptFrom::Person,
             compaction: None,
         },
         QueuedPrompt {
-            intent: None,
             client_msg_id: "queued-3".into(),
+            revision: 0,
             prompt: Prompt::new(
                 "After that, look at whether the CLI should show it too. It lists workspaces with their \
                    branches, so the state could go beside each one, but only if it fits on one line at 80 columns."
@@ -288,19 +288,19 @@ fn three_queued() -> Vec<QueuedPrompt> {
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(in crate::gallery) fn queued() -> TestHub {
     let hub = streaming();
-    let chat = hub.last_session_id().unwrap();
+    let chat = hub.last_chat_id().unwrap();
     let mut queued = three_queued();
     let files = &mut queued[0].prompt.files;
     let sketch = crate::gallery::pictures::badge(450, false);
     files[0].size_bytes = u64::try_from(sketch.len()).unwrap();
-    hub.attachments().add_to_session(&chat, &files[0], sketch);
+    hub.attachments().add_to_chat(&chat, &files[0], sketch);
     files.push(Attachment {
         id: "source".into(),
         name: "Header.tsx".into(),
         media_type: MediaType::Text,
         size_bytes: 0,
     });
-    hub.update_session(&chat, |session| session.queued = queued);
+    hub.set_queue(&chat, queued, false);
     hub
 }
 
@@ -314,15 +314,15 @@ pub(in crate::gallery) fn queued_compaction() -> TestHub {
     queued.insert(
         1,
         QueuedPrompt {
-            intent: None,
             client_msg_id: "queued-compaction".into(),
+            revision: 0,
             prompt: Prompt::new(format!("/compact {keeping}")),
             from: PromptFrom::Person,
             compaction: Some(QueuedCompaction { keeping: Some(keeping.to_string()) }),
         },
     );
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| session.queued = queued);
+    let chat = hub.last_chat_id().unwrap();
+    hub.set_queue(&chat, queued, false);
     hub
 }
 
@@ -331,16 +331,13 @@ pub(in crate::gallery) fn queue_held() -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
     let directing = directing(&hub);
-    let chat = hub.chat(&focus, SessionStatus::Idle, chats::stopped());
+    let chat = hub.chat(&focus, Turn::Idle, chats::stopped());
     let file =
         |name: &str, media_type| Attachment { id: name.into(), name: name.to_string(), media_type, size_bytes: 2_048 };
-    hub.update_session(&chat, |session| {
-        session.queued = three_queued();
-        session.queued[0] = directed_chats::queued(&directing);
-        session.queued[2].prompt.files =
-            vec![file("workspaces.txt", MediaType::Text), file("header.png", MediaType::Png)];
-        session.queue_held = true;
-    });
+    let mut queued = three_queued();
+    queued[0] = directed_chats::queued(&directing);
+    queued[2].prompt.files = vec![file("workspaces.txt", MediaType::Text), file("header.png", MediaType::Png)];
+    hub.set_queue(&chat, queued, true);
     hub
 }
 
@@ -349,13 +346,13 @@ pub(in crate::gallery) fn directed() -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
     let directing = directing(&hub);
-    hub.chat(&focus, SessionStatus::Idle, directed_chats::directed(&directing));
+    hub.chat(&focus, Turn::Idle, directed_chats::directed(&directing));
     hub
 }
 
 /// The chat that directs another, at work in `birch`.
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
-fn directing(hub: &TestHub) -> SessionId {
+fn directing(hub: &TestHub) -> ChatId {
     let birch = hub.find_workspace("birch").unwrap();
-    hub.chat(&birch, SessionStatus::Running, directed_chats::directing())
+    hub.chat(&birch, Turn::Working, directed_chats::directing())
 }

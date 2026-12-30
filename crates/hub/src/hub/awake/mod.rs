@@ -1,4 +1,4 @@
-//! Keeping the hub's machine awake while agents work. The hub does it, not a worker, since it knows what every session
+//! Keeping the hub's machine awake while agents work. The hub does it, not a worker, since it knows what every chat
 //! is doing and sends queued prompts itself.
 
 #[cfg(test)]

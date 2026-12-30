@@ -5,6 +5,7 @@ use protocol::model::{Seq, SubagentId};
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
+use super::super::handoff::script::heard;
 use super::super::harness::Harness;
 use super::fixtures::activity;
 use crate::codex::tests::script::{bodies, command, play, terminal, turn};
@@ -111,7 +112,10 @@ async fn cancelling_a_completed_root_with_only_a_child_approval_emits_no_second_
     let mut h = Harness::new(&json!([{"on":"turn/start","actions":waiting_child()}]));
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("Delegate")).await.unwrap();
-    drain_to(&mut h, "test/ready").await;
+    assert_eq!(
+        heard(&mut h.rx, "test/ready").await,
+        ["idle, ready", "begin working, ready", "1 accepted", "turn ended: Success", "idle, ready", "test/ready"]
+    );
     agent.cancel().await.unwrap();
     agent.shared.rpc.write(&json!({"method":"test/barrier"})).await.unwrap();
     loop {

@@ -1,12 +1,12 @@
 use protocol::client::ErrorCode;
 use protocol::client::attachments::{Attachments, Location};
-use protocol::model::{AttachmentId, SessionId};
+use protocol::model::{AttachmentId, ChatId};
 use rrpc::{Context, Error, HandlerResult};
 
 use super::rpc::Service;
 
 impl Attachments for Service {
-    async fn location(&self, cx: Context, chat: SessionId, id: AttachmentId) -> HandlerResult<Location> {
+    async fn location(&self, cx: Context, chat: ChatId, id: AttachmentId) -> HandlerResult<Location> {
         let answer = self.read_until(cx.deadline(), self.hub.attachment_path(chat, id)).await?;
         cx.reply(match answer {
             Ok(Some(path)) => Location::Placed(path),
@@ -22,9 +22,7 @@ mod tests {
     use std::time::Instant;
 
     use protocol::attachment::{Attachment, MediaType};
-    use protocol::capability::settings::Settings;
     use protocol::client::v7::ClientToHub;
-    use protocol::model::AgentKind;
     use telemetry_sdk::testing::Logs;
 
     use super::*;
@@ -36,8 +34,10 @@ mod tests {
     async fn a_location_belongs_to_one_chat_and_requires_a_listed_device() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_with_worktree(dir.path());
-        let chat = SessionId::from("s");
-        let other = hub.session_create("w".into(), AgentKind::Claude, Settings::default(), None).await.unwrap().id;
+        let chat = ChatId::from("s");
+        let other = crate::store::tests::new_chat("other", "w");
+        hub.store().create_chat(&other, crate::store::Creation::Seed).unwrap().unwrap();
+        let other = other.id;
         let file =
             Attachment { id: "log".into(), name: "build.log".into(), media_type: MediaType::Text, size_bytes: 3 };
         let path = "/w/.context/attachments/build (2).log";
@@ -46,9 +46,9 @@ mod tests {
         let client = hub.updates.clients.connection();
         let (service, revoke) = revocable_service(hub.clone(), &client);
         let method = ClientToHub::spec().method("Attachments.location").unwrap();
-        let read = async |session: &SessionId, deadline| -> rrpc::Result<Location> {
+        let read = async |chat: &ChatId, deadline| -> rrpc::Result<Location> {
             let cx = Context::incoming(method, deadline, None, false)?;
-            service.location(cx, session.clone(), file.id.clone()).await?.into_reply()
+            service.location(cx, chat.clone(), file.id.clone()).await?.into_reply()
         };
         let until = Instant::now() + WAIT;
 

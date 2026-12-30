@@ -8,11 +8,11 @@ use std::io::Cursor;
 use desktop::image_diff::{Comparison, Shown, comparison};
 use gpui_kit::{AppContext as _, Pixels, TestAppContext, px};
 use protocol::attachment::{AttachmentBytes, MediaType, describe_size};
+use protocol::client::chat_controls::ChatStatus;
 use protocol::model::{
-    ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileContents, FileVersion, GitDiff, SessionStatus,
-    WorktreeFiles,
+    ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileContents, FileVersion, GitDiff, WorktreeFiles,
 };
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use crate::all_files::{browsing_on_a_hub_with, rendered};
 use crate::support::{Diff, Ui, open_on_the_chat};
@@ -88,10 +88,10 @@ pub(crate) fn in_a_workspace(
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     setup(&hub, &workspace);
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the workspace", |ui| ui.view().selected() == Some(&workspace) && ui.pane().is_some());
+    ui.wait("the workspace files", |ui| ui.view().selected() == Some(&workspace) && ui.has("sidebar-tab-all-files"));
     (hub, ui)
 }
 
@@ -308,7 +308,7 @@ fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     hub.set_worktree(WorktreeFiles { paths: Vec::new(), folders: vec!["docs".to_string()], truncated: false });
     hub.set_worktree_folder(
         "docs",
@@ -329,7 +329,7 @@ fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
     ui.click("all-file-docs/plan.md");
     ui.wait("the picture", |ui| picture_height(ui).is_some_and(|height| height >= px(100.0)));
 
-    ui.show_chat(&chat);
+    ui.show_chat_for_editing(&chat);
     hub.set_worktree_file("docs/shot.png", read_as_image(&png(4, 300)));
     hub.queue_turn(|mut turn| async move {
         turn.say("done");
@@ -341,11 +341,11 @@ fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
     ui.wait("the picture as it is now", |ui| picture_height(ui).is_some_and(|height| height >= px(300.0)));
 
     hub.set_worktree_file("docs/shot.png", read_as_image(&png(4, 500)));
-    ui.show_chat(&chat);
+    ui.show_chat_for_editing(&chat);
     let done = hub.hold_turn_then_say("second");
     ui.paste_text("second turn");
     ui.press("enter");
-    ui.wait("the turn to start", |ui| ui.session_status() != Some(SessionStatus::Idle));
+    ui.wait("the turn to start", |ui| ui.chat_status() == Some(ChatStatus::Working));
     ui.click("show-file-tab");
     ui.frame();
     assert!(picture_height(&mut ui).is_some_and(|height| height < px(500.0)), "not read until the turn ends");

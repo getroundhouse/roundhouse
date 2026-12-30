@@ -56,10 +56,6 @@ impl AskedToCompact {
         !self.sent.is_empty() || self.taken.is_some()
     }
 
-    pub(super) fn turn_over(&mut self) {
-        self.taken = None;
-    }
-
     /// The end of any turn forgets the request, so a later compaction the agent starts itself isn't put down to it.
     pub(super) fn answer(&mut self, body: &mut EventBody) {
         if let EventBody::TurnEnded { only_compacted, outcome, .. } = body {

@@ -1,23 +1,24 @@
 use std::future::pending;
-use std::pin::pin;
 use std::sync::Arc;
 
-use hub_scheduling::{PreparedFor, SessionView};
-use protocol::model::{AgentDescription, SessionId};
+use hub_scheduling::{InMemory, PreparedFor, Stream, Work};
+use parking_lot::Mutex;
+use protocol::model::AgentDescription;
 use protocol::prompt::ModelSelection;
-use tokio::sync::{Notify, mpsc, oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tracing::{Instrument, Span};
 
 use super::connection::Connection;
 use super::dispatch::{Dispatch, SentCommand};
 use super::errands::{Done, Errands, Wanted};
-use super::handle::{Ask, SessionHandle};
+use super::handle::{Ask, SchedulerHandle};
 use super::link::{self, Lost};
+use super::residency::{Admission, Running};
 use super::tool_servers::RunServers;
-use crate::hub::{Registration, SessionToolServers, ToPrepare};
-use crate::session::{Announcer, Transcript};
+use crate::chat::{Announcer, Transcript};
+use crate::hub::{ChatKey, ChatToolServers, Registration, ToPrepare};
 use crate::spans;
-use crate::store::{Store, StoreError};
+use crate::store::{Report, Store, StoreError};
 use crate::worker_link::WorkerLinkId;
 
 /// Callers wait past this many. Each only has to be saved.
@@ -25,12 +26,14 @@ const ASKS: usize = 16;
 
 /// This task owns every scheduling decision and commits each worker event before acknowledging it.
 struct Owner {
+    work: watch::Sender<Work>,
     dispatch: Dispatch,
     worker: Option<Connection>,
     latest: Option<WorkerLinkId>,
     registration: Registration,
-    keep: Option<mpsc::Sender<Ask>>,
-    view: watch::Sender<SessionView>,
+    settled: bool,
+    woken: watch::Receiver<()>,
+    observed: Arc<Mutex<(InMemory, Stream)>>,
     transcript: Arc<Transcript>,
     announcer: Announcer,
     errands: Errands,
@@ -49,69 +52,43 @@ pub(super) enum Change {
     Errand(Done),
 }
 
-/// The task keeps a chat resident until it closes and settles. Callers may keep it longer.
-pub(crate) struct Running {
-    asks: mpsc::WeakSender<Ask>,
-    view: watch::Receiver<SessionView>,
-    transcript: Arc<Transcript>,
-    end: watch::Sender<()>,
-    woken: Arc<Notify>,
-}
-
-impl Running {
-    pub(crate) fn handle(&self) -> Option<SessionHandle> {
-        let asks = self.asks.upgrade()?;
-        let (view, transcript, woken) = (self.view.clone(), self.transcript.clone(), self.woken.clone());
-        (!asks.is_closed()).then(|| SessionHandle { asks, view, transcript, woken })
-    }
-
-    pub(crate) fn finish(&self) {
-        self.end.send_replace(());
-    }
-
-    pub(crate) async fn finished(&self) {
-        let mut view = self.view.clone();
-        while view.changed().await.is_ok() {}
-    }
-}
-
 pub(crate) async fn prepare(
     store: Arc<Store>,
-    session: SessionId,
+    chat: ChatKey,
+    transcript: Arc<Transcript>,
     agents: Arc<[AgentDescription]>,
     mut workspace: crate::lifecycle::Observer,
-) -> Result<impl FnOnce(Registration) -> Running, StoreError> {
-    let (dispatch, view, transcript, announcer) = blocking(move || {
-        let (dispatch, view) = Dispatch::after_a_restart(store.clone(), session.clone(), agents)?;
-        let (last_seq, tail) = store.unfinished(&session)?;
-        let announcer = Announcer::new(store.get_session(&session)?.session);
-        Ok::<_, StoreError>((dispatch, view, Arc::new(Transcript::new(last_seq, tail)), announcer))
+) -> Result<impl FnOnce(Registration) -> (Running, SchedulerHandle), StoreError> {
+    let id = chat.chat_id.clone();
+    let (dispatch, refresh, announcer) = blocking(move || {
+        let (mut dispatch, refresh) = Dispatch::open(store.clone(), id, agents)?;
+        let agent = dispatch.chat.read(&store)?.conversation.agent;
+        Ok::<_, StoreError>((dispatch, refresh, Announcer::new(chat, agent)))
     })
     .await?;
     Ok(move |registration: Registration| {
         let mut errands = Errands::default();
         // Only a previous execution needs refreshing. An unused chat can be deleted before the hub
         // acknowledges the worker's initial reports, leaving the worker waiting for them at shutdown.
-        if view.stale
-            && let Some(hub) = registration.hub()
-        {
+        if refresh && let Some(hub) = registration.hub() {
             errands.look_for_a_worker(hub, dispatch.chat.id.clone());
         }
-        let (view, seen) = watch::channel(view);
         let (asks, asked) = mpsc::channel(ASKS);
         let (end, ending) = watch::channel(());
-        let woken = Arc::new(Notify::new());
-        let running =
-            Running { asks: asks.downgrade(), view: seen, transcript: transcript.clone(), end, woken: woken.clone() };
-        let keep = Some(asks);
-        let span = spans::session(&announcer.chat().workspace_id, &announcer.chat().session_id);
+        let (admission, first, woken) = Admission::new(asks);
+        let (work, activity) = watch::channel(Work::default());
+        let observed = Arc::new(Mutex::new((InMemory::default(), Stream::Disconnected)));
+        let running = Running::new(activity, end, admission.clone(), dispatch.agents.clone(), observed.clone());
+        let span = spans::chat(&announcer.chat().workspace_id, &announcer.chat().chat_id);
         let owner = Owner {
+            work,
             dispatch,
             worker: None,
             latest: None,
             registration,
-            keep,
-            view,
+            settled: false,
+            woken,
+            observed,
             transcript,
             announcer,
             errands,
@@ -119,8 +96,8 @@ pub(crate) async fn prepare(
         };
         // A prompt or Stop may already be saved, with no worker or caller to wake the chat.
         workspace.view.mark_changed();
-        tokio::spawn(owner.run(asked, ending, woken, workspace).instrument(span));
-        running
+        tokio::spawn(owner.run(asked, ending, admission, workspace).instrument(span));
+        (running, first)
     })
 }
 
@@ -129,7 +106,7 @@ impl Owner {
         mut self,
         mut asked: mpsc::Receiver<Ask>,
         mut ending: watch::Receiver<()>,
-        woken: Arc<Notify>,
+        admission: Arc<Admission>,
         mut workspace: crate::lifecycle::Observer,
     ) {
         let mut watching = true;
@@ -149,13 +126,17 @@ impl Owner {
                     }
                     Change::Workspace(workspace.view.borrow_and_update().stopping())
                 }
+                _ = self.woken.changed() => Change::Progress,
                 ask = asked.recv() => match ask {
                     Some(ask) => Change::Asked(ask),
-                    // The last caller can have woken it just before letting go.
-                    None if pin!(woken.notified()).enable() => Change::Progress,
                     None => return,
                 },
-                () = woken.notified() => Change::Progress,
+                () = admission.unused(), if self.settled && !asked.is_closed() && asked.is_empty() => {
+                    if admission.release(&mut asked, &self.woken, &workspace) {
+                        return;
+                    }
+                    continue;
+                }
                 () = self.dispatch.chat.reading_closed() => Change::ReadingClosed,
                 change = async {
                     let Some(worker) = &mut self.worker else { return pending().await };
@@ -169,8 +150,11 @@ impl Owner {
             );
             // A write already started must finish before a replacement connection takes over.
             self = blocking(move || {
-                self.update(change);
-                self.dispatch.show_committed(&self.transcript);
+                let decided = self.update(change);
+                self.observe_work();
+                if let Some(done) = decided {
+                    let _ = done.send(());
+                }
                 self
             })
             .await;
@@ -181,14 +165,44 @@ impl Owner {
         }
     }
 
-    fn update(&mut self, change: Change) {
+    fn observe_work(&mut self) {
+        let stream = link::stream_of(self.worker.as_ref().and_then(Connection::link), &self.dispatch.memory);
+        let changed = {
+            let mut observed = self.observed.lock();
+            let changed = observed.1 != stream || observed.0 != self.dispatch.memory;
+            if changed {
+                observed.0.clone_from(&self.dispatch.memory);
+                observed.1 = stream;
+            }
+            changed
+        };
+        if changed {
+            self.dispatch.store.chat_changed(&self.dispatch.chat.id);
+        }
+        let work = match self.dispatch.chat.read(&self.dispatch.store) {
+            Ok(saved) => {
+                self.announcer.observe(saved);
+                saved.work(stream)
+            }
+            Err(_) => Work::default(),
+        };
+        if *self.work.borrow() != work {
+            self.work.send_replace(work);
+            if let Some(hub) = self.registration.hub() {
+                hub.work_changed();
+            }
+        }
+    }
+
+    fn update(&mut self, change: Change) -> Option<oneshot::Sender<()>> {
         let mut decided = None;
         match change {
             Change::Asked(ask) => decided = self.asked(ask),
             Change::Record(record) => {
+                self.settled = false;
                 self.record(record);
                 // Only the watch can say when replay has caught up.
-                return;
+                return None;
             }
             Change::Progress | Change::Workspace(false) => {}
             Change::Workspace(true) => {
@@ -200,41 +214,34 @@ impl Owner {
             Change::ReadingClosed => self.dispatch.reading_closed(),
             Change::Lost(lost) => self.disconnect(lost),
             Change::CommandFailed(command, error) => {
-                if !self.dispatch.awaits(&command) {
-                    return;
+                if !self.dispatch.memory.awaits(&command) {
+                    return None;
                 }
                 self.disconnect(Lost::Command(error));
             }
             Change::Errand(done) => self.finished(done),
         }
         self.decide();
-        if let Some(done) = decided {
-            let _ = done.send(());
-        }
+        self.dispatch.show_committed(&self.transcript);
+        decided
     }
 
     fn record(&mut self, link::Record { event, saved }: link::Record) {
         let Some(worker) = &self.worker else { return };
-        worker.preview.recording(&event);
         let recorded = self.dispatch.record(&event, worker.build.as_deref());
-        if recorded.is_ok() {
+        if let Ok(report) = &recorded {
+            if *report != Report::Repeated {
+                worker.preview.recording(&event);
+            }
             self.dispatch.show_committed(&self.transcript);
             worker.preview.committed(event.position);
         }
-        let _ = saved.send(recorded);
+        let _ = saved.send(recorded.map(drop));
     }
 
-    /// Whoever is to hear once it has decided again.
     fn asked(&mut self, ask: Ask) -> Option<oneshot::Sender<()>> {
         match ask {
             Ask::Change(change) => change(&mut self.dispatch, self.worker.as_ref().and_then(Connection::link)),
-            Ask::Reopen(keep, saved) => {
-                let reopened = self.dispatch.change_closed(false, None);
-                if reopened.is_ok() {
-                    self.keep = Some(keep);
-                }
-                let _ = saved.send(reopened);
-            }
             Ask::Connect(connecting, lost) => {
                 let link = connecting.id;
                 // A caller can have waited behind a newer dial, even one that's since gone away.
@@ -319,7 +326,10 @@ impl Owner {
         #[cfg(any(test, feature = "testing"))]
         if self.registration.hub().is_none()
             && let Ok(step) = &mut decided
-            && step.view.waiting == Some(hub_scheduling::Waiting::Preparing)
+            && let Some((_, _, asked)) = &step.to_prepare
+            && asked.files.is_empty()
+            && let Ok(facts) = self.dispatch.facts_on(link)
+            && asked.agent == facts.saved.conversation.agent
             && let Some((what, selection, _)) = step.to_prepare.take()
         {
             self.dispatch.prepared(what, selection, None);
@@ -329,12 +339,13 @@ impl Owner {
             self.disconnect(lost);
             decided = self.dispatch.decide(None);
         }
-        let Ok(decided) = decided else { return };
-        let super::dispatch::Decided { view, sent, settled_and_closed, needs_a_worker, to_prepare } = decided;
+        let Ok(decided) = decided else {
+            self.settled = false;
+            return;
+        };
+        let super::dispatch::Decided { sent, settled, needs_a_worker, to_prepare } = decided;
         // Only this task knows how far a reply was read out before its connection closed.
-        if settled_and_closed && self.dispatch.chat.read_through().is_none() {
-            self.keep.take();
-        }
+        self.settled = settled && self.dispatch.chat.read_through().is_none();
         if let (Some(worker), Some(sent)) = (&mut self.worker, sent) {
             if let Some((_, servers)) = worker.servers()
                 && sent.command != SentCommand::Stop
@@ -344,27 +355,17 @@ impl Owner {
             worker.sent(sent);
         }
         self.ask_the_hub(needs_a_worker, to_prepare);
-        // The transcript has a prompt before the view stops showing it as queued.
-        self.dispatch.show_committed(&self.transcript);
-        let changed = self.view.send_if_modified(|shown| {
-            let changed = *shown != view;
-            *shown = view;
-            changed
-        });
-        if changed && let Some(hub) = self.registration.hub() {
-            hub.work_changed();
-        }
     }
 
     fn look_at_servers(&mut self) {
         let (Some(hub), Some(worker)) = (self.registration.hub(), &mut self.worker) else { return };
         let Some((link, servers)) = worker.servers() else { return };
         let now = servers.borrow_and_update().clone();
-        let said = hub.observation_value::<SessionToolServers>(self.announcer.chat()).unwrap_or_default();
+        let said = hub.observation_value::<ChatToolServers>(self.announcer.chat()).unwrap_or_default();
         self.servers.look(&mut self.dispatch, link, &now, &said);
     }
 
-    /// Clients hear of each commit in order, once the view and the transcript show it. This waits for no other chat.
+    /// Clients hear of each commit in order, once the transcript shows it. This waits for no other chat.
     async fn tell(&mut self) {
         let Some(hub) = self.registration.hub() else { return };
         if let Some(committed) = self.dispatch.chat.take_committed() {
@@ -376,7 +377,7 @@ impl Owner {
         }
         if let Some(looked) = self.servers.take_looked() {
             let chat = self.announcer.chat().clone();
-            hub.observation_worked_out_again::<SessionToolServers>(chat, |said| looked.mark(said)).await;
+            hub.observation_worked_out_again::<ChatToolServers>(chat, |said| looked.mark(said)).await;
         }
     }
 }

@@ -97,8 +97,6 @@ async fn durable_calls_require_a_matching_key_and_rejections_leave_it_available(
     let hub = hub_in(dir.path());
     let link = unread_connection();
     let send = |request| dispatch::handle::<ClientResponse>(&hub, &link, durable("one"), request);
-    let compact = protocol::client::agent::SessionCompact { id: "s".into(), client_msg_id: None, keeping: None };
-    assert_eq!(send(ClientRequest::SessionCompact(compact)).await.unwrap_err().code, ErrorCode::InvalidRequest);
     assert_eq!(send(comment("two", "valid")).await.unwrap_err().code, ErrorCode::InvalidRequest);
     assert_eq!(send(comment("one", "")).await.unwrap_err().code, ErrorCode::InvalidRequest);
     assert!(send(comment("one", "valid")).await.is_ok());
@@ -121,22 +119,50 @@ async fn a_durable_retry_of_an_older_clients_comment_cannot_recreate_it_after_de
 }
 
 #[tokio::test]
-async fn an_idle_chats_mode_change_is_recorded_with_its_receipt() {
-    use protocol::capability::settings::{Effort, Settings};
-    use protocol::client::sessions::SessionConfigure;
-    use protocol::fixtures::{full_access, plan_mode};
+async fn replaying_either_draft_save_after_restart_returns_the_latest_edit_without_overwriting_it() {
+    use protocol::client::chat_drafts::ChatDraftsClient;
+    use protocol::model::{DecisionDraft, DraftToKeep, SoFar};
+    use tokio::runtime::Handle;
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let link = unread_connection();
-    let set = |key: &str, mode| {
-        let settings = Settings { mode: Some(mode), effort: Some(Effort::High), ..Settings::default() };
-        let request = ClientRequest::SessionConfigure(SessionConfigure { id: "s".into(), settings });
-        dispatch::handle::<ClientResponse>(&hub, &link, durable(key), request)
+    let first = ChatDraftsClient::new(hub.seven_for_test("first", Handle::current()));
+    let next = ChatDraftsClient::new(hub.seven_for_test("next", Handle::current()));
+    let id = protocol::model::ChatId::from("s");
+    hub.store()
+        .append(&id, None, &protocol::fixtures::approval_request("q", protocol::fixtures::to_run("ls")).into())
+        .unwrap();
+    let decision = || {
+        Some(DecisionDraft {
+            approval_id: "q".into(),
+            so_far: SoFar::Use { chosen: None, words: "once".into(), writing: true },
+        })
     };
-    set("a", plan_mode()).await.unwrap();
-    let latest = set("b", full_access()).await.unwrap();
-    assert_eq!(set("a", plan_mode()).await.unwrap(), latest);
+    let save = |client: &ChatDraftsClient| client.save_composer(id.clone(), "a".into(), DraftToKeep::new("first"), 10);
+    let answer = |client: &ChatDraftsClient| client.save_decision(id.clone(), "a".into(), "q".into(), decision());
+
+    save(&first).await.unwrap().unwrap();
+    let kept = answer(&first).await.unwrap().unwrap();
+    assert_eq!(kept.draft, decision());
+    let stale = next.save_composer(id.clone(), "a".into(), DraftToKeep::new("offline"), 9).await.unwrap();
+    assert!(matches!(stale, Err(protocol::client::chats::ChatRefusal::Conflict(_))));
+    let changed = next.save_composer(id.clone(), "a".into(), DraftToKeep::new("next"), 10).await.unwrap();
+    let changed = changed.unwrap();
+    let cleared = next.save_decision(id.clone(), "a".into(), "q".into(), None).await.unwrap().unwrap();
+    assert!(cleared.rev > changed.rev);
+    assert!(cleared.draft.is_none());
+    assert!(!hub.has_scheduler(&id));
+    drop((first, next, hub));
+
+    let hub = hub_in_again(dir.path());
+    let first = ChatDraftsClient::new(hub.seven_for_test("first", Handle::current()));
+    let reused = first.save_composer(id.clone(), "a".into(), DraftToKeep::new("other"), 11).await.unwrap();
+    assert!(matches!(reused, Err(protocol::client::chats::ChatRefusal::Conflict(_))));
+    let current = save(&first).await.unwrap().unwrap();
+    assert_eq!(current.draft.text, "next");
+    assert_eq!(current.rev, cleared.rev);
+    assert_eq!(answer(&first).await.unwrap().unwrap(), cleared);
+    assert!(!hub.has_scheduler(&id));
 }
 
 #[tokio::test]
@@ -154,7 +180,7 @@ async fn a_retried_question_answer_cannot_put_a_removed_reply_back_after_restart
     let ask =
         EventBody::QuestionAsked { question_id: "q".into(), questions: vec![question], reply: None, withdrawn: None };
     hub.store().append(&id, None, &ask).unwrap();
-    hub.scheduled_session(&id).await.unwrap().stop(StoppedBy::Person).await.unwrap();
+    hub.scheduler(&id).await.unwrap().stop(StoppedBy::Person).await.unwrap();
     let change = |text: &str| ChatQuestionAnswers {
         id: id.clone(),
         question_id: "q".into(),
@@ -173,8 +199,11 @@ async fn a_retried_question_answer_cannot_put_a_removed_reply_back_after_restart
     let hub = hub_in_again(dir.path());
     let repeated = dispatch::handle::<ClientResponse>(&hub, &link, durable("send"), send()).await.unwrap();
     assert_eq!(repeated, ClientResponse::Ok);
-    let chat = hub.scheduled_session(&id).await.unwrap();
-    assert!(chat.view().borrow().prompts.is_empty());
+    let client = hub.seven_for_test("first", tokio::runtime::Handle::current());
+    let controls = protocol::client::chat_controls::ChatControlsClient::new(client.clone());
+    let prompts = protocol::client::prompts::PromptsClient::new(client);
+    assert!(!controls.state(id.clone()).snapshot().await.unwrap().delivery.has_pending);
+    assert!(prompts.queue(id.clone(), None).snapshot().await.unwrap().rows.is_empty());
     // Withdrawing the reply opened the question again, with its answers to edit.
     assert_eq!(hub.store().open_question(&id, &"q".into()).unwrap().draft, change("Release").answers);
 }

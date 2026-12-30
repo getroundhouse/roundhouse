@@ -3,7 +3,7 @@
 
 use client_core::hints::{Around, Field, Workspace};
 use gpui_kit::{App, Context, Window};
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::{PaneEvent, Showing, WorkspacePane};
 
@@ -14,12 +14,13 @@ impl WorkspacePane {
             dictation_ui::Event::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
             dictation_ui::Event::Ended { submit } => {
                 // In conversation mode, letting go of Space sends what was said.
-                if self.send_said(window, cx) {
-                    return cx.notify();
-                }
-                if let Some(submission) = self.after_dictation.ended(*submit) {
+                if !self.send_said(window, cx)
+                    && let Some(submission) = self.after_dictation.ended(*submit)
+                {
                     self.submit(submission, window, cx);
                 }
+                self.sync_chat_reads(cx);
+                self.transcripts_shown(cx);
             }
         }
         cx.notify();
@@ -37,10 +38,10 @@ impl WorkspacePane {
             diff.comments.update(cx, |comments, cx| comments.set_in_sight(showing, cx));
         }
         if let Some(editing) = &self.queue_edit {
-            let visible = showing_chat && self.active.as_ref() == Some(&editing.session_id);
+            let visible = showing_chat && self.active.as_ref() == Some(&editing.chat_id);
             editing.field.dictation.update(cx, |field, cx| field.set_enabled(visible, cx));
         }
-        let drawn = self.active.clone().filter(|_| showing_chat && !question);
+        let drawn = self.active.clone().filter(|_| showing_chat && self.can_edit() && !question);
         if self.dictation_chat != drawn {
             self.end_dictation(cx);
             self.dictation_chat.clone_from(&drawn);
@@ -71,7 +72,7 @@ impl WorkspacePane {
     pub(super) fn queued_about(&self, typed: &str, cx: &App) -> dictation_ui::About {
         let Some(editing) = &self.queue_edit else { return dictation_ui::About::default() };
         let attached = editing.was.prompt.files.iter().map(|file| file.name.clone()).collect::<Vec<_>>();
-        let around = self.chat_around(&editing.session_id, cx);
+        let around = self.chat_around(&editing.chat_id, cx);
         let picked = Field::Composer { typed, attached: &attached, open_file: None, around }.picked();
         dictation_ui::About::new(self.composer_within(false), picked)
     }
@@ -99,8 +100,8 @@ impl WorkspacePane {
         });
     }
 
-    pub(super) fn chat_around<'a>(&'a self, session: &SessionId, cx: &'a App) -> Around<'a> {
-        let transcript = self.chats.get(session).and_then(|chat| chat.transcript.as_ref());
+    pub(super) fn chat_around<'a>(&'a self, chat: &ChatId, cx: &'a App) -> Around<'a> {
+        let transcript = self.chats.get(chat).and_then(|chat| chat.transcript.as_ref());
         let chat = transcript.map(|(transcript, _)| transcript.read(cx).log());
         Around { workspace: Some(self.workspace_around(cx)), chat }
     }

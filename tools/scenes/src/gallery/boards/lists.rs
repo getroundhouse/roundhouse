@@ -57,10 +57,7 @@ pub(super) const EXAMPLES: &[Screen] = &[
     palette("list-second-command", &[SELECT, PALETTE, COMMANDS, DOWN]),
     palette("list-next-group", &[SELECT, PALETTE, COMMANDS, DOWN, DOWN]),
     palette("list-search-action", &[SELECT, PALETTE, QUERY, Step::Press("up")]),
-    palette("list-next-match", &[Step::ClientSeven, SELECT, PALETTE, QUERY, TRANSCRIPTS, PREVIEW, NEXT, PREVIEW]),
-    palette("list-next-workspace", &[Step::ClientSeven, SELECT, PALETTE, QUERY, TRANSCRIPTS, PREVIEW, DOWN, PREVIEW]),
-    palette(
-        "list-next-workspace-match",
-        &[Step::ClientSeven, SELECT, PALETTE, QUERY, TRANSCRIPTS, PREVIEW, DOWN, PREVIEW, NEXT, PREVIEW],
-    ),
+    palette("list-next-match", &[SELECT, PALETTE, QUERY, TRANSCRIPTS, PREVIEW, NEXT, PREVIEW]),
+    palette("list-next-workspace", &[SELECT, PALETTE, QUERY, TRANSCRIPTS, PREVIEW, DOWN, PREVIEW]),
+    palette("list-next-workspace-match", &[SELECT, PALETTE, QUERY, TRANSCRIPTS, PREVIEW, DOWN, PREVIEW, NEXT, PREVIEW]),
 ];

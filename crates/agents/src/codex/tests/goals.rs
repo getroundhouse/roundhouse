@@ -3,6 +3,7 @@ use protocol::capability::{Control, Report};
 use protocol::event::EventBody;
 use serde_json::{Value, json};
 
+use super::handoff::script::heard;
 use super::harness::Harness;
 use super::script::{bodies, item, message, play, turn};
 use crate::{AgentOutput, AgentProcess};
@@ -294,8 +295,12 @@ async fn each_turn_codex_starts_for_its_goal_is_reported_as_a_goal_turn() {
     ]));
     let agent = h.started().await;
     agent.control(&Control::SetGoal { objective: "Fix the build".into(), budget_tokens: Some(500) }).await.unwrap();
-    for _ in 0..2 {
-        while !matches!(h.next().await, AgentOutput::Event { body: EventBody::OwnTurn(OwnTurn::Goal), .. }) {}
+    for expected in [
+        ["idle, ready", "goal Active", "begin working, ready"],
+        ["turn ended: Success", "idle, ready", "begin working, ready"],
+    ] {
+        assert_eq!(heard(&mut h.rx, "begin working, ready").await, expected);
+        assert!(matches!(h.next().await, AgentOutput::Event { body: EventBody::OwnTurn(OwnTurn::Goal), .. }));
     }
     agent.stop().await;
 }

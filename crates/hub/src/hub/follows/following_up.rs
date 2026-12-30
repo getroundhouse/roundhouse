@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::client::HubNotice;
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 use tokio::sync::watch;
 use tracing::error;
 
@@ -27,9 +27,9 @@ struct Shared {
 #[derive(Default, Debug, PartialEq, Eq)]
 struct Due {
     /// A follow of each has ended.
-    ended: BTreeSet<SessionId>,
+    ended: BTreeSet<ChatId>,
     /// Each has a prompt its own task doesn't know of.
-    prompted: BTreeSet<SessionId>,
+    prompted: BTreeSet<ChatId>,
     files: FilesLetGo,
 }
 
@@ -73,7 +73,7 @@ impl FollowUps {
 impl Hub {
     /// Follows up what a commit changed beside the chat it was for, without waiting.
     pub(crate) fn follow_up(self: &Arc<Self>, judged: Judged) {
-        let follow_ups = self.sessions.lock().follow_ups.clone();
+        let follow_ups = self.schedulers.lock().follow_ups.clone();
         if !follow_ups.add(self.due(judged)) {
             return;
         }
@@ -99,7 +99,14 @@ impl Hub {
         for proposal in proposals {
             self.notify(HubNotice::Proposal(proposal));
         }
-        let ended = changed.into_iter().filter(|follow| follow.ended.is_some()).map(|follow| follow.session_id);
+        if !chats.is_empty() {
+            self.store.needs_changed();
+        }
+        for follow in &changed {
+            self.store.background_changed(&follow.chat_id);
+            self.store.chat_list_changed(&follow.chat_id, &follow.workspace_id);
+        }
+        let ended = changed.into_iter().filter(|follow| follow.ended.is_some()).map(|follow| follow.chat_id);
         Due { ended: ended.collect(), prompted: chats, files }
     }
 
@@ -111,22 +118,19 @@ impl Hub {
             self.wait_reads_settled().await;
             self.work_changed();
         }
-        for chat in ended.union(&prompted) {
-            self.announce_follows(chat).await;
-        }
         for chat in &prompted {
             self.prompted(chat).await;
         }
     }
 
     /// If the chat can't wake now, it reads the saved prompt when it next opens.
-    async fn prompted(self: &Arc<Self>, chat: &SessionId) {
-        match self.scheduled_session(chat).await {
+    async fn prompted(self: &Arc<Self>, chat: &ChatId) {
+        match self.scheduler(chat).await {
             Ok(opened) => opened.wake(),
             // The next hub reads the prompt.
             Err(SubmitError::Closing) => {}
             Err(e) => {
-                error!(name: "session.prompt_untold", session_id = %chat, error = %e, "Couldn't tell a chat of a prompt");
+                error!(name: "chat.prompt_untold", chat_id = %chat, error = %e, "Couldn't tell a chat of a prompt");
             }
         }
     }

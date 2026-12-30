@@ -7,7 +7,7 @@ use super::remote_command;
 
 pub struct ProposalReply {
     pub workspace: protocol::model::WorkspaceId,
-    pub chat: protocol::model::SessionId,
+    pub chat: protocol::model::ChatId,
     pub proposal: protocol::model::ProposalId,
     pub title: String,
     pub questions: usize,
@@ -46,7 +46,7 @@ pub fn proposal_reply(call: &Call, answer: Option<&str>) -> Option<ProposalReply
     }
     let record: serde_json::Value = serde_json::from_str(answer?).ok()?;
     let Link::Workspace(workspace) = record["workspace"].as_str()?.parse().ok()? else { return None };
-    let Link::Session(chat) = record["chat"].as_str()?.parse().ok()? else { return None };
+    let Link::Chat(chat) = record["chat"].as_str()?.parse().ok()? else { return None };
     let Link::Proposal(proposal) = record["proposal"].as_str()?.parse().ok()? else { return None };
     let choice =
         record["letter"].as_str().zip(record["label"].as_str()).map(|(letter, label)| format!("{letter}, {label}"));

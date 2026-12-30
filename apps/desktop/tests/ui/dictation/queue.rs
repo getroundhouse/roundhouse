@@ -8,6 +8,7 @@ pub(super) fn edit_first(ui: &mut Ui) {
     let id = &queued(ui)[0].client_msg_id;
     ui.hover(SharedString::from(format!("queued-{id}")));
     ui.click(SharedString::from(format!("edit-queued-{id}")));
+    ui.wait("the queue editor", |ui| ui.visible("save-queued-edit"));
 }
 
 #[gpui_kit::test]
@@ -34,7 +35,7 @@ fn editing_a_queued_prompt_waits_for_the_last_words_without_changing_the_chat_dr
     hearing(&mut ui, "in");
     ui.press("enter");
     let_go(&mut ui);
-    ui.wait("the queue to keep the last words", |ui| queued(ui)[0].prompt.text == "Please Fix the test. In hub.");
+    ui.wait_for_queued_text("Please Fix the test. In hub.");
     assert_eq!(ui.composer_text(), "Keep my draft");
     done.open();
 }
@@ -77,13 +78,13 @@ fn long_edit(cx: &mut TestAppContext, with_files: bool) {
     let_go(&mut ui);
     ui.wait("Save to return after the final words", |ui| ui.visible("save-queued-edit"));
     assert!(ui.bounds("save-queued-edit").bottom() <= rows.bottom());
-    assert_eq!(queued(&ui)[0].prompt.text, "Check", "stopping must not save the edit");
+    assert_eq!(queued(&ui)[0].preview, "Check", "stopping must not save the edit");
     done.open();
 }
 
 #[gpui_kit::test]
 fn changing_chats_ends_queue_dictation_and_keeps_the_edit_in_its_chat(cx: &mut TestAppContext) {
-    let (_hub, mut ui, _) = open_accepting(cx, protocol::model::SessionStatus::Running);
+    let (_hub, mut ui, _) = open_accepting(cx, test_hub::Turn::Working);
     let first = ui.active_chat();
     let engine = ready(&mut ui);
     ui.input("Check");
@@ -101,9 +102,10 @@ fn changing_chats_ends_queue_dictation_and_keeps_the_edit_in_its_chat(cx: &mut T
     let_go(&mut ui);
     assert_eq!(ui.composer_text(), "");
     ui.show_chat(&first);
+    ui.wait("the prompt in the queue", |ui| queued(ui).len() == 1);
     assert!(live(&mut ui).is_none());
     let id = &queued(&ui)[0].client_msg_id;
     ui.click(SharedString::from(format!("queued-editing-{id}")));
     ui.press("enter");
-    ui.wait("only the final words in the saved edit", |ui| queued(ui)[0].prompt.text == "Please Fix the test.");
+    ui.wait_for_queued_text("Please Fix the test.");
 }

@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use client_core::Approval;
 use client_core::follows::{NewsWords, Subject, words};
-use client_core::session_log::{PromptState, Recorded};
 use client_core::tool_servers::ToolServerNames;
+use client_core::transcript_log::{PromptState, Recorded};
 use client_ui::LiveChip;
 use gpui_kit::SharedString;
 use protocol::capability::approvals::{Asks, Decision};
@@ -241,17 +241,17 @@ impl<'a> Around<'a> {
                 let by = by.as_ref().and_then(|chat| m.live_chip(seq, &Subject::Chat(chat.clone())));
                 self.answers = Some(Answers { id: id.clone(), revision: *revision, proposal, by });
             }
-            PromptFrom::Session { session } => {
+            PromptFrom::Chat { chat } => {
                 // A missing sender keeps the ordinary prompt bubble.
                 self.prompt_chip =
-                    m.live_chip(seq, &Subject::Chat(session.clone())).filter(|chip| chip.destination().is_some());
+                    m.live_chip(seq, &Subject::Chat(chat.clone())).filter(|chip| chip.destination().is_some());
             }
             PromptFrom::Follow { news, .. } => {
                 use protocol::model::{ChatNews, FollowNews, StoppedBy};
                 if let FollowNews::Chat { event, .. } = news
-                    && let ChatNews::TurnStopped { stopped_by: StoppedBy::Chat { session }, .. } = event.as_ref()
+                    && let ChatNews::TurnStopped { stopped_by: StoppedBy::Chat { chat }, .. } = event.as_ref()
                 {
-                    self.stopped_by = m.live_chip(seq, &Subject::Chat(session.clone()));
+                    self.stopped_by = m.live_chip(seq, &Subject::Chat(chat.clone()));
                 }
                 self.news = words(news).map(|words| {
                     self.prompt_chip = m.live_chip(seq, &words.subject);
@@ -289,7 +289,7 @@ pub(in super::super) fn denied(body: &Body) -> bool {
 
 #[cfg(test)]
 impl<'a> Around<'a> {
-    pub(in crate::rows) fn at(log: &'a client_core::session_log::SessionLog, m: &Model, seq: Seq) -> Self {
+    pub(in crate::rows) fn at(log: &'a client_core::transcript_log::TranscriptLog, m: &Model, seq: Seq) -> Self {
         let row = log.row(log.row_of(seq).unwrap()).unwrap();
         let message = row.events().find(|message| message.first().order.id.seq == seq).unwrap();
         Self::read(log.tail().speaking.as_ref(), m, message)

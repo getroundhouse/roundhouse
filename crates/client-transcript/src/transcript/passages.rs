@@ -1,7 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
+use std::rc::Rc;
 
-use client_core::session_log::{Row, SessionLog};
+use client_core::transcript_log::{Row, TranscriptLog};
 use gpui_kit::{AppContext as _, Context, Task};
 use protocol::client::reader::{Field, Item, ItemId, Part, PartRead, Span};
 use protocol::event::ContentBlock;
@@ -21,7 +22,7 @@ pub(super) struct Passages {
     opened: HashSet<ItemKey>,
 }
 
-fn bytes(log: &SessionLog, part: &Part) -> Option<u64> {
+fn bytes(log: &TranscriptLog, part: &Part) -> Option<u64> {
     let item = log.item(part.item)?;
     item.partials.iter().find(|p| p.field == part.field && p.version == part.version).map(|p| p.bytes)
 }
@@ -40,11 +41,16 @@ impl Passages {
         self.finding.is_some() || self.reading.values().any(Option::is_some)
     }
 
+    pub(super) fn pause(&mut self) {
+        self.reading.clear();
+        self.finding = None;
+    }
+
     pub(super) fn retry(&mut self, seq: protocol::model::Seq) {
         self.reading.retain(|part, task| part.item.seq != seq || task.is_some());
     }
 
-    pub(super) fn close(&mut self, log: &SessionLog, key: &ItemKey, fold: Fold) {
+    pub(super) fn close(&mut self, log: &TranscriptLog, key: &ItemKey, fold: Fold) {
         if fold == Fold::Output {
             self.opened.remove(key);
         }
@@ -57,7 +63,7 @@ impl Passages {
         });
     }
 
-    pub(super) fn retain(&mut self, log: &SessionLog) {
+    pub(super) fn retain(&mut self, log: &TranscriptLog) {
         if self.selecting.as_ref().is_some_and(|part| bytes(log, part).is_none()) {
             self.selecting = None;
         }
@@ -111,7 +117,7 @@ impl Transcript {
             for partial in &item.partials {
                 if self.passages.needs_full_text(&self.model.borrow(), item, partial.field, finding) {
                     let part = Part {
-                        document: self.session.document(),
+                        document: self.reader.document(),
                         item: item.order.id,
                         field: partial.field,
                         version: partial.version,
@@ -133,15 +139,20 @@ impl Transcript {
         if self.passages.reading.contains_key(&part) {
             return;
         }
+        let Some(reader) = self.reader.active() else { return };
+        let reader = Rc::downgrade(reader);
         let reading = self.hub.read_full_part(part.clone(), length);
-        let session = self.session.clone();
         let key = part.clone();
         let task = cx.spawn(async move |this, cx| match reading.recv().await {
             Ok(text) => {
-                cx.background_spawn(async move { session.restore(&part, text) }).await;
+                let Some(reader) = reader.upgrade().map(|current| current.as_ref().clone()) else { return };
+                cx.background_spawn(async move { reader.restore(&part, text) }).await;
             }
             Err(error) => {
                 let _ = this.update(cx, |t, cx| {
+                    if reader.upgrade().is_none() {
+                        return;
+                    }
                     if t.passages.selecting.as_ref() == Some(&part) {
                         t.find_read_failed(cx);
                     }
@@ -185,11 +196,15 @@ impl Transcript {
             return;
         };
         let budget = NonZeroU32::new(1024 * 1024).unwrap_or(NonZeroU32::MAX);
+        let Some(reader) = self.reader.active().map(Rc::downgrade) else { return };
         let reading = self.hub.read_part(part.clone(), range, budget);
         let key = part.clone();
         let task = cx.spawn(async move |this, cx| {
             let result = reading.recv().await;
             let _ = this.update(cx, |t, cx| {
+                if reader.upgrade().is_none() {
+                    return;
+                }
                 t.passages.finding = None;
                 if t.log.item(part.item).is_none() {
                     return;
@@ -279,7 +294,7 @@ mod tests {
             saved.partials.push(Partial { field: Field::Output, version: Seq::new(7), bytes: 500_000 });
             items.push(saved);
         }
-        let log = SessionLog::from_items(&doc, items);
+        let log = TranscriptLog::from_items(&doc, items);
         let mut model = Model::default();
         let second = &log.loaded_items()[1];
         let mut passages = Passages::default();

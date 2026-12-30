@@ -144,13 +144,13 @@ impl Pending {
 #[cfg(test)]
 mod tests {
     use protocol::worker::metrics::{Metrics as Serves, MetricsService as ServesService};
-    use protocol::worker::v7::WorkerV7;
+    use protocol::worker::v8::WorkerV8;
     use rrpc::{Context, HandlerResult};
     use tokio::sync::mpsc;
 
     use super::*;
 
-    #[rrpc::protocol(profile = WorkerV7, caller = rrpc::Side::Initiator)]
+    #[rrpc::protocol(profile = WorkerV8, caller = rrpc::Side::Initiator)]
     trait Hub: Serves {}
 
     /// Whether it answers too.

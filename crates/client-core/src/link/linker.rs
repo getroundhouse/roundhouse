@@ -35,7 +35,7 @@ impl<C: Connect> Linker<C> {
 
     fn dial(&mut self) -> Event<C::Failure> {
         let attempt = self.connect.connect();
-        // A superseded dial can neither publish a connection nor retire the session on a refusal.
+        // A superseded dial can neither publish a connection nor retire the chat on a refusal.
         match self.asks.try_recv() {
             Ok(ask) => {
                 if let Ok((connection, _)) = attempt {
@@ -69,7 +69,7 @@ impl<C: Connect> Linker<C> {
             Ask::Now => {}
             Ask::With(connect) => self.connect = connect,
             Ask::After(first) => {
-                // Stopping a hub may need the wire after its session stops admitting commands.
+                // Stopping a hub may need the wire after its chat stops admitting commands.
                 self.shared.kept.detach();
                 self.connection = None;
                 self.publish(LinkState::Connecting(None));

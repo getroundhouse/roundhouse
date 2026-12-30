@@ -53,10 +53,10 @@ pub(super) struct Shared {
     pub(super) controls: tokio::sync::Mutex<()>,
     /// Orders streamed chunks and prompt outcomes across the stdout reader and the transcript watcher.
     pub(super) looking: tokio::sync::Mutex<()>,
-    pub(super) execution: crate::execution::Reporter,
+    pub(super) execution: tokio::sync::Mutex<Option<super::execution::Status>>,
     pub(super) run: Run,
     pub(super) usage: Mutex<UsageWatch>,
-    /// How many turn ends, or plans, have been recorded. It changes only in `count_end`, under the lock on `state`.
+    /// Wakes controls waiting on a result, a held plan or the refusal of a prompt being cancelled.
     pub(super) turn_done: watch::Sender<u64>,
     pub(super) tap: Option<crate::tap::Tap>,
 }
@@ -201,7 +201,7 @@ pub(super) async fn open_process(
         tools: Mutex::new(tools),
         controls: tokio::sync::Mutex::new(()),
         looking: tokio::sync::Mutex::new(()),
-        execution: crate::execution::Reporter::default(),
+        execution: tokio::sync::Mutex::default(),
         run,
         usage: Mutex::new(UsageWatch::default()),
         turn_done: watch::channel(0).0,

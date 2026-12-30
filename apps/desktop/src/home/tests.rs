@@ -1,20 +1,23 @@
-use protocol::model::{ProjectId, Workspace, WorkspaceStatus};
+use std::sync::Arc;
+
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::{ProjectId, WorkspaceStatus};
 
 use super::{ArchiveFilter, Sort, listed};
 
-fn workspace(name: &str, project: &str, status: WorkspaceStatus, created_at_ms: i64) -> Workspace {
+fn workspace(name: &str, project: &str, status: WorkspaceStatus, created_at_ms: i64) -> Arc<WorkspaceRow> {
     let branch = format!("branch-{name}").into();
-    Workspace {
+    Arc::new(WorkspaceRow {
         repository_id: None,
         project_id: project.into(),
         branch,
         status,
         created_at_ms,
-        ..protocol::fixtures::workspace(name)
-    }
+        ..protocol::fixtures::workspace_row(name)
+    })
 }
 
-fn names(workspaces: &[Workspace], listed: &[usize]) -> Vec<String> {
+fn names(workspaces: &[Arc<WorkspaceRow>], listed: &[usize]) -> Vec<String> {
     listed.iter().map(|&i| workspaces[i].name.clone()).collect()
 }
 
@@ -23,7 +26,7 @@ fn it_lists_the_workspace_last_worked_in_first_and_one_never_worked_in_by_when_i
     use WorkspaceStatus::Ready;
     let mut workspaces =
         [workspace("alder", "r", Ready, 10), workspace("birch", "r", Ready, 30), workspace("cedar", "r", Ready, 20)];
-    workspaces[0].user_active_at_ms = Some(40);
+    Arc::make_mut(&mut workspaces[0]).user_active_at_ms = Some(40);
 
     let order = listed(&workspaces, None, ArchiveFilter::Hide, Sort::LastActive, "");
 
@@ -66,7 +69,7 @@ fn the_archive_filter_keeps_workspaces_in_place_until_archiving_or_restoring_fin
 fn it_narrows_to_a_repository_and_to_what_the_search_matches() {
     use WorkspaceStatus::Ready;
     let mut titled = workspace("elm", "other", Ready, 1);
-    titled.title = Some(protocol::model::Title::typed("Fix the Login bug").unwrap());
+    Arc::make_mut(&mut titled).title = Some(protocol::model::Title::typed("Fix the Login bug").unwrap());
     let workspaces = [workspace("alder", "r", Ready, 3), workspace("logins", "r", Ready, 2), titled];
     let project = ProjectId::from("r");
 

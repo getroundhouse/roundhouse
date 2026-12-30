@@ -11,7 +11,7 @@ use rusqlite::{Connection, Statement, params};
 use super::super::before::BEFORE_TRANSCRIPT;
 use super::super::{migrate_to, open_connection, schema_version};
 use crate::store::backup::files_in;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{OneValue, ReaderError, Store, StoreError};
 
 fn old_log(db: &mut Connection, last_seq: usize) -> Statement<'_> {
@@ -132,7 +132,7 @@ fn an_upgrade_filters_the_same_events_as_live_recording_before_taking_the_window
     ];
     let doc = Document { chat: "s".into(), child: None };
     let dir = tempfile::tempdir().unwrap();
-    let live = store_with_session(dir.path());
+    let live = store_with_chat(dir.path());
     let path = dir.path().join("older.db");
     {
         let mut db = open_connection(&path).unwrap();

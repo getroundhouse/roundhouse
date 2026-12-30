@@ -2,9 +2,9 @@
 
 use protocol::event::EventBody;
 use protocol::fixtures::{allow_once, approval_request, to_run};
-use protocol::model::{RunId, SessionStatus};
-use protocol::worker::sessions::{ControlOutcome, Execution, Foreground, Said, WorkerEvent};
-use test_worker::SessionCommand;
+use protocol::model::RunId;
+use protocol::worker::executions::{ControlOutcome, Execution, Foreground, Said, WorkerEvent};
+use test_worker::ExecutionCommand;
 
 use super::super::Answered;
 use super::bench::{Bench, busy};
@@ -19,14 +19,13 @@ async fn an_approval_the_settings_allow_is_owed_to_the_agent_until_it_hears_even
     let body = EventBody::from(approval_request("ls", to_run("ls")));
     let said = Box::new(Said { body, timing: None, raw: None, files: Vec::new() });
     bench.report(WorkerEvent::Said { run, said });
-    bench.runs(Execution { foreground: Foreground::WaitingApproval { turn: None }, ..busy() });
-    let SessionCommand::Control(told) = bench.commanded().await.command else { panic!("not told") };
+    bench.runs(Execution { foreground: Foreground::WaitingApproval { turn: 1 }, ..busy() });
+    let ExecutionCommand::Control(told) = bench.commanded().await.command else { panic!("not told") };
     assert_eq!(told.run, run);
     bench.settled().await;
-    let record = bench.store.get_session(&"s".into()).unwrap().session;
-    assert_eq!(record.status, SessionStatus::Running, "nobody is told it waits");
-    let risks = bench.store.work_at_risk(&record.workspace_id, &bench.owners.fresh()).unwrap();
-    assert_eq!(risks, [(record.id, Work::Turn)]);
+    assert!(bench.saved().undecided.is_empty());
+    let risks = bench.store.work_at_risk(&"w".into(), &bench.owners.fresh()).unwrap();
+    assert_eq!(risks, [("s".into(), Work::Turn)]);
 
     let mut bench = bench.restart_the_hub().await;
     assert_eq!(bench.saved().answered, [Answered { run, approval: "ls".into(), decision: allow_once() }]);

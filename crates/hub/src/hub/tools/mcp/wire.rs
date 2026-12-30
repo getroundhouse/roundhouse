@@ -1,23 +1,22 @@
-use std::sync::Arc;
-
-use protocol::mcp::{Answer, Headers, Reply, Request, Response, Server, task_in};
-use protocol::model::Session;
-use protocol::worker::{ForwardMcp, TOOLS_SERVER};
+use protocol::mcp::{Answer, Headers, Reply, Request, Server, task_in};
+use protocol::worker::TOOLS_SERVER;
 use serde_json::{Map, Value, json};
 
 use super::roundhouse::Tool;
 use super::{Caller, Code, RpcError, instructions, pull_request, pull_requests, review, roundhouse, wait};
-use crate::hub::Hub;
-use crate::scheduling::RunCaller;
 
 pub(in crate::hub) async fn answer(
-    hub: &Arc<Hub>,
-    session: &Session,
-    from: RunCaller,
-    ForwardMcp { headers, body, key, question_run }: ForwardMcp,
-) -> Response {
-    let caller = Caller { hub, session, from, key };
-    serve(&caller, &headers, body.as_bytes(), question_run).await.into()
+    hub: &std::sync::Arc<crate::hub::Hub>,
+    chat: crate::hub::ChatKey,
+    from: crate::scheduling::RunCaller,
+    request: protocol::worker::ForwardMcp,
+) -> protocol::mcp::Response {
+    let can_ask = match hub.schedulers.resident(&chat.chat_id) {
+        Some(handle) if request.question_run == Some(from.run) && request.is_tool_call() => handle.can_ask(from).await,
+        _ => false,
+    };
+    let caller = Caller { hub, chat, can_ask, from, key: request.key };
+    serve(&caller, &request.headers, request.body.as_bytes(), request.question_run).await.into()
 }
 
 pub(super) async fn serve(
@@ -39,16 +38,14 @@ pub(super) async fn serve(
     }
     if method == "tools/call"
         && params.get("name").and_then(Value::as_str).is_some_and(protocol::worker::is_question_tool)
-        && !caller
-            .session
-            .agent_capabilities
-            .as_ref()
-            .is_some_and(|current| Some(current.run) == question_run && current.claims.asking.chat_questions.is_some())
+        && (!caller.can_ask || Some(caller.from.run) != question_run)
     {
         let denied = super::Called::error("refused", protocol::worker::ASK_PARENT);
         return Reply::Answer(Answer { id, outcome: Ok(denied.result(legacy)) });
     }
-    let outcome = request(caller, &method, &params, legacy, question_run.is_some()).await;
+    // A CLI can discover tools before launch returns the run's capability claims.
+    let offer_questions = question_run == Some(caller.from.run);
+    let outcome = request(caller, &method, &params, legacy, offer_questions).await;
     Reply::Answer(Answer { id, outcome })
 }
 
@@ -82,7 +79,7 @@ async fn request(
             let tool = named(params.get("name").and_then(Value::as_str), legacy)?;
             Ok(tool.call(caller, params).await.result(legacy))
         }
-        // Goes at worker protocol 8: a resumed CLI can still ask about a wait an older worker started.
+        // A resumed CLI can still ask about a saved wait after its original worker has gone.
         "tasks/get" if !legacy => wait::get(caller, task_in(params, method)?).await,
         "tasks/update" if !legacy => {
             wait::get(caller, task_in(params, method)?).await?;

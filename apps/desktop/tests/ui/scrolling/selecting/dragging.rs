@@ -71,7 +71,7 @@ fn a_drag_is_over_once_its_chat_has_not_shown(cx: &mut TestAppContext) {
     let replies = Vec::from_fn(25, |reply| prose(3, reply));
     let other = vec![("Keep another ledger.".to_owned(), vec![reply("Kept.")])];
     let (_hub, mut ui, chats, window) = open_on_chats(cx, vec![vec![("Keep the ledger.".to_owned(), replies)], other]);
-    let (session, other) = (&chats[0], &chats[1]);
+    let (chat, other) = (&chats[0], &chats[1]);
     for _ in 0..10 {
         ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(300.0))));
     }
@@ -85,7 +85,7 @@ fn a_drag_is_over_once_its_chat_has_not_shown(cx: &mut TestAppContext) {
 
     ui.activate_chat(other);
     ui.play(A_FRAME);
-    ui.activate_chat(session);
+    ui.activate_chat(chat);
     let back = hold(&mut ui, 30);
 
     let moved = |steps: &[Pixels]| steps.last().copied().unwrap_or_default() - steps[0];
@@ -340,7 +340,7 @@ fn a_reply(ui: &Ui<'_>, window: Bounds<Pixels>) -> gpui_kit::Point<Pixels> {
     })
 }
 
-/// Says how far down the session the window was after each frame.
+/// Says how far down the chat the window was after each frame.
 fn hold(ui: &mut Ui<'_>, frames: usize) -> Vec<Pixels> {
     let transcript = ui.transcript().unwrap();
     let down = |ui: &Ui<'_>| {

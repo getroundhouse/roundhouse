@@ -1,4 +1,4 @@
-//! The contracts a session's log can be checked against by itself, so running an adapter's captured fixtures through
+//! The contracts a chat's log can be checked against by itself, so running an adapter's captured fixtures through
 //! [`check`] fails once a CLI upgrade breaks one.
 //!
 //! The log has to be whole, from a hub that records runs. The hub settles what the agent left open, once at most and

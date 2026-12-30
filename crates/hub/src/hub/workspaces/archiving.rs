@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{BranchName, SessionId, Workspace, WorkspaceId};
+use protocol::model::{BranchName, ChatId, Workspace, WorkspaceId};
 use tokio::sync::oneshot;
 use tracing::Instrument as _;
 
@@ -69,7 +69,7 @@ impl Hub {
 }
 
 /// One confirmation covers the worktrees and everything archiving stops, so it has to name each kind of work.
-pub(super) fn work_said(work: &[(SessionId, Work)]) -> Option<String> {
+pub(super) fn work_said(work: &[(ChatId, Work)]) -> Option<String> {
     let kinds: BTreeSet<Work> = work.iter().map(|(_, work)| *work).collect();
     let what = protocol::words::listed(kinds.into_iter().map(|work| match work {
         Work::Turn => "turns in progress",

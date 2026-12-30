@@ -1,6 +1,5 @@
 //! Workspace and chat links identify their targets across this hub.
 mod chats;
-pub(super) use chats::status;
 #[cfg(test)]
 mod diff_tests;
 mod files;

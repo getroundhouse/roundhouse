@@ -19,7 +19,7 @@ use crate::store::Store;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-pub(crate) use tests::plan_session;
+pub(crate) use tests::plan_chat;
 
 mod accounts;
 mod automatic;

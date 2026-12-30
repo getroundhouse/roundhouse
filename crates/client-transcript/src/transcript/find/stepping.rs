@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use client_core::session_log::{Position, Row};
+use client_core::transcript_log::{Position, Row};
 use gpui_kit::{Bounds, Context, Pixels, Window, point, size};
 use protocol::client::reader::{Field, Item, ItemId, Part};
 use protocol::find::transcript::TranscriptQuery;
@@ -88,7 +88,7 @@ impl Transcript {
         self.clear_match(cx);
         self.list.hold_at(row);
         if self.log.item_of(seq).is_none() {
-            self.session.move_window(around(row, Some(ItemId { seq, member: 0 }), self.window_filter()));
+            self.reader.move_window(around(row, Some(ItemId { seq, member: 0 }), self.window_filter()));
         }
         self.go_on(cx);
         cx.notify();
@@ -135,8 +135,8 @@ impl Transcript {
         }
         let seq = *seq;
         if self.log.item_of(seq).is_none() {
-            if self.log.missing() && self.log.window() == Some(self.session.requested()) {
-                self.session.move_window(around(*row, None, filter));
+            if self.log.missing() && self.log.window() == Some(self.reader.requested()) {
+                self.reader.move_window(around(*row, None, filter));
                 self.finding = None;
                 self.clear_match(cx);
             }
@@ -158,7 +158,7 @@ impl Transcript {
             for item in items {
                 if let Some(partial) = item.partials.iter().find(|p| p.field == Field::Body) {
                     let part = Part {
-                        document: self.session.document(),
+                        document: self.reader.document(),
                         item: item.order.id,
                         field: partial.field,
                         version: partial.version,
@@ -180,7 +180,7 @@ impl Transcript {
     }
 
     fn ready(&mut self, at: At, target: Target, cx: &mut Context<Self>) -> bool {
-        let current = self.log.window() == Some(self.session.requested());
+        let current = self.log.window() == Some(self.reader.requested());
         let id = at.order.id;
         let Some(item) = self.log.item(id).filter(|_| current) else {
             if self.log.missing() && current {
@@ -188,7 +188,7 @@ impl Transcript {
                 return false;
             }
             self.list.hold_at(at.row());
-            self.session.move_window(around(at.row(), Some(id), self.window_filter()));
+            self.reader.move_window(around(at.row(), Some(id), self.window_filter()));
             return false;
         };
         // Batches arrive newest first. Earlier blocks in this same row change the match's
@@ -208,7 +208,7 @@ impl Transcript {
                 return true;
             }
             let part =
-                Part { document: self.session.document(), item: id, field: Field::Output, version: output.version };
+                Part { document: self.reader.document(), item: id, field: Field::Output, version: output.version };
             self.read_output_at(part, output.range, cx);
             return false;
         }
@@ -216,7 +216,7 @@ impl Transcript {
             && let Some(partial) = item.partials.iter().find(|p| !item.command_output() || p.field != Field::Output)
         {
             let part =
-                Part { document: self.session.document(), item: id, field: partial.field, version: partial.version };
+                Part { document: self.reader.document(), item: id, field: partial.field, version: partial.version };
             self.read_output(part, cx);
             return false;
         }

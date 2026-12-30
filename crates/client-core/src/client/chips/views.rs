@@ -1,23 +1,33 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use parking_lot::Mutex;
+use protocol::model::ChatId;
+
 use super::held::{ChipKey, ChipsShown};
-use crate::client::Connection;
-use crate::client::at_level::LevelSource;
+use super::references::References;
+use crate::client::chips::source::ChipSource;
 use crate::client::follow::{Following, Reach};
+use crate::client::{Connection, Lists};
 use crate::records::HubRecords;
 
 /// Follows the chips every view made from this shows, until every clone of this, and every view, has gone.
 #[derive(Clone)]
 pub struct ChipFeed {
     follow: Following<ChipsShown>,
+    references: Arc<References>,
     next_view: Arc<AtomicU64>,
 }
 
 impl ChipFeed {
-    pub(in crate::client) fn start(connection: Option<&Connection>, records: Reach<HubRecords>) -> ChipFeed {
-        let follow = Following::start(connection, ChipsShown::default(), move || LevelSource::<ChipKey>::new(records));
-        ChipFeed { follow, next_view: Arc::new(AtomicU64::new(0)) }
+    pub(in crate::client) fn start(
+        connection: Option<&Connection>,
+        records: Reach<HubRecords>,
+        lists: Arc<Mutex<Lists>>,
+    ) -> ChipFeed {
+        let references = Arc::new(References::new(lists, records.clone()));
+        let follow = Following::start(connection, ChipsShown::default(), move || ChipSource::new(records));
+        ChipFeed { follow, references, next_view: Arc::new(AtomicU64::new(0)) }
     }
 
     pub(crate) fn reconnect(&self, connection: &Connection) {
@@ -58,6 +68,10 @@ pub struct ChipView {
 }
 
 impl ChipView {
+    pub fn show_chats(&self, chats: Vec<ChatId>) {
+        self.feed.references.chats(self.id, chats);
+    }
+
     pub fn show(&self, chips: Vec<ChipKey>) {
         self.feed.follow.quietly(|held| held.show(self.id, chips));
         self.feed.follow.wake();
@@ -66,6 +80,8 @@ impl ChipView {
 
 impl Drop for ChipView {
     fn drop(&mut self) {
+        self.show_chats(Vec::new());
+
         self.feed.follow.quietly(|held| held.hide(self.id));
         self.feed.follow.wake();
     }

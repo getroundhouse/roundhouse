@@ -208,13 +208,17 @@ impl Store {
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn seed_update_workspace(&self, workspace: &Workspace) -> Result<Workspace, StoreError> {
         let conn = lock(&self.writer);
+        let previous = workspace_on(&conn, &workspace.id)?.started_by;
         with_workspace_values(&conn, workspace, None, None, |values| {
             let sql = format!("UPDATE workspaces SET {} WHERE id = ?", WorkspaceValues::UPDATE_SET);
             conn.execute(&sql, values.update_params(&workspace.id.as_str()))?;
             Ok(())
         })?;
-        drop(conn);
-        self.get_workspace(&workspace.id)
+        if previous != workspace.started_by {
+            self.starts_changed(&previous);
+            self.starts_changed(&workspace.started_by);
+        }
+        workspace_on(&conn, &workspace.id)
     }
 
     /// Gives a workspace another name and branch, as when git already has a directory, a branch or a folder of branches

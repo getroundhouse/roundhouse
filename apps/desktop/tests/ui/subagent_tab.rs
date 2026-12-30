@@ -6,12 +6,11 @@ use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, ScrollDelta, SharedString, TestAppContext, point, px};
 use protocol::capability::calls::call::Runs;
 use protocol::event::EventBody;
-use protocol::model::SessionStatus;
-use test_hub::TestHub;
 use test_hub::events::{
     command, first_turn, launched, printed, replied, subagent, subagent_ended, subagent_started, subagents_listed,
     text, user_prompt, within,
 };
+use test_hub::{TestHub, Turn};
 
 use crate::subagents::showing;
 use crate::support::{Ui, one_chat, open_on_the_chat};
@@ -49,7 +48,7 @@ fn open_button(call: &str) -> SharedString {
 fn open_on_subagents(cx: &mut TestAppContext, subagents: Vec<EventBody>) -> (TestHub, Ui<'_>) {
     let mut did = subagents;
     did.extend([text("msg-done", "done"), replied("done", 2, 0.01)]);
-    let (hub, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("Look into the signals."), did));
+    let (hub, chat) = one_chat(Turn::Idle, first_turn(user_prompt("Look into the signals."), did));
     let ui = open_on_the_chat(cx, &hub, &chat);
     (hub, ui)
 }

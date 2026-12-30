@@ -1,12 +1,13 @@
 #![cfg(test)]
 
-use protocol::event::{EventBody, SessionEvent, TurnOutcome};
-use protocol::model::{Seq, SessionStatus};
+use protocol::client::chat_controls::ChatStatus;
+use protocol::event::{ChatEvent, EventBody, TurnOutcome};
+use protocol::model::Seq;
 
 use crate::support::calls::wait_for_tool;
-use crate::support::{Gate, TestDaemon, assistant_text, read_all, wait_for_status, wait_for_turn_end};
+use crate::support::{Gate, TestDaemon, assistant_text, wait_for_status};
 
-fn position(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool) -> Option<Seq> {
+fn position(events: &[ChatEvent], wanted: impl Fn(&EventBody) -> bool) -> Option<Seq> {
     events.iter().find(|e| wanted(&e.body)).map(|e| e.seq)
 }
 
@@ -14,16 +15,16 @@ fn position(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool) -> Opt
 fn a_prompt_sent_mid_turn_joins_that_turn_once_the_running_tool_has_finished() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let tool = Gate::new(&daemon, "tool");
-    let first = client.session_prompt(&session.id, &format!("hang-until:{tool}"), None).unwrap();
-    wait_for_tool(&client, &session.id);
+    let first = client.chat_prompt(&chat.id, &format!("hang-until:{tool}"), None).unwrap();
+    wait_for_tool(&daemon, &chat.id);
 
-    let steered = client.session_prompt(&session.id, "say:steered", None).unwrap();
+    let steered = client.chat_prompt(&chat.id, "say:steered", None).unwrap();
     tool.wait_for_a_prompt();
-    let meanwhile = read_all(&client, &session.id);
+    let meanwhile = daemon.events(&chat.id);
     tool.open();
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
 
     let taken =
         |prompt: Seq| move |body: &EventBody| matches!(body, EventBody::PromptTaken { prompt: p } if *p == prompt);
@@ -41,15 +42,16 @@ fn a_prompt_sent_mid_turn_joins_that_turn_once_the_running_tool_has_finished() {
 fn stopping_drops_a_prompt_before_handoff() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace_planning(&client);
-    client.session_prompt(&session.id, "tool:echo x", None).unwrap();
+    let (_, chat) = daemon.workspace_planning(&client);
+    client.chat_prompt(&chat.id, "tool:echo x", None).unwrap();
     // The approval request alone can arrive before the hub learns the agent cannot take input.
-    wait_for_status(&client, &session.id, SessionStatus::WaitingApproval);
-    let steered = client.session_prompt(&session.id, "say:never", None).unwrap();
+    wait_for_status(&client, &chat.id, &ChatStatus::WaitingApproval);
+    let steered = client.chat_prompt(&chat.id, "say:never", None).unwrap();
 
-    client.session_cancel(&session.id).unwrap();
+    client.chat_cancel(&chat.id).unwrap();
+    wait_for_status(&client, &chat.id, &ChatStatus::Stopped);
 
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    let events = daemon.events(&chat.id);
     assert!(events.iter().any(|e| matches!(e.body, EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, .. })));
     assert_eq!(outcomes(&events, steered), [&EventBody::PromptDropped { prompt: steered }]);
     assert!(!assistant_text(&events).contains("never"));
@@ -60,29 +62,29 @@ fn a_prompt_the_agent_had_read_but_not_taken_when_it_died_is_unconfirmed() {
     for withdrawn in [false, true] {
         let daemon = TestDaemon::start();
         let client = daemon.client();
-        let (_, session) = daemon.workspace(&client);
+        let (_, chat) = daemon.workspace(&client);
         let tool = Gate::new(&daemon, "tool");
-        client.session_prompt(&session.id, &format!("hang-until:{tool}; crash:3"), None).unwrap();
-        wait_for_tool(&client, &session.id);
-        let steered = client.session_prompt(&session.id, "say:never", None).unwrap();
+        client.chat_prompt(&chat.id, &format!("hang-until:{tool}; crash:3"), None).unwrap();
+        wait_for_tool(&daemon, &chat.id);
+        let steered = client.chat_prompt(&chat.id, "say:never", None).unwrap();
         tool.wait_for_a_prompt();
 
         if withdrawn {
-            client.session_cancel(&session.id).unwrap();
+            client.chat_cancel(&chat.id).unwrap();
         }
         // Exit without answering the steer. The worker tests advance a paused clock to force the exit.
         tool.open();
-        let status = if withdrawn { SessionStatus::Idle } else { SessionStatus::Interrupted };
-        wait_for_status(&client, &session.id, status);
+        let status = if withdrawn { ChatStatus::Stopped } else { ChatStatus::Failed };
+        wait_for_status(&client, &chat.id, &status);
 
-        let events = read_all(&client, &session.id);
+        let events = daemon.events(&chat.id);
         assert!(events.iter().any(|e| matches!(e.body, EventBody::AgentExited { .. })));
         assert!(!events.iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. })));
         let unconfirmed = EventBody::PromptUnconfirmed { prompt: steered, withdrawn };
         assert_eq!(outcomes(&events, steered), [&unconfirmed]);
 
-        client.session_prompt(&session.id, "say:after", None).unwrap();
-        let events = wait_for_turn_end(&client, &session.id, 1);
+        client.chat_prompt(&chat.id, "say:after", None).unwrap();
+        let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
         assert_eq!(outcomes(&events, steered), [&unconfirmed]);
         assert_eq!(assistant_text(&events), "after");
         let read = std::fs::read_to_string(daemon.agent_state().join("read-prompts")).unwrap();
@@ -90,7 +92,7 @@ fn a_prompt_the_agent_had_read_but_not_taken_when_it_died_is_unconfirmed() {
     }
 }
 
-fn outcomes(events: &[SessionEvent], of: Seq) -> Vec<&EventBody> {
+fn outcomes(events: &[ChatEvent], of: Seq) -> Vec<&EventBody> {
     events
         .iter()
         .filter_map(|e| match e.body {

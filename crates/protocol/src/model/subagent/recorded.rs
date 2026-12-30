@@ -1,7 +1,7 @@
 //! The hub keeps subagent records by this, in the transaction that records each event.
 
 use super::record::{Subagent, SubagentStatus};
-use crate::event::{ContentBlock, EventBody, SessionEvent, TaskOutcome};
+use crate::event::{ChatEvent, ContentBlock, EventBody, TaskOutcome};
 use crate::model::{ModelName, Rev, SubagentId, ToolUseId};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -17,7 +17,7 @@ pub enum TouchedSubagents {
 
 impl Subagent {
     /// Every record [`Subagent::note`] reads for `event`, or `None` for one that says nothing of a subagent.
-    pub fn touched_by(event: &SessionEvent) -> Option<TouchedSubagents> {
+    pub fn touched_by(event: &ChatEvent) -> Option<TouchedSubagents> {
         Some(match saying(event)? {
             Saying::Started(start) => TouchedSubagents::Starting { subagent: start.subagent, call: start.call.clone() },
             Saying::Context { subagent, .. } | Saying::Ended { subagent, .. } | Saying::Worked { subagent, .. } => {
@@ -29,7 +29,7 @@ impl Subagent {
 
     /// Gives back only the records it changed, so one it leaves as it was keeps its revision. `held` holds at least
     /// those [`Subagent::touched_by`] names. A start may add one, which has no revision yet.
-    pub fn note<'a>(held: &'a mut Vec<Subagent>, event: &SessionEvent) -> Vec<&'a mut Subagent> {
+    pub fn note<'a>(held: &'a mut Vec<Subagent>, event: &ChatEvent) -> Vec<&'a mut Subagent> {
         let at = event.ts_ms;
         let Some(saying) = saying(event) else { return Vec::new() };
         match saying {
@@ -96,7 +96,7 @@ struct Start<'a> {
     in_background: bool,
 }
 
-fn saying(event: &SessionEvent) -> Option<Saying<'_>> {
+fn saying(event: &ChatEvent) -> Option<Saying<'_>> {
     match &event.body {
         EventBody::SubagentStarted { call, kind, description, prompt, in_background, .. } => {
             let subagent = event.body.subagent_started()?;
@@ -158,7 +158,7 @@ fn saying(event: &SessionEvent) -> Option<Saying<'_>> {
 
 /// One that starts again after it ended, as Claude's does when it's messaged, works again under the call that first
 /// started it, timed from when it started again. Another call can't start one that's already a subagent's.
-fn started<'a>(held: &'a mut Vec<Subagent>, event: &SessionEvent, start: Start<'_>) -> Option<&'a mut Subagent> {
+fn started<'a>(held: &'a mut Vec<Subagent>, event: &ChatEvent, start: Start<'_>) -> Option<&'a mut Subagent> {
     let Start { subagent, call, kind, description, prompt, in_background } = start;
     if let Some(again) = held.iter().position(|it| it.id == subagent) {
         let again = &mut held[again];
@@ -174,7 +174,7 @@ fn started<'a>(held: &'a mut Vec<Subagent>, event: &SessionEvent, start: Start<'
         return None;
     }
     held.push(Subagent {
-        session_id: event.session_id.clone(),
+        chat_id: event.chat_id.clone(),
         id: subagent,
         call: call.clone(),
         kind: kind.clone(),

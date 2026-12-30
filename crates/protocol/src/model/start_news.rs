@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{SessionId, SetupStatus, WorkspaceId};
+use super::{ChatId, SetupStatus, WorkspaceId};
 use crate::link::Link;
 
 /// Why the prompt a start's chat was to be sent never reached its agent, as far as the hub knows.
@@ -32,9 +32,9 @@ pub enum PromptDrop {
     Unknown,
 }
 
-/// The prompt reached the agent of `session`, after a setup that ended as `setup` says.
-pub(super) fn taken(workspace: &WorkspaceId, session: &SessionId, setup: SetupStatus) -> String {
-    let had = format!("{} has your prompt", in_workspace(workspace, session));
+/// The prompt reached the agent of `chat`, after a setup that ended as `setup` says.
+pub(super) fn taken(workspace: &WorkspaceId, chat: &ChatId, setup: SetupStatus) -> String {
+    let had = format!("{} has your prompt", in_workspace(workspace, chat));
     match setup {
         SetupStatus::Failed { code: Some(code) } => {
             format!("{had}, though its setup failed (exit {code}), so its agent may find things missing")
@@ -46,10 +46,10 @@ pub(super) fn taken(workspace: &WorkspaceId, session: &SessionId, setup: SetupSt
     }
 }
 
-/// The prompt didn't reach the agent of `session`, or of no chat yet, for `why`.
-pub(super) fn dropped(workspace: &WorkspaceId, session: Option<&SessionId>, why: PromptDrop) -> String {
+/// The prompt didn't reach the agent of `chat`, or of no chat yet, for `why`.
+pub(super) fn dropped(workspace: &WorkspaceId, chat: Option<&ChatId>, why: PromptDrop) -> String {
     let link = Link::Workspace(workspace.clone());
-    let Some(session) = session else {
+    let Some(id) = chat else {
         return match why {
             PromptDrop::Archived => format!("The person archived {link} before its chat had your prompt"),
             PromptDrop::Unconfirmed => format!("Roundhouse couldn't confirm whether a chat in {link} has your prompt"),
@@ -58,10 +58,10 @@ pub(super) fn dropped(workspace: &WorkspaceId, session: Option<&SessionId>, why:
             }
         };
     };
-    let chat = in_workspace(workspace, session);
+    let chat = in_workspace(workspace, id);
     match why {
         PromptDrop::Archived => {
-            format!("The person archived {link} before {} had your prompt", Link::Session(session.clone()))
+            format!("The person archived {link} before {} had your prompt", Link::Chat(id.clone()))
         }
         PromptDrop::ChatClosed => format!("The person closed {chat} before its agent had your prompt"),
         PromptDrop::Removed => format!("The person took your prompt out of the queue of {chat}"),
@@ -73,16 +73,16 @@ pub(super) fn dropped(workspace: &WorkspaceId, session: Option<&SessionId>, why:
     }
 }
 
-/// The chat `session` couldn't be given what the agent asked for, for `why`, a clause, which loses any full stop.
-pub(super) fn refused(workspace: &WorkspaceId, session: &SessionId, why: &str) -> String {
+/// The chat `chat` couldn't be given what the agent asked for, for `why`, a clause, which loses any full stop.
+pub(super) fn refused(workspace: &WorkspaceId, chat: &ChatId, why: &str) -> String {
     format!(
         "Roundhouse started {} but couldn't give it what you asked for ({}), so it didn't send your prompt",
-        in_workspace(workspace, session),
+        in_workspace(workspace, chat),
         why.trim_end_matches('.')
     )
 }
 
 /// The chat's link in its workspace's.
-fn in_workspace(workspace: &WorkspaceId, session: &SessionId) -> String {
-    format!("{} in {}", Link::Session(session.clone()), Link::Workspace(workspace.clone()))
+fn in_workspace(workspace: &WorkspaceId, chat: &ChatId) -> String {
+    format!("{} in {}", Link::Chat(chat.clone()), Link::Workspace(workspace.clone()))
 }

@@ -1,9 +1,9 @@
 use gpui_kit::px;
 use look::Region;
-use protocol::model::{GithubRepositoryName, InstalledApp, Reach, SessionStatus, Title};
+use protocol::model::{GithubRepositoryName, InstalledApp, Reach, Title};
 use protocol::worker::SetupWorkspace;
 use spec_screens::chats;
-use test_hub::{TestHub, WorkerAnswer};
+use test_hub::{TestHub, Turn, WorkerAnswer};
 use tokio::sync::oneshot;
 
 use super::frame::{COMPOSER, Frame, Part, SIDEBAR, SIDEBAR_MENU, WORKSPACE_CARD};
@@ -203,8 +203,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "workspace-link-menu",
         hub: Some(|| {
             let hub = some_titled();
-            let chat = hub.chat(&hub.find_workspace("alder").unwrap(), SessionStatus::Idle, chats::finished());
-            hub.read_reply(&chat);
+            hub.chat(&hub.find_workspace("alder").unwrap(), Turn::Idle, chats::finished());
             hub
         }),
         frame: SIDEBAR_MENU,
@@ -244,7 +243,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "untitled-workspace-menu",
-        hub: Some(conversation),
+        hub: Some(super::worlds::scenarios::untitled_workspace),
         // The screen's own workspace, the fourth, which nothing has titled yet.
         frame: SIDEBAR_MENU,
         steps: &[Step::Select(FOCUS), Step::RightClick("workspace-ws-4")],
@@ -270,7 +269,7 @@ fn setting_up() -> TestHub {
     let focus = sidebar(&hub);
     hub.worker(&focus).on(|_: &SetupWorkspace| Some(WorkerAnswer::Later(oneshot::channel().1)));
     hub.connect("gallery").unwrap().workspace_rerun_setup(&focus).unwrap();
-    hub.chat(&focus, SessionStatus::Idle, Vec::new());
+    hub.chat(&focus, Turn::Idle, Vec::new());
     let log = "Copying .env\nCopying .env.local\n$ npm install\nadded 1,204 packages in 38s\n$ npm run build\n";
     hub.set_setup_log(&focus, log);
     hub
@@ -290,7 +289,7 @@ const fn push_card(name: &'static str, hub: fn() -> TestHub) -> Screen {
 fn reaching(reach: Reach) -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
-    hub.chat(&focus, SessionStatus::Idle, Vec::new());
+    hub.chat(&focus, Turn::Idle, Vec::new());
     check_push(hub, reach)
 }
 

@@ -15,7 +15,7 @@ use super::*;
 use crate::github_logins::tests::{ada_signed_in, login_ending};
 use crate::github_logins::{Connect, GithubLogins, RENEWED_WITH_LEFT};
 use crate::store::Store;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::timers::Timers;
 
 const ENDS_AT_MS: i64 = 1_000_000_000;
@@ -25,7 +25,7 @@ const CHECKED_EVERY: Duration = Timers::DEFAULT.check_github_logins_every;
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
 fn logins_in(dir: &std::path::Path) -> (Arc<GithubLogins>, Arc<Store>) {
-    let store = Arc::new(store_with_session(dir));
+    let store = Arc::new(store_with_chat(dir));
     (Arc::new(crate::github_logins::tests::logins_over(&store, dir, 0)), store)
 }
 

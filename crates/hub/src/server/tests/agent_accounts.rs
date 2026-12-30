@@ -8,7 +8,7 @@ use rrpc::{Context, Error};
 
 use super::{WAIT, pause_edit, revocable_service};
 use crate::hub::tests::hub_in;
-use crate::store::SessionLogin;
+use crate::store::ChatLogin;
 
 const AGENT: AgentKind = AgentKind::Claude;
 
@@ -82,7 +82,7 @@ async fn an_unavailable_default_saves_but_blocks_launch_even_with_another_workin
         assert_eq!(api.set_default(AGENT, choice).await, Ok(ChoiceOutcome::Saved));
         let saved = hub.store().hub_settings().unwrap().account_defaults.unwrap();
         assert_eq!(saved[0].account, other.id);
-        let blocked = hub.login_for(AGENT, SessionLogin::NoneYet).await.unwrap_err();
+        let blocked = hub.login_for(AGENT, ChatLogin::NoneYet).await.unwrap_err();
         assert_eq!(blocked.code, ErrorCode::Conflict);
         assert!(blocked.message.contains("renew or reconnect it in Agents, or choose another default"));
         let refusal = hub.can_move_to(AGENT, other.id).await.unwrap_err();

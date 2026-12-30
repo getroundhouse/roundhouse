@@ -9,7 +9,6 @@ use super::answers::told;
 use super::tests::asking;
 use crate::hub::stand_in_workers::hub_with_stand_in_workers;
 use crate::hub::tests::hub_in;
-use crate::store::now_ms;
 
 fn revising(id: &protocol::model::ProposalId, key: &str) -> Revise {
     let mut proposed = asking("k").proposed;
@@ -57,7 +56,7 @@ async fn a_revision_is_written_once_after_the_newest_and_the_record_sums_up_each
         panic!("{revised:?}")
     };
     assert_eq!((chosen_in_words(chosen), note.as_str()), ("B, In each client".to_string(), "Not quite"));
-    assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [revised], "and it's read back so");
+    assert_eq!(hub.related_records("s".into()).await.unwrap().proposals, [revised], "and it's read back so");
 }
 
 #[tokio::test]
@@ -84,16 +83,14 @@ async fn a_revision_without_what_changed_or_of_another_chats_proposal_is_refused
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let made = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
-    let other = crate::store::tests::idle_session(now_ms());
-    let other =
-        crate::store::StoredSession { session: protocol::model::Session { id: "t".into(), ..other.session }, ..other };
-    hub.store.insert_session(&other, None).unwrap();
+    let other = crate::store::tests::new_chat("t", "w");
+    hub.store.create_chat(&other, crate::store::Creation::Seed).unwrap().unwrap();
 
     let unsaid = hub.revise(&"s".into(), Revise { changed: " ".into(), ..revising(&made.id, "k2") }).await.unwrap_err();
     let elsewhere = hub.revise(&"t".into(), revising(&made.id, "k3")).await.unwrap_err();
 
     assert_eq!((unsaid.code, elsewhere.code), (ErrorCode::InvalidRequest, ErrorCode::NotFound));
-    let listed = hub.session_records("s".into()).await.unwrap().proposals;
+    let listed = hub.related_records("s".into()).await.unwrap().proposals;
     assert_eq!(listed[0].current.number, RevisionNumber::FIRST, "nothing written");
 }
 
@@ -147,7 +144,7 @@ async fn any_chat_can_read_an_earlier_revision_but_only_the_author_can_revise_or
     use protocol::worker::{ReadProposal, Withdraw};
 
     use crate::store::WorkspacePlacement;
-    use crate::store::tests::{another_workspace, idle_session};
+    use crate::store::tests::{another_workspace, new_chat};
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let made = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
@@ -163,12 +160,10 @@ async fn any_chat_can_read_an_earlier_revision_but_only_the_author_can_revise_or
     let unknown = ReadProposal { id: "unknown".into(), ..read };
     assert_eq!(hub.read_proposal_revision("foreign".into(), unknown).await.unwrap_err().code, ErrorCode::NotFound);
     for name in ["sibling", "foreign"] {
-        let mut row = idle_session(now_ms());
-        row.session.id = name.into();
-        row.session.workspace_id = name.into();
-        hub.store.insert_session(&row, None).unwrap();
+        let row = new_chat(name, name);
+        hub.store.create_chat(&row, crate::store::Creation::Seed).unwrap().unwrap();
 
-        let chat = &row.session.id;
+        let chat = &row.id;
         let change = hub.revise(chat, revising(&made.id, "forbidden")).await;
         assert_eq!(change.unwrap_err().code, ErrorCode::NotFound);
         let withdraw = Withdraw { id: made.id.clone(), why: "Done".into(), call: None };

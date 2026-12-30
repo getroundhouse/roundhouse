@@ -1,4 +1,4 @@
-//! The built-in `roundhouse` server. A worker supplies the authenticated session and relays the HTTP reply.
+//! The built-in `roundhouse` server. A worker supplies the authenticated chat and relays the HTTP reply.
 use protocol::mcp::{Called, Code, RpcError, call_of};
 
 mod caller;

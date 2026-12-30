@@ -55,7 +55,7 @@ impl State {
         Self { keeping: Keeping::Latest, measuring: 1, altered_at: 1, ..Self::default() }
     }
 
-    pub(in super::super) fn set_log(&mut self, log: &client_core::session_log::SessionLog) {
+    pub(in super::super) fn set_log(&mut self, log: &client_core::transcript_log::TranscriptLog) {
         // A stretch of unloaded history measured at zero can reappear under another filter.
         let filter = log.window().map(Window::filter);
         if self.filter != filter {

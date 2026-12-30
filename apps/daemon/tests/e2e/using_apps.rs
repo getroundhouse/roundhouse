@@ -32,20 +32,26 @@ fn restarting_the_agent_gives_it_a_new_helper_and_turning_computer_use_off_ends_
     assert_eq!(client.set_switch(Switch::Computer, true).unwrap(), SetOutcome::Applied);
     let (workspace, chat) = daemon.workspace(&client);
 
-    let opened = calls::run(&client, &chat.id, OPEN, 1);
+    let opened = calls::run(&daemon, &client, &chat.id, OPEN, 1);
     let given_while_on = daemon.last_given_servers();
     let helpers_while_on = helpers(&daemon, &workspace);
-    let run = test_hub::listed_session(&client, &chat.id).agent_capabilities.unwrap().run;
-    let restarted = client.session_restart_agent(&chat.id, run, false).unwrap();
-    assert_ne!(restarted.agent_capabilities.unwrap().run, run);
+    let run = test_hub::listed_chat(&client, &chat.id).agent.capabilities.unwrap().run;
+    client
+        .send(|api: protocol::client::chat_controls::ChatControlsClient| api.restart(chat.id.clone(), run, false))
+        .wait()
+        .unwrap()
+        .unwrap();
+    wait_until("the replacement run", || {
+        test_hub::listed_chat(&client, &chat.id).agent.capabilities.is_some_and(|c| c.run != run)
+    });
     wait_until("the previous run's helper to exit", || helpers(&daemon, &workspace).is_empty());
-    let resumed = calls::run(&client, &chat.id, OPEN, 2);
+    let resumed = calls::run(&daemon, &client, &chat.id, OPEN, 2);
     assert!(matches!(resumed.as_slice(), [(said, false)] if said.contains("Opened TextEdit")), "{resumed:?}");
     let current = helpers(&daemon, &workspace);
     assert_eq!(current.len(), 1);
     assert_ne!(current, helpers_while_on);
     assert_eq!(client.set_switch(Switch::Computer, false).unwrap(), SetOutcome::Applied);
-    let refused = calls::run(&client, &chat.id, OPEN, 3);
+    let refused = calls::run(&daemon, &client, &chat.id, OPEN, 3);
 
     assert_eq!(given_while_on, ["computer", "roundhouse"]);
     let [(said, false)] = opened.as_slice() else { panic!("one call that worked: {opened:?}") };
@@ -65,7 +71,7 @@ fn a_chat_in_a_test_that_names_no_stand_in_starts_no_helper() {
     assert_eq!(client.set_switch(Switch::Computer, true).unwrap(), SetOutcome::Applied);
     let (_, chat) = daemon.workspace(&client);
 
-    let called = calls::run(&client, &chat.id, OPEN, 1);
+    let called = calls::run(&daemon, &client, &chat.id, OPEN, 1);
 
     let [(said, true)] = called.as_slice() else { panic!("one call that failed: {called:?}") };
     assert!(said.contains("couldn't be started"), "{said}");

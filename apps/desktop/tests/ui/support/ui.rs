@@ -74,10 +74,6 @@ impl<'a> Ui<'a> {
         self.cx.read_entity(&self.view, AppView::is_free)
     }
 
-    pub(crate) fn creating_in(&self) -> Option<protocol::model::ProjectId> {
-        self.cx.read_entity(&self.view, |view, cx| view.creating_in(cx).cloned())
-    }
-
     pub(crate) fn view(&self) -> AppViewRef<'_> {
         AppViewRef(
             self.cx.read_entity(&self.view, |view, _| std::ptr::from_ref::<AppView>(view)),
@@ -85,7 +81,7 @@ impl<'a> Ui<'a> {
         )
     }
 
-    /// A session's status and the transcript's events come apart, so either can arrive first, and the transcript can
+    /// A chat's status and the transcript's events come apart, so either can arrive first, and the transcript can
     /// have it before it draws it, so a test waits for what it clicks.
     #[track_caller]
     pub(crate) fn next_open_approval(&mut self) -> Seq {
@@ -303,7 +299,7 @@ impl<'a> Ui<'a> {
 
     pub(crate) fn chat_mode(&self) -> Option<ApprovalMode> {
         let pane = self.pane()?;
-        self.cx.read_entity(&pane, |p, _| p.session().map(|s| s.mode))
+        self.cx.read_entity(&pane, |p, _| p.chat().map(|s| s.controls.agent.mode))
     }
 }
 

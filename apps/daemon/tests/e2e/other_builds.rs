@@ -1,12 +1,11 @@
 #![cfg(test)]
 
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::{Observation, SessionStatus};
 
 use crate::carrying_on::restart;
 use crate::support::{
-    self, TestDaemon, assistant_text, is_alive, latest_started_pid, parent_of, read_all, started_pid, wait_for_status,
-    wait_for_turn_end, wait_until,
+    self, TestDaemon, assistant_text, is_alive, latest_started_pid, parent_of, started_pid, wait_for_background,
+    wait_until,
 };
 
 const KEPT: &str = "worker.other_build_kept";
@@ -22,11 +21,11 @@ fn update(daemon: &mut TestDaemon) {
 fn a_worker_from_another_build_is_replaced_once_nothing_in_its_workspace_is_at_work() {
     let mut daemon = TestDaemon::start_with(vec![(protocol::testing::ENV_TEST_BUILD, "older".to_string())]);
     let client = daemon.client();
-    let (made, session) = daemon.workspace(&client);
+    let (made, chat) = daemon.workspace(&client);
     let done = daemon.path("done");
-    client.session_prompt(&session.id, &format!("background:{}", done.display()), None).unwrap();
-    wait_for_status(&client, &session.id, SessionStatus::Background);
-    let older = parent_of(started_pid(&read_all(&client, &session.id)).unwrap());
+    client.chat_prompt(&chat.id, &format!("background:{}", done.display()), None).unwrap();
+    wait_for_background(&client, &chat.id);
+    let older = parent_of(started_pid(&daemon.events(&chat.id)).unwrap());
     assert_eq!(crate::tools::roundhouse_version(&daemon), "older");
     drop(client);
 
@@ -39,12 +38,7 @@ fn a_worker_from_another_build_is_replaced_once_nothing_in_its_workspace_is_at_w
     assert!(is_alive(older), "the worker from the older build was stopped while its agent was at work");
     let client = daemon.client();
     let build = |client| {
-        support::at_the_hub(client, |observation| match observation {
-            Observation::WorkspaceWorkerBuild { workspace_id, build, .. } if *workspace_id == made.id => {
-                support::known(build).and_then(|build| build.said.clone())
-            }
-            _ => None,
-        })
+        support::known(&test_hub::workspace_detail(client, &made.id).build).and_then(|build| build.said.clone())
     };
     assert_eq!(build(&client).as_deref(), Some("older"), "the workspace doesn't say its worker is the older build");
     assert_eq!(
@@ -53,12 +47,12 @@ fn a_worker_from_another_build_is_replaced_once_nothing_in_its_workspace_is_at_w
         "the same worker now serves the new hub's definitions"
     );
     std::fs::write(&done, "").unwrap();
-    wait_for_turn_end(&client, &session.id, 2);
+    daemon.wait_for_turn_end(&client, &chat.id, 2);
     wait_until("the worker from the older build to stop", || !is_alive(older));
     wait_until("the workspace to say its next worker is the hub's build", || build(&client).is_none());
 
-    client.session_prompt(&session.id, "recall", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 3);
+    client.chat_prompt(&chat.id, "recall", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 3);
     assert_ne!(parent_of(latest_started_pid(&events).unwrap()), older, "an agent on a worker of the hub's build");
     assert!(assistant_text(&events).contains("background:"), "the conversation went on: {events:#?}");
     let builds: Vec<_> = events

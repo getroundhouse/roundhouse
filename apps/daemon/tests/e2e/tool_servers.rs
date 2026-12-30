@@ -10,7 +10,6 @@ use hub::{
     ToolServerPage, ToolServerRefreshing, ToolServerRegisters, ToolServerSaysAllowed, ToolServerScript,
     ToolServerStandIn, ToolServerWants,
 };
-use protocol::capability::settings::Settings;
 use protocol::capability::setup::ServerState;
 use protocol::client::project_tool_servers::ProjectToolServerAdd;
 use protocol::client::tool_server_checks::ToolServerToCheck;
@@ -19,12 +18,12 @@ use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit, ToolServerRe
 use protocol::client::tool_sign_ins::{ToolSignInBegun, ToolSignInReturned, ToolSignInTo, redirect};
 use protocol::event::EventBody;
 use protocol::model::{
-    AgentKind, Observation, Observed, ProjectId, SessionId, ToolServerAuth, ToolServerAuthGiven, ToolServerKey,
-    ToolServerSaveId, ToolSignInStatus,
+    AgentKind, ChatId, ProjectId, ToolServerAuth, ToolServerAuthGiven, ToolServerKey, ToolServerSaveId,
+    ToolSignInStatus,
 };
 
 use crate::carrying_on::update;
-use crate::support::{TestDaemon, calls, read_all, session_records, wait_until};
+use crate::support::{TestDaemon, calls, hub_servers, wait_until};
 
 pub(crate) const KEY: &str = "made-up-key-of-a-person";
 
@@ -133,14 +132,14 @@ fn an_agent_calls_a_server_the_person_added_with_their_key_which_neither_it_nor_
     let (workspace, chat) = daemon.workspace(&client);
     add(&client, workspace.project_id, url);
 
-    let answered = calls::run(&client, &chat.id, CALL, 1);
+    let answered = calls::run(&daemon, &client, &chat.id, CALL, 1);
 
     assert_eq!(answered, [("Found issue 7".to_string(), false)]);
     let took = Took { method: "tools/call".into(), key: KEY.into(), path: "/mcp".into() };
     assert_eq!(heard.try_iter().last(), Some(took), "it took the key from the worker");
     let kept = daemon.agent_state().join("last-mcp-config");
     assert!(std::fs::read_to_string(kept).unwrap().contains("Linear_Northwind"), "what's searched below");
-    assert!(!format!("{:?}", read_all(&client, &chat.id)).contains(KEY));
+    assert!(!format!("{:?}", daemon.events(&chat.id)).contains(KEY));
     drop(client);
     daemon.stop_hub();
     let holding = holding(&daemon.path(""), KEY);
@@ -158,21 +157,24 @@ fn an_agent_that_has_a_server_the_person_removes_no_longer_has_it() {
     let client = daemon.client();
     let (workspace, chat) = daemon.workspace(&client);
     add(&client, workspace.project_id, url);
-    assert_eq!(calls::run(&client, &chat.id, CALL, 1), [("Found issue 7".to_string(), false)]);
+    assert_eq!(calls::run(&daemon, &client, &chat.id, CALL, 1), [("Found issue 7".to_string(), false)]);
 
     client.call(ToolServerRemove { id: "t".into() }).unwrap();
 
-    assert_eq!(once_its_agent_lacks_it(&client, &chat.id), [("no such MCP server was given".to_string(), true)]);
+    assert_eq!(
+        once_its_agent_lacks_it(&daemon, &client, &chat.id),
+        [("no such MCP server was given".to_string(), true)]
+    );
 }
 
 /// How the first call is answered that the chat's agent makes once it's without the server, after one call that
 /// worked.
-fn once_its_agent_lacks_it(client: &Connection, chat: &SessionId) -> Vec<(String, bool)> {
+fn once_its_agent_lacks_it(daemon: &TestDaemon, client: &Connection, chat: &ChatId) -> Vec<(String, bool)> {
     let refused_by_its_worker = |said: &str| said.contains("Roundhouse can't use this MCP server now");
     let (mut turn, mut answered) = (1, Vec::new());
     wait_until("a call to fail for an agent that no longer has the server", || {
         turn += 1;
-        answered = calls::run(client, chat, CALL, turn);
+        answered = calls::run(daemon, client, chat, CALL, turn);
         answered.iter().any(|(said, is_error)| *is_error && !refused_by_its_worker(said))
     });
     answered
@@ -191,7 +193,7 @@ fn an_agent_is_given_the_server_of_its_workspaces_project_and_not_another_projec
     add_to(&client, elsewhere, another.id);
     add_to(&client, adding(url), workspace.project_id);
 
-    let answered = calls::run(&client, &chat.id, CALL, 1);
+    let answered = calls::run(&daemon, &client, &chat.id, CALL, 1);
 
     assert_eq!(answered, [("Found issue 7".to_string(), false)]);
     let given = std::fs::read_to_string(daemon.agent_state().join("last-mcp-config")).unwrap();
@@ -223,9 +225,9 @@ fn an_agents_call_to_a_server_the_person_signed_in_to_goes_on_working_across_its
     sign_in(&client, &stand_in, new(&stand_in, workspace.project_id.clone()));
     let works = [("Found issue 7".to_string(), false)];
 
-    assert_eq!(calls::run(&client, &chat.id, CALL, 1), works);
+    assert_eq!(calls::run(&daemon, &client, &chat.id, CALL, 1), works);
     stand_in.end_access_tokens();
-    assert_eq!(calls::run(&client, &chat.id, CALL, 2), works);
+    assert_eq!(calls::run(&daemon, &client, &chat.id, CALL, 2), works);
 
     assert_eq!(stand_in.asked_for("POST /token").len(), 2, "a code, and one renewal");
 }
@@ -243,9 +245,9 @@ fn a_server_whose_service_has_apps_register_is_signed_in_to_and_renewed() {
     sign_in(&client, &stand_in, new(&stand_in, workspace.project_id.clone()));
     let works = [("Found issue 7".to_string(), false)];
 
-    assert_eq!(calls::run(&client, &chat.id, CALL, 1), works);
+    assert_eq!(calls::run(&daemon, &client, &chat.id, CALL, 1), works);
     stand_in.end_access_tokens();
-    assert_eq!(calls::run(&client, &chat.id, CALL, 2), works);
+    assert_eq!(calls::run(&daemon, &client, &chat.id, CALL, 2), works);
 
     let ids: Vec<_> = stand_in.asked_for("POST /token").iter().map(|asked| asked.form("client_id").unwrap()).collect();
     assert_eq!(ids, ["made-up-client-1", "made-up-client-1"], "a code, and one renewal");
@@ -298,7 +300,7 @@ fn signed_in_again_for_more_access(script: ToolServerScript) -> [String; 2] {
     };
     let found = ("Found issue 7".to_string(), false);
 
-    let before = calls::run(&client, &chat.id, &both, 1);
+    let before = calls::run(&daemon, &client, &chat.id, &both, 1);
     wait_until("the record says it wants more access", || is(ToolSignInStatus::NeedsMoreAccess));
     // So only what the hub kept says what to ask for, and only that is granted.
     stand_in.change(|script| (script.challenge_scope, script.allows) = (None, None));
@@ -308,7 +310,7 @@ fn signed_in_again_for_more_access(script: ToolServerScript) -> [String; 2] {
     let (mut turn, mut after) = (1, Vec::new());
     wait_until("the call works", || {
         turn += 1;
-        after = calls::run(&client, &chat.id, &both, turn);
+        after = calls::run(&daemon, &client, &chat.id, &both, turn);
         after.iter().all(|(_, is_error)| !is_error)
     });
 
@@ -322,14 +324,8 @@ fn signed_in_again_for_more_access(script: ToolServerScript) -> [String; 2] {
 }
 
 /// The name and state of each of the hub's tool servers in `chat`.
-pub(crate) fn states(client: &Connection, chat: &SessionId) -> Vec<(String, ServerState)> {
-    let listed = session_records(client, chat).observations.into_iter();
-    let servers = listed.filter_map(|observation| match observation {
-        Observation::SessionToolServers { servers: Observed::AsOf { value, .. }, .. } => Some(value),
-        _ => None,
-    });
-    let hubs = servers.flatten().filter(|server| server.hubs.is_some());
-    hubs.map(|server| (server.name.to_string(), server.state)).collect()
+pub(crate) fn states(client: &Connection, chat: &ChatId) -> Vec<(String, ServerState)> {
+    hub_servers(client, chat).into_iter().map(|server| (server.name.to_string(), server.state)).collect()
 }
 
 /// Each agent was given the server as it launched, the second needing a sign-in by then, so each CLI failed to connect.
@@ -345,14 +341,14 @@ fn a_running_agent_is_connected_to_a_server_once_the_person_signs_in_to_it() {
     stand_in.change(|script| script.refreshing = ToolServerRefreshing::Refused("invalid_grant"));
     stand_in.end_access_tokens();
     let is = |state| [("Linear_Northwind".to_string(), state)];
-    let failed = |chat: &SessionId| {
-        let answered = calls::run(&client, chat, CALL, 1);
+    let failed = |chat: &ChatId| {
+        let answered = calls::run(&daemon, &client, chat, CALL, 1);
         assert!(answered[0].1 && answered[0].0.contains("Sign in"), "{answered:?}");
         wait_until("the server to have failed", || states(&client, chat) == is(ServerState::Failed));
     };
     failed(&first.id);
-    let second = client.session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap();
-    failed(&second.id);
+    let second = test_hub::create_chat(&client, &workspace.id, AgentKind::Claude);
+    failed(&second);
 
     client
         .call(ToolServerEdit {
@@ -365,9 +361,9 @@ fn a_running_agent_is_connected_to_a_server_once_the_person_signs_in_to_it() {
         .unwrap();
     sign_in(&client, &stand_in, ToolSignInTo::Again { id: "t".into() });
 
-    for chat in [first.id, second.id] {
+    for chat in [first.id, second] {
         wait_until("it to be connected", || states(&client, &chat) == is(ServerState::Connected));
-        assert_eq!(calls::run(&client, &chat, CALL, 2), [("Found issue 7".to_string(), false)]);
+        assert_eq!(calls::run(&daemon, &client, &chat, CALL, 2), [("Found issue 7".to_string(), false)]);
         assert_eq!(states(&client, &chat), is(ServerState::Connected), "as its next turn says too");
     }
 }
@@ -383,7 +379,7 @@ fn an_agent_the_hub_carried_on_with_is_connected_to_a_server_signed_in_to_since(
     stand_in.change(|script| script.refreshing = ToolServerRefreshing::Refused("invalid_grant"));
     stand_in.end_access_tokens();
     let is = |state| [("Linear_Northwind".to_string(), state)];
-    assert!(calls::run(&client, &chat.id, CALL, 1)[0].1);
+    assert!(calls::run(&daemon, &client, &chat.id, CALL, 1)[0].1);
     wait_until("the server to have failed", || states(&client, &chat.id) == is(ServerState::Failed));
 
     update(&mut daemon);
@@ -391,7 +387,6 @@ fn an_agent_the_hub_carried_on_with_is_connected_to_a_server_signed_in_to_since(
     sign_in(&client, &stand_in, ToolSignInTo::Again { id: "t".into() });
 
     wait_until("it to be connected", || states(&client, &chat.id) == is(ServerState::Connected));
-    let started =
-        read_all(&client, &chat.id).iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
+    let started = daemon.events(&chat.id).iter().filter(|e| matches!(e.body, EventBody::AgentStarted { .. })).count();
     assert_eq!(started, 1, "the same agent");
 }

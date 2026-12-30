@@ -11,7 +11,7 @@ The hub owns one queue per chat. A queued prompt stays editable. Sending makes i
 
 The chat, the agent process and the turn can change independently. A prompt can wait for an agent to start. A restart can open a conversation without starting a turn. A turn can end while a command keeps running.
 
-A [worker reply](../../crates/protocol/src/worker/sessions/service.rs) confirms admission. The worker reports acceptance by the agent separately, through the same ordered stream that reports turn endings and exits. A turn can end while a prompt is awaiting an answer.
+A [worker reply](../../crates/protocol/src/worker/executions/service.rs) confirms admission. The worker reports acceptance by the agent separately, through the same ordered stream that reports turn endings and exits. A turn can end while a prompt is awaiting an answer.
 
 - **Known miss.** A prompt the hub knows it never handed over can go when eligible.
 - **Same worker.** After reconnecting, read through the worker's report of outstanding commands. Wait for any answer it still owes. If the worker never got the prompt, the hub can offer it again.

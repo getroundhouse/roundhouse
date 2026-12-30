@@ -91,8 +91,8 @@ mod tests {
         let at = ProposalRef::from(&hub.store().get_proposal(&p.id).unwrap());
         let before = hub.store().current_rev().unwrap();
         let mut feed = hub.subscribe_feed();
-        let session = application_session(service.clone(), None);
-        let reader = ProposalsClient::new(session.client());
+        let chat = application_session(service.clone(), None);
+        let reader = ProposalsClient::new(chat.client());
 
         let RevisionsOutcome::Found(page) = read(&reader, &at, 1, ALL).await else { panic!() };
         assert_eq!(page.items.iter().map(|item| item.number.0).collect::<Vec<_>>(), [1, 2, 3, 4, 5, 6, 7, 8]);
@@ -101,7 +101,7 @@ mod tests {
             read(&reader, &at, 10, ALL).await,
             RevisionsOutcome::Found(History {
                 proposal: at.clone(),
-                session_id: p.session_id.clone(),
+                chat_id: p.chat_id.clone(),
                 items: vec![],
                 next: None
             })
@@ -109,7 +109,7 @@ mod tests {
 
         let one = RevisionsOutcome::Found(History {
             proposal: at.clone(),
-            session_id: p.session_id.clone(),
+            chat_id: p.chat_id.clone(),
             items: vec![p.current],
             next: Some(RevisionNumber(2)),
         });
@@ -137,8 +137,8 @@ mod tests {
         let hub = hub_in(dir.path());
         let client = hub.updates.clients.connection();
         let (service, revoke) = revocable_service(hub.clone(), &client);
-        let session = application_session(service.clone(), None);
-        let reader = ProposalsClient::new(session.client());
+        let chat = application_session(service.clone(), None);
+        let reader = ProposalsClient::new(chat.client());
         let p = fixtures::proposal("p");
         hub.store().insert_proposal(&p, &"first".into()).unwrap();
         let current = || ProposalRef::from(&hub.store().get_proposal(&p.id).unwrap());
@@ -160,7 +160,7 @@ mod tests {
         revoke.send_replace(true);
         assert_eq!(reader.revisions(withdrawn.clone(), RevisionNumber(2), ALL).await, Err(Error::Unauthorized));
         let (replacement, _revoke) = revocable_service(hub.clone(), &client);
-        hub.store().delete_unused_session(&p.session_id).unwrap().unwrap();
+        hub.store().delete_unused_chat(&p.chat_id).unwrap().unwrap();
         let replacement = application_session(replacement, None);
         assert_eq!(
             read(&ProposalsClient::new(replacement.client()), &withdrawn, 2, ALL).await,

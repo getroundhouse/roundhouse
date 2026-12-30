@@ -1,10 +1,9 @@
-use protocol::client::listed::SessionRecords;
-use protocol::model::{Account, AgentKind, ProviderName, Records, Rev, SessionId};
+use protocol::client::related_records::Snapshot;
+use protocol::model::{Account, AgentKind, ChatId, ProviderName, Records, Rev};
 use protocol::model_scale::ModelPreferences;
 use rusqlite::{Row, Transaction};
 
 use super::accounts::accounts;
-use super::comments::{CommentColumns, comment_from_row};
 use super::github_accounts::github_accounts;
 use super::github_apps::github_apps;
 use super::github_sign_ins::github_sign_ins;
@@ -14,10 +13,8 @@ use super::new_workspace_draft::new_workspace_draft;
 use super::proposals::proposals_of;
 use super::replies_heard::replies_heard_of;
 use super::repos::{ProjectColumns, RepositoryColumns, project_from_row, repository_from_row};
-use super::sessions::{select_chat, session_from_row};
 use super::subagents::subagents_of;
 use super::tool_servers::tool_servers;
-use super::workspaces::{WorkspaceColumns, workspace_from_row};
 use super::{Columns, Scan, Store, StoreError, current_rev, lock};
 
 pub(crate) struct CatalogSnapshot {
@@ -43,7 +40,7 @@ impl Store {
         Ok(snapshot)
     }
 
-    /// Distinct `(agent, provider)` pairs with an open session pinned to the ambient login.
+    /// Distinct `(agent, provider)` pairs with an open chat pinned to the ambient login.
     pub(crate) fn open_ambient_agent_providers(&self) -> Result<Vec<(AgentKind, ProviderName)>, StoreError> {
         use super::{ByColumn as _, text_at};
         super::columns! {
@@ -63,14 +60,10 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Lists every record in one transaction, so it's everything as of one revision. Each kind is in the order
-    /// `protocol` lists them in.
+    /// Lists the hub-level records in one transaction.
     pub fn list_records(&self) -> Result<Records, StoreError> {
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;
-        let sessions = rows(&tx, &select_chat("ORDER BY created_at_ms, id"), |row| {
-            session_from_row(row).map(|stored| stored.session)
-        })?;
         let records = Records {
             projects: rows(
                 &tx,
@@ -82,17 +75,6 @@ impl Store {
                 &format!("SELECT {} FROM repositories ORDER BY project_id, position", RepositoryColumns::LIST),
                 repository_from_row,
             )?,
-            workspaces: rows(
-                &tx,
-                &format!("SELECT {} FROM workspaces ORDER BY created_at_ms, id", WorkspaceColumns::LIST),
-                workspace_from_row,
-            )?,
-            sessions,
-            comments: rows(
-                &tx,
-                &format!("SELECT {} FROM diff_comments ORDER BY created_at_ms, id", CommentColumns::LIST),
-                comment_from_row,
-            )?,
             hub_settings: Some(hub_settings(&tx)?),
             accounts: accounts(&tx, None)?,
             new_workspace_draft: Some(new_workspace_draft(&tx)?),
@@ -102,7 +84,6 @@ impl Store {
             tool_servers: tool_servers(&tx)?,
             // The hub adds the records it keeps in memory.
             providers: Vec::new(),
-            terminals: Vec::new(),
             model_lists: Vec::new(),
             // Kept apart from the database, as `docs/principles/what-the-hub-keeps.md` says.
             observations: Vec::new(),
@@ -112,22 +93,32 @@ impl Store {
         Ok(records)
     }
 
-    /// Lists the session's records in one transaction, so they're all as of one revision.
-    pub fn list_session_records(&self, session_id: &SessionId) -> Result<SessionRecords, StoreError> {
+    #[cfg(test)]
+    pub(crate) fn list_related_records(&self, chat_id: &ChatId) -> Result<Snapshot, StoreError> {
+        self.related_in_workspace(chat_id).map(|(_, records)| records)
+    }
+
+    /// The hub keys chat observations by both IDs. Read them with the records in one transaction.
+    pub(crate) fn related_in_workspace(
+        &self,
+        chat_id: &ChatId,
+    ) -> Result<(protocol::model::WorkspaceId, Snapshot), StoreError> {
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;
-        let records = SessionRecords {
-            session_id: session_id.clone(),
-            subagents: subagents_of(&tx, session_id)?,
-            proposals: proposals_of(&tx, session_id)?,
-            open_questions: super::questions::open_questions(&tx, session_id)?,
-            replies_heard: replies_heard_of(&tx, session_id)?,
+        let workspace = super::chats::workspace_of(&tx, chat_id)?;
+        let records = Snapshot {
+            chat_id: chat_id.clone(),
+            starts: super::started_by::starts_by(&tx, chat_id)?,
+            subagents: subagents_of(&tx, chat_id)?,
+            proposals: proposals_of(&tx, chat_id)?,
+            open_questions: super::questions::open_questions(&tx, chat_id)?,
+            replies_heard: replies_heard_of(&tx, chat_id)?,
             // Observations, which the hub keeps, and lists with these.
             observations: Vec::new(),
             rev: current_rev(&tx)?,
         };
         tx.commit()?;
-        Ok(records)
+        Ok((workspace, records))
     }
 }
 

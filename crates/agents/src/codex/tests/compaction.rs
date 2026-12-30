@@ -3,6 +3,7 @@ use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
+use super::handoff::script::heard;
 use super::harness::Harness;
 use super::script::{item, message, turn};
 use crate::testing::Asking;
@@ -95,7 +96,9 @@ async fn a_compaction_codex_refuses_is_refused_and_the_next_turn_is_the_next_pro
     ]));
     let agent = h.started().await;
 
+    heard(&mut h.rx, "idle, ready").await;
     let refused = agent.compact(Seq::new(3), None).await;
+    assert_eq!(heard(&mut h.rx, "idle, ready").await, ["idle, not ready", "idle, ready"]);
     agent.prompt(Seq::new(4), &Prompt::new("Say hello")).await.unwrap();
     let said = until_finished(&mut h).await;
     agent.stop().await;
@@ -104,30 +107,35 @@ async fn a_compaction_codex_refuses_is_refused_and_the_next_turn_is_the_next_pro
     assert_eq!(said.iter().map(only_compacted).collect::<Vec<_>>(), [Some((TurnOutcome::Success, false))]);
 }
 
-/// Its turn starts before Codex answers the request, so nothing said once that's answered can name the turn in time.
 #[tokio::test]
-async fn a_compactions_turn_is_named_before_the_compaction_is_taken() {
+async fn compaction_blocks_input_before_its_turn_and_begins_before_prompt_taken() {
     let compacting = json!([turn("thread", "compacting", "inProgress"), {"result":{}}]);
     let mut h = Harness::new(&json!([{"on":"thread/compact/start","actions":compacting}]));
     let agent = h.started().await;
 
     agent.compact(Seq::new(3), None).await.unwrap();
-    let mut activity = Activity::Idle;
+    let mut reports = Vec::new();
     loop {
         match h.next().await {
-            AgentOutput::Execution(ExecutionReport::Foreground(foreground)) => activity = foreground.activity,
+            AgentOutput::Execution(report) => reports.push(report),
             AgentOutput::Event { body: EventBody::PromptTaken { .. }, .. } => break,
-            AgentOutput::Event { .. }
-            | AgentOutput::Execution(_)
-            | AgentOutput::Delta(_)
-            | AgentOutput::Retrying(_)
-            | AgentOutput::Report(_) => {}
+            AgentOutput::Event { .. } | AgentOutput::Delta(_) | AgentOutput::Retrying(_) | AgentOutput::Report(_) => {}
             AgentOutput::Exited { .. } => panic!("it exited before the compaction was taken"),
         }
     }
     agent.stop().await;
 
-    assert_eq!(activity, Activity::Running(Some("compacting".into())));
+    assert!(
+        matches!(
+            reports.as_slice(),
+            [
+                ExecutionReport::Between { takes_input: true, .. },
+                ExecutionReport::Between { takes_input: false, .. },
+                ExecutionReport::Begin { activity: Activity::Working, takes_input: false, .. },
+            ]
+        ),
+        "{reports:?}"
+    );
 }
 
 /// One asked to keep something is refused before it's sent.

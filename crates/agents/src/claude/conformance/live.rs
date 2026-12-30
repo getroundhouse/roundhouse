@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use protocol::event::EventBody;
-use protocol::model::{AgentSessionId, RunId};
+use protocol::model::{AgentConversationId, RunId};
 use tokio::sync::mpsc;
 
 use super::messages::ScriptedModel;
@@ -41,7 +41,7 @@ pub(crate) async fn live(scenario: &'static Scenario, against: Against, options:
         env: env(&scratch, model.as_ref(), token),
         work: scratch.work(),
         options: options.clone(),
-        session: AgentSessionId::from(session),
+        session: AgentConversationId::from(session),
         tap,
         against,
     };
@@ -208,7 +208,7 @@ struct RealCli {
     env: Vec<(String, String)>,
     work: PathBuf,
     options: AgentOptions,
-    session: AgentSessionId,
+    session: AgentConversationId,
     tap: Tap,
     against: Against,
 }

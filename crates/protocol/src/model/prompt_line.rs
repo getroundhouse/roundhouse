@@ -1,5 +1,5 @@
 use super::{Place, PromptFrom, Seq};
-use crate::event::{EventBody, SessionEvent};
+use crate::event::{ChatEvent, EventBody};
 use crate::short_text::one_line;
 
 /// A recorded prompt as one line, for finding it in a long chat. Reading one from a hub tidies its text too, so a line
@@ -53,7 +53,7 @@ pub enum Settlement {
 }
 
 impl SettledAt {
-    pub fn of(event: &SessionEvent) -> Option<(Seq, Self)> {
+    pub fn of(event: &ChatEvent) -> Option<(Seq, Self)> {
         let (prompt, how) = if let EventBody::PromptTaken { prompt } = event.body {
             (prompt, Settlement::Taken)
         } else if let EventBody::PromptDropped { prompt } = event.body {
@@ -107,7 +107,7 @@ impl PromptLine {
         Self { settled: None, ..self }
     }
 
-    pub fn of(event: &SessionEvent) -> Option<Self> {
+    pub fn of(event: &ChatEvent) -> Option<Self> {
         let EventBody::UserPrompt { prompt, from, .. } = &event.body else { return None };
         let files = u32::try_from(prompt.files.len()).unwrap_or(u32::MAX);
         Some(Self::new(event.seq, &prompt.text, files).placed(event.place).written_by(from.clone()))
@@ -183,7 +183,7 @@ mod tests {
 
     #[test]
     fn a_prompt_has_a_line_at_its_place_and_nothing_else_does() {
-        let event = |seq, place, body| SessionEvent { place: Place::new(place), ..crate::fixtures::event(seq, body) };
+        let event = |seq, place, body| ChatEvent { place: Place::new(place), ..crate::fixtures::event(seq, body) };
         let body =
             EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("Fix\nit"), from: PromptFrom::Person };
 

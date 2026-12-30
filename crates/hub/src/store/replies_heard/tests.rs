@@ -1,15 +1,15 @@
-use protocol::client::listed::SessionRecords;
+use protocol::client::related_records::Snapshot;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::{ClientDevice, Ending, MessageId, ReplyPlace, SettledBy};
 
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{Schedule, lock};
 
 /// The list's revision is the newest of its replies'.
 #[test]
 fn the_first_thing_said_of_a_reply_is_kept_and_listed_by_its_chat() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let cut = Ending::TalkedOver { through: ReplyPlace { block: 1, through: 40 } };
 
     let first = store.keep_reply_heard(&"s".into(), &"m1".into(), cut, SettledBy::Device).unwrap().expect("kept");
@@ -18,7 +18,7 @@ fn the_first_thing_said_of_a_reply_is_kept_and_listed_by_its_chat() {
         .keep_reply_heard(&"s".into(), &"m2".into(), Ending::NotReadOut, SettledBy::Device)
         .unwrap()
         .expect("kept");
-    let SessionRecords { replies_heard: listed, rev, .. } = store.list_session_records(&"s".into()).unwrap();
+    let Snapshot { replies_heard: listed, rev, .. } = store.list_related_records(&"s".into()).unwrap();
 
     assert_eq!(again, None);
     assert_eq!(first.ending, cut);
@@ -43,7 +43,7 @@ fn reply(message: &str, says: bool, subagent: Option<&str>) -> EventBody {
 #[test]
 fn only_the_agents_replies_in_the_mode_that_say_something_are_left_unheard() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let append = |body: EventBody| store.append(&"s".into(), None, &body).unwrap();
     let device = ClientDevice { id: "d1".into(), name: "Mac".into() };
 
@@ -71,7 +71,7 @@ fn only_the_agents_replies_in_the_mode_that_say_something_are_left_unheard() {
 #[test]
 fn what_the_device_says_takes_the_place_of_what_the_hub_settled() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let keep = |ending, by| store.keep_reply_heard(&"s".into(), &"m1".into(), ending, by).unwrap();
     let stopped = Ending::Stopped { through: ReplyPlace { block: 0, through: 7 } };
 
@@ -89,7 +89,7 @@ fn what_the_device_says_takes_the_place_of_what_the_hub_settled() {
 #[test]
 fn a_device_that_read_none_of_a_reply_does_not_undo_how_far_it_was_heard() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let keep = |message: &str, ending, by| store.keep_reply_heard(&"s".into(), &message.into(), ending, by).unwrap();
     let stopped = Ending::Stopped { through: ReplyPlace { block: 0, through: 7 } };
 

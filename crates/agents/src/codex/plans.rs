@@ -1,7 +1,7 @@
 use std::io::{self, Write as _};
 use std::path::Path;
 
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::running::Shared;
 use crate::ContextFolder;
@@ -17,14 +17,14 @@ impl Plan {
         let (cwd, chat) = {
             let opened = shared.opened.lock();
             let opened = opened.as_ref().ok_or_else(|| io::Error::other("No Codex chat is open"))?;
-            (opened.cwd.clone(), opened.session_id.clone())
+            (opened.cwd.clone(), opened.chat_id.clone())
         };
         tokio::task::spawn_blocking(move || Self::write(Path::new(&cwd), &chat, text))
             .await
             .map_err(io::Error::other)?
     }
 
-    fn write(worktree: &Path, chat: &SessionId, text: String) -> io::Result<Self> {
+    fn write(worktree: &Path, chat: &ChatId, text: String) -> io::Result<Self> {
         let chat = chat.as_str();
         if chat.is_empty() || !chat.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')) {
             return Err(io::Error::other("Invalid chat ID for a plan file"));

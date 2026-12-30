@@ -3,9 +3,8 @@ use std::sync::Arc;
 
 use gpui_kit::PlatformTextSystem;
 use protocol::event::{EventBody, ExitReason, FailureKind, NoticeLevel, RequestFailure, TurnOutcome};
-use protocol::model::SessionStatus;
 use spec_screens::{mcp_output, subagent_chats};
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::worlds::{codex_images, sidebar};
 use super::{capture, file_chats, pictures, tool_chats, typed_chats};
@@ -51,7 +50,7 @@ fn tools_and_files() -> TestHub {
         subagent_chats::subagents(false),
     ];
     let focus = sidebar(&hub);
-    hub.chat(&focus, SessionStatus::Idle, chats.concat());
+    hub.chat(&focus, Turn::Idle, chats.concat());
     hub
 }
 
@@ -71,7 +70,7 @@ fn typed_and_mcp() -> TestHub {
         what_went_wrong(),
     ];
     let focus = sidebar(&hub);
-    let chat = hub.chat(&focus, SessionStatus::Idle, chats.concat());
+    let chat = hub.chat(&focus, Turn::Idle, chats.concat());
     hub.attachments().add_from_agent(&chat, &looked_at, pictures::signal_board());
     hub.attachments().add_from_agent(&chat, &made, pictures::signal_at_caution());
     hub

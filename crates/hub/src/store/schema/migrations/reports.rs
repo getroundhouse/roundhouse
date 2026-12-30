@@ -1,6 +1,6 @@
 //! The words of a subagent that its report says again.
 
-use protocol::model::{SessionId, SubagentId};
+use protocol::model::{ChatId, SubagentId};
 use rusqlite::{Transaction, params};
 
 use crate::store::subagents::repeated_by;
@@ -15,7 +15,7 @@ pub(super) fn find_repeated(tx: &Transaction<'_>) -> Result<(), StoreError> {
     let c = Reported::at(0);
     let reported = query
         .query_map([], |row| {
-            let of = (SessionId::from(row.at::<String>(c.session_id)?), SubagentId::from(row.at::<String>(c.id)?));
+            let of = (ChatId::from(row.at::<String>(c.session_id)?), SubagentId::from(row.at::<String>(c.id)?));
             Ok((row.at::<i64>(c.rowid)?, of, row.at::<Vec<u8>>(c.report)?))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;

@@ -90,7 +90,7 @@ fn a_drawing_is_an_image_that_goes_to_a_model_as_text() {
 }
 
 #[test]
-fn a_session_takes_any_file_as_what_it_really_is() {
+fn a_chat_takes_any_file_as_what_it_really_is() {
     assert_eq!(MediaType::Png.check(PNG), Ok(()));
     assert_eq!(MediaType::Text.check(b"cargo test\n"), Ok(()));
     assert_eq!(MediaType::Other.check(&[0, 1, 2]), Ok(()));

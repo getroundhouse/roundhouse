@@ -14,40 +14,41 @@ impl Hub {
 
     /// Expand one field. Never combine slices from different versions.
     pub fn read_full_part(&self, part: Part, bytes: u64) -> Reply<String> {
-        // Bound the work per exchange even for a document-sized paste.
-        const SLICE: u64 = 256 * 1024;
-        const BUDGET: NonZeroU32 = NonZeroU32::new(512 * 1024).unwrap();
-        self.schedule_read(|client| async move {
-            let client = TranscriptsClient::new(client);
-            let mut result = String::new();
-            while (result.len() as u64) < bytes {
-                let start = result.len() as u64;
-                let range = Span { start, end: bytes.min(start + SLICE) };
-                match client.read_part(part.clone(), range, BUDGET).await? {
-                    PartRead::Slice { part: returned, start, text, total_bytes } => {
-                        if returned != part
-                            || start != range.start
-                            || total_bytes != bytes
-                            || text.is_empty()
-                            || text.len() as u64 > bytes - start
-                        {
-                            return Err(rrpc::Error::Malformed);
-                        }
-                        result.push_str(&text);
-                    }
-                    PartRead::Missing => return Err(rrpc::Error::Expired),
-                    PartRead::Changed => return Err(rrpc::Error::Conflict),
-                    PartRead::LimitTooSmall => return Err(rrpc::Error::TooLarge),
-                }
-            }
-            Ok(result)
-        })
+        self.schedule_read(|client| async move { full_part(&TranscriptsClient::new(client), part, bytes).await })
     }
 
     pub fn find_transcript(&self, document: Document, query: String) -> Reply<Matches> {
         let deadline = Instant::now() + INITIAL_READ;
         self.schedule_read(|client| TranscriptsClient::new(client).find(document, query).until(deadline).snapshot())
     }
+}
+
+pub(super) async fn full_part(client: &TranscriptsClient, part: Part, bytes: u64) -> rrpc::Result<String> {
+    // Bound the work per exchange even for a document-sized paste.
+    const SLICE: u64 = 256 * 1024;
+    const BUDGET: NonZeroU32 = NonZeroU32::new(512 * 1024).unwrap();
+    let mut result = String::new();
+    while (result.len() as u64) < bytes {
+        let start = result.len() as u64;
+        let range = Span { start, end: bytes.min(start + SLICE) };
+        match client.read_part(part.clone(), range, BUDGET).await? {
+            PartRead::Slice { part: returned, start, text, total_bytes } => {
+                if returned != part
+                    || start != range.start
+                    || total_bytes != bytes
+                    || text.is_empty()
+                    || text.len() as u64 > bytes - start
+                {
+                    return Err(rrpc::Error::Malformed);
+                }
+                result.push_str(&text);
+            }
+            PartRead::Missing => return Err(rrpc::Error::Expired),
+            PartRead::Changed => return Err(rrpc::Error::Conflict),
+            PartRead::LimitTooSmall => return Err(rrpc::Error::TooLarge),
+        }
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

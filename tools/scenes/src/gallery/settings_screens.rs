@@ -18,14 +18,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "plan-menu",
         hub: Some(super::worlds::plan_login),
         frame: Frame::Layout,
-        steps: &[
-            Step::ClientSeven,
-            Step::Select(FOCUS),
-            Step::OpenSettings,
-            AGENTS,
-            Step::Click("codex"),
-            Step::WaitFor("preferences"),
-        ],
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, AGENTS, Step::Click("codex"), Step::WaitFor("preferences")],
     },
     Screen {
         name: "plan-connect",
@@ -59,7 +52,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(super::worlds::with_plan),
         frame: Frame::Layout,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OpenSettings,
             AGENTS,
@@ -104,7 +96,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(super::worlds::scenarios::device),
         frame: Frame::Layout,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Click("version"),
             Step::UpToDate,
@@ -117,7 +108,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(updates_itself),
         frame: Frame::Layout,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OnAPairedHub("Mac Studio"),
             Step::OpenSettings,
@@ -131,7 +121,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(updates_itself),
         frame: Frame::Layout,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OpenSettings,
             Step::Click("settings-page-hub-general"),
@@ -149,7 +138,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         }),
         frame: Frame::Layout,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OpenSettings,
             Step::Click("settings-page-hub-general"),
@@ -179,7 +167,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(accounts),
         frame: Frame::Layout,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OpenSettings,
             AGENTS,
@@ -225,7 +212,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(accounts),
         frame: Frame::Layout,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OpenSettings,
             AGENTS,

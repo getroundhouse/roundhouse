@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::event::EventBody;
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 use test_worker::{AgentTurn, ScriptedAgents};
 use tokio::sync::{mpsc, oneshot};
 
@@ -11,7 +11,7 @@ type Step = Box<dyn FnOnce(&mut AgentTurn) + Send>;
 
 /// The turn each chat's agent is on, which goes on until the test ends it or the hub cancels it.
 #[derive(Clone, Default)]
-pub(super) struct HeldTurns(Arc<Mutex<HashMap<SessionId, mpsc::UnboundedSender<Step>>>>);
+pub(super) struct HeldTurns(Arc<Mutex<HashMap<ChatId, mpsc::UnboundedSender<Step>>>>);
 
 impl HeldTurns {
     pub(super) fn agents(&self) -> ScriptedAgents {
@@ -22,7 +22,7 @@ impl HeldTurns {
 
     async fn hold(self, mut turn: AgentTurn) {
         let (steps, mut taken) = mpsc::unbounded_channel::<Step>();
-        self.0.lock().insert(turn.session_id.clone(), steps);
+        self.0.lock().insert(turn.chat_id.clone(), steps);
         loop {
             tokio::select! {
                 biased;
@@ -39,7 +39,7 @@ impl HeldTurns {
     /// Waits for the chat's agent to be on a turn.
     pub(super) async fn step<T: Send + 'static>(
         &self,
-        chat: &SessionId,
+        chat: &ChatId,
         step: impl FnOnce(&mut AgentTurn) -> T + Send + 'static,
     ) -> T {
         let on_one = || self.0.lock().get(chat).is_some_and(|steps| !steps.is_closed());
@@ -51,7 +51,7 @@ impl HeldTurns {
     }
 
     /// The agent says how its turn ended, then that it's idle.
-    pub(super) async fn end(&self, chat: &SessionId, ended: EventBody) {
+    pub(super) async fn end(&self, chat: &ChatId, ended: EventBody) {
         self.step(chat, |turn| turn.end_with(ended)).await;
         self.0.lock().remove(chat);
     }

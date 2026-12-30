@@ -1,8 +1,8 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::LinkedImage;
-use protocol::model::{AttachmentId, SessionStatus};
-use test_hub::TestHub;
+use protocol::model::AttachmentId;
 use test_hub::events::{first_turn, replied, text_pointing, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::pictures;
 use super::worlds::chat_world;
@@ -98,8 +98,8 @@ pub(super) fn pointing(prompt: &str, reply: &str, kept: Vec<(&str, MediaType, Ve
         kept.iter().map(|kept| LinkedImage { address: kept.0.to_string(), attachment: attachment(kept) }).collect();
     let attachments: Vec<Attachment> = images.iter().map(|image| image.attachment.clone()).collect();
     let events = first_turn(user_prompt(prompt), [text_pointing("msg-1", reply, images), replied(reply, 9, 0.05)]);
-    let hub = chat_world(SessionStatus::Idle, events);
-    let chat = hub.last_session_id().unwrap();
+    let hub = chat_world(Turn::Idle, events);
+    let chat = hub.last_chat_id().unwrap();
     for (file, (_, _, bytes)) in attachments.into_iter().zip(kept) {
         hub.attachments().add_from_agent(&chat, &file, bytes);
     }

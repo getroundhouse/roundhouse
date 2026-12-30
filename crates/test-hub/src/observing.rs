@@ -78,8 +78,8 @@ impl TestHub {
         let mut levels = vec![Level::Hub];
         for workspace in self.workspaces() {
             levels.push(Level::Workspace { id: workspace.id.clone() });
-            let sessions = self.hub.store().list_sessions(&workspace.id).unwrap();
-            levels.extend(sessions.into_iter().map(|session| Level::Session { id: session.id }));
+            let chats = self.chats(&workspace.id);
+            levels.extend(chats.into_iter().map(|chat| Level::Chat { id: chat.id }));
         }
         for level in &levels {
             for observation in runtime::block_on(self.hub.observations_listed(level)).unwrap() {

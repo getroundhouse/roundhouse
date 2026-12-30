@@ -71,6 +71,15 @@ impl KeptPulls {
         }
     }
 
+    pub(super) fn complete(&self, item: &Item, head: &CommitId, now_ms: i64) -> bool {
+        let mut kept = self.0.lock();
+        let Some(pull) = kept.get_mut(item) else { return false };
+        pull.asked_at_ms = now_ms;
+        pull.history.is_some()
+            && pull.stack.is_some()
+            && pull.checks.as_ref().is_some_and(|checks| checks.said.head == *head)
+    }
+
     /// Counts as its being asked about. Kept from one read, so they're of one moment.
     pub(super) fn fresh(&self, item: &Item, head: &CommitId, fresh_for: Duration, now_ms: i64) -> Option<PastSummary> {
         let mut kept = self.0.lock();

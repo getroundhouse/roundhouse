@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::capability::approvals::{AfterDenial, ApprovalMode, Asks, Decision, Remember, Request};
 use protocol::capability::asking::PlanContext;
-use protocol::event::{About, AgentRunState, EventBody, NoticeLevel, TurnOutcome};
+use protocol::event::{About, EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
 
@@ -35,42 +35,37 @@ async fn permission_requested(
         return unsupported(shared, native_id, "session/request_permission").await;
     };
     let id = ToolUseId::from(perm.tool_call.tool_call_id.as_str());
-    let (mode, can_handle) = {
+    let mode = {
         let mut state = shared.state.lock();
         if let Some(open) = state.calls.get_mut(&id) {
             open.outlives_turn = false;
         }
-        (state.process_mode, state.can_handle_server_request())
+        state.process_mode
     };
-    if !can_handle {
-        let reject = perm.option_for(false, false).unwrap_or("reject");
-        return shared.rpc().reply(native_id.clone(), acp::permission_selected(reject)).await;
-    }
-    notifications::turn_going(shared).await;
+    let child = id.as_str().contains(':');
     if mode == super::claims::full_access() {
+        if !child {
+            super::execution::turn_going(shared).await;
+        }
         let allow = perm.option_for(false, true).unwrap_or("allow");
         return shared.rpc().reply(native_id.clone(), acp::permission_selected(allow)).await;
     }
-    notifications::ensure_call_emitted(shared, &perm.tool_call, None).await;
+    let approval = ApprovalId::from(format!("agy-{}", uuid::Uuid::new_v4()));
+    let wire = perm.tool_call.clone();
+    let native = NativeRequest::Permission { id: native_id.clone(), request: Box::new(perm) };
+    wait(shared, &approval, Waiting { native, child }).await;
+    notifications::ensure_call_emitted(shared, &wire, None).await;
     let call = {
         let mut state = shared.state.lock();
         if let Some(open) = state.calls.get_mut(&id) {
             open.outlives_turn = false;
             open.call.clone()
         } else {
-            calls::translate_call(&perm.tool_call)
+            calls::translate_call(&wire)
         }
     };
     let request = Request { asks: Asks::Call { call }, suggested: Vec::new(), always: false, why: None };
-    ask(
-        shared,
-        ApprovalId::from(format!("agy-{}", uuid::Uuid::new_v4())),
-        request,
-        NativeRequest::Permission { id: native_id.clone(), request: Box::new(perm) },
-        Some(id),
-        Some(raw),
-    )
-    .await;
+    ask(shared, approval, request, Some(id), Some(raw)).await;
     Ok(())
 }
 
@@ -80,29 +75,20 @@ async fn elicitation_requested(
     params: &Value,
     raw: String,
 ) -> Result<(), AgentError> {
-    let can_handle = shared.state.lock().can_handle_server_request();
-    if !can_handle {
-        return shared.rpc().reply(native_id.clone(), acp::elicitation_cancel()).await;
-    }
-    notifications::turn_going(shared).await;
     let Some(form) = acp::parse_elicitation(params) else {
         return unsupported(shared, native_id, "elicitation/create").await;
     };
+    let child = params["toolCallId"].as_str().is_some_and(|id| id.contains(':'));
+    let approval = ApprovalId::from(format!("agy-ask-{}", uuid::Uuid::new_v4()));
+    let native = NativeRequest::Elicitation { id: native_id.clone(), fields: form.fields };
+    wait(shared, &approval, Waiting { native, child }).await;
     let request = Request {
         asks: Asks::Questions { questions: form.questions },
         suggested: Vec::new(),
         always: false,
         why: None,
     };
-    ask(
-        shared,
-        ApprovalId::from(format!("agy-ask-{}", uuid::Uuid::new_v4())),
-        request,
-        NativeRequest::Elicitation { id: native_id.clone(), fields: form.fields },
-        None,
-        Some(raw),
-    )
-    .await;
+    ask(shared, approval, request, None, Some(raw)).await;
     Ok(())
 }
 
@@ -110,18 +96,27 @@ pub(super) async fn ask_plan(shared: &Shared, plan: String, file: String) {
     let id = ApprovalId::from(format!("agy-plan-{}", uuid::Uuid::new_v4()));
     let request =
         Request { asks: Asks::Plan { plan, file: Some(file) }, suggested: Vec::new(), always: false, why: None };
-    ask(shared, id, request, NativeRequest::Plan, None, None).await;
+    wait(shared, &id, Waiting { native: NativeRequest::Plan, child: false }).await;
+    ask(shared, id, request, None, None).await;
 }
 
-async fn ask(
-    shared: &Shared,
-    id: ApprovalId,
-    request: Request,
-    native: NativeRequest,
-    call: Option<ToolUseId>,
-    raw: Option<String>,
-) {
-    shared.state.lock().waiting.insert(id.clone(), Waiting { native });
+/// A request can be the first evidence of work. Show the turn already waiting in that case.
+async fn wait(shared: &Shared, id: &ApprovalId, waiting: Waiting) {
+    let child = waiting.child;
+    {
+        let mut state = shared.state.lock();
+        if matches!(waiting.native, NativeRequest::Plan) {
+            shared.count_end(&mut state, Ending::HeldForPlan);
+        }
+        state.waiting.insert(id.clone(), waiting);
+    }
+    if !child {
+        super::execution::turn_going(shared).await;
+        super::execution::report(shared).await;
+    }
+}
+
+async fn ask(shared: &Shared, id: ApprovalId, request: Request, call: Option<ToolUseId>, raw: Option<String>) {
     shared
         .run
         .event(
@@ -134,7 +129,6 @@ async fn ask(
             raw,
         )
         .await;
-    shared.run.event(EventBody::AgentState { state: AgentRunState::RequiresAction }, None).await;
 }
 
 pub(super) async fn cancel_native_waiters(shared: &Shared) {
@@ -157,16 +151,16 @@ pub(super) async fn cancel_native_waiters(shared: &Shared) {
 }
 
 pub(super) async fn decide(shared: &Arc<Shared>, id: &ApprovalId, decision: &Decision) -> Result<(), AgentError> {
-    let waiting = shared
-        .state
-        .lock()
-        .waiting
-        .remove(id)
-        .ok_or_else(|| AgentError::Refused("That Antigravity request is no longer open".into()))?;
-    if !can_answer(&waiting.native, decision) {
-        shared.state.lock().waiting.insert(id.clone(), waiting);
-        return Err(unsupported_decision());
-    }
+    let waiting = {
+        let mut state = shared.state.lock();
+        let std::collections::hash_map::Entry::Occupied(request) = state.waiting.entry(id.clone()) else {
+            return Err(AgentError::Refused("That Antigravity request is no longer open".into()));
+        };
+        if !can_answer(&request.get().native, decision) {
+            return Err(unsupported_decision());
+        }
+        request.remove()
+    };
     if let Err(error) = answer(shared, &waiting, decision).await {
         let refused = jsonrpc::refused(&error);
         if refused && matches!(waiting.native, NativeRequest::Plan) {
@@ -180,10 +174,9 @@ pub(super) async fn decide(shared: &Arc<Shared>, id: &ApprovalId, decision: &Dec
         if !refused {
             shared.run.stop().await;
         }
-        turn::report_state(shared).await;
         return Err(error);
     }
-    turn::report_state(shared).await;
+    super::execution::report(shared).await;
     Ok(())
 }
 

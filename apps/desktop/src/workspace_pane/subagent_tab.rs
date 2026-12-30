@@ -11,7 +11,7 @@ use gpui_kit::{
     ParentElement as _, Styled, Subscription, Window, div,
 };
 use look::{IconSizing as _, Typeset as _};
-use protocol::model::{SessionId, Subagent, SubagentId};
+use protocol::model::{ChatId, Subagent, SubagentId};
 
 use super::band::Band;
 use super::{PaneEvent, Showing, WorkspacePane, tab};
@@ -22,7 +22,7 @@ pub(super) struct Subagents {
 }
 
 struct SubagentTab {
-    session: SessionId,
+    id: ChatId,
     subagent: SubagentId,
     /// What its call says the subagent is for, shown until its record comes.
     title: String,
@@ -44,8 +44,8 @@ impl Subagents {
         }
     }
 
-    pub(super) fn tab_session(&self) -> Option<&SessionId> {
-        self.tab.as_ref().map(|tab| &tab.session)
+    pub(super) fn tab_chat(&self) -> Option<&ChatId> {
+        self.tab.as_ref().map(|tab| &tab.id)
     }
 
     pub(super) fn focus(&self) -> Option<&FocusHandle> {
@@ -58,7 +58,7 @@ impl Subagents {
 
     fn shown<'a>(&self, records: &'a Snapshot) -> Option<&'a Subagent> {
         let tab = self.tab.as_ref()?;
-        records.subagent(&tab.session, &tab.subagent).map(AsRef::as_ref)
+        records.subagent(&tab.id, &tab.subagent).map(AsRef::as_ref)
     }
 
     fn title(&self, records: &Snapshot) -> Option<String> {
@@ -82,34 +82,27 @@ impl WorkspacePane {
         self.chats.values().filter_map(|chat| chat.transcript.as_ref()).map(|(transcript, _)| transcript).chain(tab)
     }
 
-    pub(super) fn subagents_of(&self, session: &SessionId) -> &[Arc<Subagent>] {
-        self.shown.all().subagents(session)
+    pub(super) fn subagents_of(&self, id: &ChatId) -> &[Arc<Subagent>] {
+        self.shown.all().subagents(id)
     }
 
     /// `title` is what its call says the subagent is for.
-    pub fn open_subagent_tab(
-        &mut self,
-        session: SessionId,
-        subagent: SubagentId,
-        title: String,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn open_subagent_tab(&mut self, id: ChatId, subagent: SubagentId, title: String, cx: &mut Context<Self>) {
         // One named by the call that started it is named as its record names it, once that's come.
-        let subagent =
-            subagent_named(self.subagents_of(&session), &subagent).map_or(subagent, |named| named.id.clone());
+        let subagent = subagent_named(self.subagents_of(&id), &subagent).map_or(subagent, |named| named.id.clone());
         let tab = self.subagents.tab.as_ref();
-        let showing = tab.is_some_and(|tab| tab.session == session && tab.subagent == subagent);
-        if !showing && let Some(chat) = self.shown.session(&session).cloned() {
+        let showing = tab.is_some_and(|tab| tab.id == id && tab.subagent == subagent);
+        if !showing && let Some(chat) = self.controls().filter(|chat| chat.id == id) {
             let (hub, records, shown) = (self.linked.clone(), self.shown.all().clone(), subagent.clone());
             let feed = self.records.clone();
             let links = Self::file_links(cx);
             let transcript = cx.new(|cx| {
-                let mut transcript = Transcript::subagent(hub, &feed, &chat, shown, cx).with_file_links(links);
+                let mut transcript = Transcript::subagent(hub, &feed, chat, shown, cx).with_file_links(links);
                 transcript.set_thinking_open(crate::settings::get(cx).always_expand_thinking, cx);
                 transcript.records_changed(&records, cx);
                 transcript
             });
-            let chat = session.clone();
+            let chat = id.clone();
             let events = cx.subscribe(&transcript, move |this, _, event: &TranscriptEvent, cx| match event {
                 TranscriptEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
                 TranscriptEvent::OpenSubagent { subagent, title } => {
@@ -123,13 +116,12 @@ impl WorkspacePane {
                 TranscriptEvent::NotSent { .. }
                 | TranscriptEvent::Resend(_)
                 | TranscriptEvent::Answering { .. }
-                | TranscriptEvent::TurnEnded
                 | TranscriptEvent::Asking { .. }
                 | TranscriptEvent::FindClosed => {}
             });
             let focus = cx.focus_handle();
             self.subagents.tab =
-                Some(SubagentTab { session, subagent, title, transcript, focus, in_front: false, _events: events });
+                Some(SubagentTab { id, subagent, title, transcript, focus, in_front: false, _events: events });
         }
         self.bring_to_front(Showing::Subagent, cx);
     }
@@ -142,8 +134,8 @@ impl WorkspacePane {
     }
 
     pub(super) fn keep_subagent_tab_valid(&mut self, cx: &mut Context<Self>) {
-        let Some(session) = self.subagents.tab_session() else { return };
-        if !self.open_sessions().any(|s| &s.id == session) {
+        let Some(id) = self.subagents.tab_chat() else { return };
+        if !self.open_chats().any(|s| &s.id == id) {
             self.close_subagent_tab(cx);
         }
     }
@@ -152,7 +144,7 @@ impl WorkspacePane {
     /// its agent gives it once it starts.
     pub(super) fn name_the_tab_s_subagent(&mut self) {
         if let Some(tab) = &mut self.subagents.tab
-            && let Some(named) = subagent_named(self.shown.all().subagents(&tab.session), &tab.subagent)
+            && let Some(named) = subagent_named(self.shown.all().subagents(&tab.id), &tab.subagent)
         {
             tab.subagent = named.id.clone();
         }
@@ -184,7 +176,7 @@ impl WorkspacePane {
             .min_h_0()
             .w_full()
             .children(self.subagents.title(self.shown.all()).map(|title| {
-                let chat = self.shown.session(&tab.session);
+                let chat = self.row(&tab.id);
                 let from = chat.map(|chat| (chat.id.clone(), chat.label().to_string()));
                 band(from, title, self.subagents.shown(self.shown.all()), window, cx)
             }))
@@ -194,7 +186,7 @@ impl WorkspacePane {
 }
 
 fn band(
-    from: Option<(SessionId, String)>,
+    from: Option<(ChatId, String)>,
     title: String,
     subagent: Option<&Subagent>,
     window: &Window,

@@ -57,7 +57,7 @@ fn the_fixture_the_publisher_s_tests_check_says_its_floors_and_where_its_archive
 }
 
 #[test]
-fn a_release_is_its_full_package_and_speaks_what_that_says() {
+fn a_release_takes_its_worker_range_from_its_full_package() {
     let feed = feed(&format!(
         r#"{{"Assets":[{},{{"Version":"0.1.7","Type":"Delta"}},{{"Version":"0.1.5","Type":"Full"}}]}}"#,
         full("0.1.7", 4, 5)
@@ -66,8 +66,11 @@ fn a_release_is_its_full_package_and_speaks_what_that_says() {
     let releases: Vec<_> = feed.releases().collect();
 
     assert_eq!(releases.iter().map(|release| release.version).collect::<Vec<_>>(), ["0.1.7", "0.1.5"]);
-    assert!(releases[0].speaks(4) && releases[0].speaks(5) && !releases[0].speaks(3) && !releases[0].speaks(6));
-    assert!(!releases[1].speaks(4), "from before releases said, so its hub may not");
+    assert_eq!(releases[0].worker_versions, Some(Versions { oldest: 4, newest: 5 }));
+    assert_eq!(taken(&feed, "0.1.4", Some(4)), ["0.1.7"]);
+    assert_eq!(taken(&feed, "0.1.4", Some(5)), ["0.1.7"]);
+    assert!(taken(&feed, "0.1.4", Some(3)).is_empty());
+    assert!(taken(&feed, "0.1.4", Some(6)).is_empty());
 }
 
 fn floors(oldest: u32, release: Option<&'static str>) -> Floors {

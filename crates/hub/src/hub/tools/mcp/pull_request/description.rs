@@ -27,7 +27,7 @@ pub(in super::super) fn definition() -> Value {
 }
 
 pub(in super::super) async fn call(caller: &Caller<'_>) -> Called {
-    match caller.hub.pull_request_for_agent(&caller.session.workspace_id).await {
+    match caller.hub.pull_request_for_agent(&caller.chat.workspace_id).await {
         Ok(pull_request) => Called::record(describe(pull_request.as_ref())),
         Err(e) => Called::error(
             "read_failed",

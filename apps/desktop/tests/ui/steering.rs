@@ -1,13 +1,13 @@
 #![cfg(test)]
 
-use client_core::session_log::PromptState;
+use client_core::transcript_log::PromptState;
 use gpui_kit::{AppContext as _, Pixels, TestAppContext};
-use protocol::client::chat_view::ChatStatus;
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{MessageId, Seq, SessionId, SessionStatus};
+use protocol::client::chat_controls::ChatStatus;
+use protocol::event::{ChatEvent, ContentBlock, EventBody};
+use protocol::model::{ChatId, MessageId, Seq};
 use protocol::prompt::Prompt;
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
-use test_hub::{AgentGate, TestHub};
+use test_hub::{AgentGate, TestHub, Turn};
 
 use crate::queue::queued;
 use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace, top, wait_until};
@@ -30,7 +30,7 @@ fn editing_an_unconfirmed_prompt_puts_it_before_the_draft_without_sending_it(cx:
         test_hub::events::user_prompt("First"),
         EventBody::PromptUnconfirmed { prompt: Seq::FIRST, withdrawn: false },
     ];
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.paste_text("Next");
     let notes = ui.shown("prompt-note/");
@@ -50,7 +50,7 @@ fn while_stopping_enter_keeps_the_draft_and_cmd_enter_queues_it(cx: &mut TestApp
     ui.paste_text("say:later");
     ui.attach_a_file("notes.txt", "review");
     ui.press("secondary-.");
-    let stopping = |ui: &Ui| ui.chat_view().is_some_and(|view| view.status == ChatStatus::Stopping(None));
+    let stopping = |ui: &Ui| ui.chat_status() == Some(ChatStatus::Stopping(false));
     ui.wait("Stop to begin", |ui| stopping(ui));
 
     ui.press("enter");
@@ -61,9 +61,7 @@ fn while_stopping_enter_keeps_the_draft_and_cmd_enter_queues_it(cx: &mut TestApp
     assert!(queued(&ui).is_empty());
 
     ui.press("secondary-enter");
-    ui.wait("the draft to be queued with its file", |ui| {
-        queued(ui).first().is_some_and(|p| p.prompt.text == "say:later" && p.prompt.files.len() == 1)
-    });
+    assert_eq!(ui.wait_for_queued_text("say:later").prompt.files.len(), 1);
     assert!(stopping(&ui));
     drop(finish);
     ui.wait_for_stop();
@@ -129,8 +127,7 @@ fn a_prompt_taken_while_a_frame_is_drawn_is_drawn_once_in_that_frame(cx: &mut Te
     ui.paste_text("say:steered");
     ui.press("enter");
     let transcript = ui.transcript().unwrap();
-    let sent =
-        |e: &&SessionEvent| matches!(&e.body, EventBody::UserPrompt { prompt, .. } if prompt.text == "say:steered");
+    let sent = |e: &&ChatEvent| matches!(&e.body, EventBody::UserPrompt { prompt, .. } if prompt.text == "say:steered");
     ui.wait("the prompt to be recorded", |ui| ui.events().iter().any(|e| sent(&e)));
     let sent = ui.events().iter().find(sent).cloned().unwrap();
     let chat = ui.active_chat();
@@ -168,8 +165,8 @@ fn a_prompt_taken_while_a_frame_is_drawn_is_drawn_once_in_that_frame(cx: &mut Te
     assert_eq!(copied.matches("say:steered").count(), 1, "and where it was taken after: {copied:?}");
 }
 
-fn taking(hub: &TestHub, chat: &SessionId, prompt: Seq) -> SessionEvent {
-    let took = |e: &SessionEvent| matches!(e.body, EventBody::PromptTaken { prompt: of } if of == prompt);
+fn taking(hub: &TestHub, chat: &ChatId, prompt: Seq) -> ChatEvent {
+    let took = |e: &ChatEvent| matches!(e.body, EventBody::PromptTaken { prompt: of } if of == prompt);
     let taken = || hub.events_from(chat, Seq::default()).into_iter().find(took);
     wait_until("the agent to take the prompt", || taken().is_some());
     taken().unwrap()

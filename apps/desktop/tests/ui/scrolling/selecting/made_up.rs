@@ -1,8 +1,8 @@
 use gpui_kit::{Bounds, Pixels, TestAppContext};
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Runs;
-use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
-use protocol::model::{Seq, SessionId, SessionStatus};
+use protocol::event::{ChatEvent, CompactedBy, CompactionOutcome, EventBody};
+use protocol::model::{ChatId, Seq};
 use test_hub::TestHub;
 use test_hub::events::{
     self, advised, finished_turn, launched, printed, start_turn, subagent_ended, subagent_started, subagents_listed,
@@ -26,7 +26,7 @@ pub(super) type Turn = (String, Vec<Said>);
 pub(super) fn open_on_chats(
     cx: &mut TestAppContext,
     chats: Vec<Vec<Turn>>,
-) -> (TestHub, Ui<'_>, Vec<SessionId>, Bounds<Pixels>) {
+) -> (TestHub, Ui<'_>, Vec<ChatId>, Bounds<Pixels>) {
     let (hub, ui, chats, window) = open_on_chats_of(cx, Vec::from_iter(chats.into_iter().map(events)));
     (hub, ui, Vec::from_iter(chats.into_iter().map(|(id, _)| id)), window)
 }
@@ -35,12 +35,12 @@ pub(super) fn open_on_chats(
 pub(super) fn open_on_chats_of(
     cx: &mut TestAppContext,
     chats: Vec<Vec<EventBody>>,
-) -> (TestHub, Ui<'_>, Vec<(SessionId, SessionEvent)>, Bounds<Pixels>) {
+) -> (TestHub, Ui<'_>, Vec<(ChatId, ChatEvent)>, Bounds<Pixels>) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let ids = Vec::from_iter(chats.into_iter().map(|events| hub.chat(&workspace, SessionStatus::Idle, events)));
-    let newest = |id: &SessionId| hub.events_from(id, Seq::default()).pop().unwrap();
+    let ids = Vec::from_iter(chats.into_iter().map(|events| hub.chat(&workspace, test_hub::Turn::Idle, events)));
+    let newest = |id: &ChatId| hub.events_from(id, Seq::default()).pop().unwrap();
     let chats = Vec::from_iter(ids.iter().map(|id| (id.clone(), newest(id))));
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
@@ -49,7 +49,7 @@ pub(super) fn open_on_chats_of(
 }
 
 /// Gives where the transcript is.
-pub(super) fn show(ui: &mut Ui<'_>, (chat, newest): &(SessionId, SessionEvent)) -> Bounds<Pixels> {
+pub(super) fn show(ui: &mut Ui<'_>, (chat, newest): &(ChatId, ChatEvent)) -> Bounds<Pixels> {
     ui.activate_chat(chat);
     let last = ui.row_of(newest);
     wait_for_the_list_to_settle(ui, last);

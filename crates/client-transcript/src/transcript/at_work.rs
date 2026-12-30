@@ -4,9 +4,11 @@ use client_core::prompt_cache::{cache_worth_telling, idle_cache};
 use client_core::records::Snapshot;
 use client_ui::LiveChip;
 use gpui_kit::{Context, Task};
+use protocol::client::background::{BackgroundWork, OpenFollow};
+use protocol::client::chat_controls::{ChatControlState, ChatStatus};
+use protocol::client::chats::ChatMeta;
 use protocol::model::{
-    Follow, FollowOf, PromptCache, Seq, Session, SetupStatus, Subagent, SubagentId, SubagentStatus, WaitRead,
-    WorkspaceStatus,
+    ChatId, FollowOf, PromptCache, Seq, SetupStatus, Subagent, SubagentId, SubagentStatus, WaitRead, WorkspaceStatus,
 };
 
 use super::Transcript;
@@ -41,20 +43,20 @@ pub(crate) struct IdleCache {
 
 /// An open follow, and what it reads, as [`Snapshot::wait_read`] says.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct OpenFollow {
-    pub(crate) follow: Follow,
+pub(crate) struct FollowStatus {
+    pub(crate) follow: OpenFollow,
     pub(crate) read: Option<WaitRead>,
     pub(crate) destination: Option<(LiveChip, &'static str)>,
 }
 
-impl OpenFollow {
-    fn of(follow: &Follow, records: &Snapshot) -> Self {
+impl FollowStatus {
+    fn of(chat: &ChatId, follow: &OpenFollow, records: &Snapshot) -> Self {
         let destination = match &follow.of {
-            FollowOf::Chat { session } => LiveChip::of_chat(records, session).map(|chip| (chip, "")),
+            FollowOf::Chat { chat } => LiveChip::of_chat(records, chat).map(|chip| (chip, "")),
             FollowOf::Start { workspace } => start_progress(records, workspace),
             FollowOf::PullRequests(_) | FollowOf::Unknown => None,
         };
-        Self { follow: follow.clone(), read: records.wait_read(follow), destination }
+        Self { follow: follow.clone(), read: records.wait_read(chat, &follow.id), destination }
     }
 }
 
@@ -65,7 +67,7 @@ fn start_progress(records: &Snapshot, id: &protocol::model::WorkspaceId) -> Opti
         "creating workspace"
     } else if workspace.setup == SetupStatus::Running {
         "setting up"
-    } else if records.sessions(id).is_empty() {
+    } else if !workspace.activity.has_chats {
         "starting chat"
     } else {
         "sending prompt"
@@ -74,28 +76,38 @@ fn start_progress(records: &Snapshot, id: &protocol::model::WorkspaceId) -> Opti
 }
 
 impl AtWork {
-    pub(crate) fn of(records: &Snapshot, session: &Session) -> Self {
-        let cache = records.conversation_cache(session);
-        let mut background = part_of(None, session);
-        background.extend(session.follows.iter().map(|follow| Work::Follow(OpenFollow::of(follow, records))));
+    pub(super) fn of(
+        records: &Snapshot,
+        chat: &ChatControlState,
+        meta: Option<&ChatMeta>,
+        work: &BackgroundWork,
+    ) -> Self {
+        let cache = records.conversation_cache(&chat.id);
+        let mut background = part_of(None, work);
+        background.extend(work.follows.iter().map(|follow| Work::Follow(FollowStatus::of(&chat.id, follow, records))));
         AtWork {
-            working: session.status.is_working(),
-            turn_started_at_ms: session.turn_started_at_ms,
+            working: matches!(
+                chat.activity.status,
+                ChatStatus::Starting | ChatStatus::Working | ChatStatus::Preparing | ChatStatus::Stopping(false)
+            ),
+            turn_started_at_ms: chat.activity.turn_started_at_ms,
             background,
-            reply_seq: session.reply_seq,
-            cache: idle_cache(session, cache).filter(|_| !session.status.in_turn()).map(|held| IdleCache {
-                cache: held.clone(),
-                worth_telling: cache_worth_telling(session, cache).is_some(),
+            reply_seq: meta.map_or_default(|m| m.reading.reply_seq),
+            cache: meta.and_then(|meta| {
+                idle_cache(chat, cache).filter(|_| !chat.in_turn()).map(|held| IdleCache {
+                    cache: held.clone(),
+                    worth_telling: cache_worth_telling(chat, meta, cache).is_some(),
+                })
             }),
         }
     }
 
     /// Ends with the working line while it is, then what's part of its work in the background.
-    pub(super) fn of_subagent(subagent: &Subagent, session: Option<&Session>) -> Self {
+    pub(super) fn of_subagent(subagent: &Subagent, work: &BackgroundWork) -> Self {
         AtWork {
             working: subagent.status == SubagentStatus::Working,
             turn_started_at_ms: Some(subagent.started_at_ms),
-            background: session.map_or_else(Vec::new, |session| part_of(Some(&subagent.id), session)),
+            background: part_of(Some(&subagent.id), work),
             reply_seq: Seq::default(),
             cache: None,
         }
@@ -103,8 +115,26 @@ impl AtWork {
 }
 
 /// The background tasks that are part of `subagent`'s work, or of no subagent's, as the chat's tasks are.
-fn part_of(subagent: Option<&SubagentId>, session: &Session) -> Vec<Work> {
-    session.background_tasks.iter().filter(|task| task.part_of.as_ref() == subagent).filter_map(Work::task).collect()
+fn part_of(subagent: Option<&SubagentId>, work: &BackgroundWork) -> Vec<Work> {
+    work.tasks.iter().filter(|task| task.part_of.as_ref() == subagent).filter_map(Work::task).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn the_chat_shows_the_follow_once_and_only_the_subagent_shows_its_command() {
+    use protocol::event::{AgentTask, TaskKind};
+    use protocol::fixtures::{open_chat, pull_request_wait, subagent};
+
+    let child = subagent("child");
+    let command = AgentTask { part_of: Some(child.id.clone()), ..AgentTask::new("build", TaskKind::Command) };
+    let work = BackgroundWork {
+        tasks: vec![command.clone(), AgentTask::new("check", TaskKind::Wait)],
+        follows: vec![pull_request_wait("check").into()],
+    };
+    let chat = AtWork::of(&Snapshot::default(), &open_chat("s"), None, &work);
+    assert!(matches!(&chat.background[..], [Work::Follow(status)] if status.follow == work.follows[0]));
+    let tab = AtWork::of_subagent(&child, &work);
+    assert_eq!(tab.background, [Work::task(&command).unwrap()]);
 }
 
 /// Redraws what shows a time as it passes. While the agent works, that's the time so far, every [`TICK`], which keeps

@@ -3,7 +3,7 @@
 use protocol::capability::conversation::Start;
 use protocol::capability::laws;
 use protocol::event::{
-    AgentRunState, CompactedBy, CompactionOutcome, ContentBlock, EventBody, ExitReason, SessionEvent, TurnOutcome,
+    AgentRunState, ChatEvent, CompactedBy, CompactionOutcome, ContentBlock, EventBody, ExitReason, TurnOutcome,
 };
 use protocol::fixtures;
 use protocol::model::{RunId, Seq};
@@ -52,16 +52,16 @@ async fn collect_until_idle(h: &mut Harness) -> (Vec<EventBody>, Vec<Value>, usi
 }
 
 fn check_laws(asked: Seq, agent_events: &[EventBody]) {
-    let mut log = vec![SessionEvent {
+    let mut log = vec![ChatEvent {
         run: None,
         ..fixtures::event(asked, EventBody::CompactionAsked { client_msg_id: None, keeping: None })
     }];
     for (idx, body) in agent_events.iter().enumerate() {
         let seq = Seq::new(asked.get() + 1 + u64::try_from(idx).unwrap());
-        log.push(SessionEvent { run: Some(RUN), ..fixtures::event(seq, body.clone()) });
+        log.push(ChatEvent { run: Some(RUN), ..fixtures::event(seq, body.clone()) });
     }
     let exit_seq = Seq::new(asked.get() + 1 + u64::try_from(agent_events.len()).unwrap());
-    log.push(SessionEvent {
+    log.push(ChatEvent {
         run: Some(RUN),
         ..fixtures::event(
             exit_seq,
@@ -98,11 +98,10 @@ async fn compact_sends_bare_command_suppresses_usage_and_emits_compacted_events_
     assert_eq!(sent["params"]["prompt"], json!([{"type": "text", "text": "/compact"}]));
     assert_eq!(reports, 0, "compaction's own usage_update should not jump the context ring");
     assert_eq!(events[0], EventBody::PromptTaken { prompt: asked });
-    assert_eq!(events[1], EventBody::AgentState { state: AgentRunState::Running });
-    assert_eq!(events[2], EventBody::AgentCompacting { written_chars: None });
+    assert_eq!(events[1], EventBody::AgentCompacting { written_chars: None });
     assert!(
         matches!(
-            &events[3],
+            &events[2],
             EventBody::AgentCompacted {
                 asked: Some(seq),
                 keeping: None,
@@ -118,7 +117,7 @@ async fn compact_sends_bare_command_suppresses_usage_and_emits_compacted_events_
         "{events:?}"
     );
     assert!(
-        matches!(&events[4], EventBody::TurnEnded { outcome: TurnOutcome::Success, only_compacted: true, .. }),
+        matches!(&events[3], EventBody::TurnEnded { outcome: TurnOutcome::Success, only_compacted: true, .. }),
         "{events:?}"
     );
     check_laws(asked, &events);
@@ -151,7 +150,7 @@ async fn compact_reports_executor_error_and_rpc_error_as_failed_without_stray_as
     assert!(!events_1.iter().any(|ev| matches!(ev, EventBody::Assistant { .. })), "{events_1:?}");
     assert!(
         matches!(
-            &events_1[3],
+            &events_1[2],
             EventBody::AgentCompacted {
                 asked: Some(seq),
                 keeping: None,
@@ -161,7 +160,7 @@ async fn compact_reports_executor_error_and_rpc_error_as_failed_without_stray_as
         "{events_1:?}"
     );
     assert!(
-        matches!(&events_1[4], EventBody::TurnEnded { outcome: TurnOutcome::Success, only_compacted: true, .. }),
+        matches!(&events_1[3], EventBody::TurnEnded { outcome: TurnOutcome::Success, only_compacted: true, .. }),
         "{events_1:?}"
     );
     check_laws(asked_1, &events_1);
@@ -173,7 +172,7 @@ async fn compact_reports_executor_error_and_rpc_error_as_failed_without_stray_as
 
     assert!(
         matches!(
-            &events_2[3],
+            &events_2[2],
             EventBody::AgentCompacted {
                 asked: Some(seq),
                 keeping: None,
@@ -183,7 +182,7 @@ async fn compact_reports_executor_error_and_rpc_error_as_failed_without_stray_as
         "{events_2:?}"
     );
     assert!(
-        matches!(&events_2[4], EventBody::TurnEnded { outcome: TurnOutcome::Error, only_compacted: false, .. }),
+        matches!(&events_2[3], EventBody::TurnEnded { outcome: TurnOutcome::Error, only_compacted: false, .. }),
         "{events_2:?}"
     );
     check_laws(asked_2, &events_2);
@@ -225,7 +224,7 @@ async fn compact_refuses_keeping_and_mid_turn_and_cancels_cleanly() {
 
     assert!(!events.iter().any(|ev| matches!(ev, EventBody::AgentCompacted { .. })), "{events:?}");
     assert!(
-        matches!(&events[3], EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, only_compacted: false, .. }),
+        matches!(&events[2], EventBody::TurnEnded { outcome: TurnOutcome::Cancelled, only_compacted: false, .. }),
         "{events:?}"
     );
     check_laws(asked, &events);
@@ -285,17 +284,17 @@ async fn compact_waits_out_recording_and_flushes_idle_streams() {
 }
 
 #[cfg(unix)]
-fn push_event(events: &mut Vec<SessionEvent>, next_seq: &mut u64, run: Option<RunId>, body: EventBody) -> Seq {
+fn push_event(events: &mut Vec<ChatEvent>, next_seq: &mut u64, run: Option<RunId>, body: EventBody) -> Seq {
     let seq = Seq::new(*next_seq);
     *next_seq += 1;
-    events.push(SessionEvent { run, ..fixtures::event(seq, body) });
+    events.push(ChatEvent { run, ..fixtures::event(seq, body) });
     seq
 }
 
 #[cfg(unix)]
 async fn record_until(
     rx: &mut tokio::sync::mpsc::Receiver<AgentOutput>,
-    events: &mut Vec<SessionEvent>,
+    events: &mut Vec<ChatEvent>,
     next_seq: &mut u64,
     stop: impl Fn(&EventBody) -> bool,
 ) {
@@ -325,7 +324,7 @@ async fn real_agy_compact_obeys_laws_and_summarizes_context() {
     })
     .await;
     let (agent, mut rx) = spawn_real_agy(room.path(), &server, super::super::claims::full_access()).await;
-    let (mut events, mut next_seq) = (Vec::<SessionEvent>::new(), 1_u64);
+    let (mut events, mut next_seq) = (Vec::<ChatEvent>::new(), 1_u64);
     let is_idle = |b: &EventBody| matches!(b, EventBody::AgentState { state: AgentRunState::Idle });
     record_until(&mut rx, &mut events, &mut next_seq, |b| matches!(b, EventBody::AgentInit { .. })).await;
 

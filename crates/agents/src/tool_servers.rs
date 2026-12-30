@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
-use protocol::capability::setup::{BuiltInServer, ServerName, ServerState, ToolServerState};
-use protocol::model::ToolServerId;
+use protocol::capability::setup::{BuiltInServer, ServerState, ToolServerState};
 use protocol::worker::{BROWSER_SERVER, COMPUTER_SERVER, TOOLS_SERVER, ToolsToken};
+
+use crate::HubToolServer;
 
 #[derive(Clone, Debug)]
 pub struct ToolServers {
@@ -22,14 +23,6 @@ pub struct ToolServers {
 pub struct ComputerServer {
     pub url: String,
     pub token: ToolsToken,
-}
-
-/// Its `url` is where its worker serves it, never the server's URL.
-#[derive(Clone, Debug)]
-pub struct HubToolServer {
-    pub id: ToolServerId,
-    pub name: ServerName,
-    pub url: String,
 }
 
 impl ToolServers {

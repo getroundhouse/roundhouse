@@ -88,7 +88,7 @@ pub(in super::super) fn may_restart(hub: &HubStatus, app_build: Option<u64>) -> 
 }
 
 pub(in super::super) fn runs_more_than(now: &HubStatus, said: &HubStatus) -> bool {
-    now.running_sessions > said.running_sessions
+    now.running_chats > said.running_chats
         || now.running_setups > said.running_setups
         || now.open_terminals > said.open_terminals
 }
@@ -99,12 +99,6 @@ pub(in super::super) fn runs_more_than(now: &HubStatus, said: &HubStatus) -> boo
 pub(in super::super) fn workers_to_keep(hub: &HubStatus) -> Option<u32> {
     (hub.on_demand && hub.keeps_workers)
         .then(|| hub.oldest_running_worker_protocol.unwrap_or(protocol::worker::HUB_SPEAKS.oldest))
-}
-
-/// Whether the hub runs workers older than the ones a hub of this build starts, which the update has to keep, so the
-/// oldest can still rise.
-pub(in super::super) fn runs_older_workers(hub: &HubStatus) -> bool {
-    workers_to_keep(hub).is_some_and(|oldest| oldest < protocol::worker::HUB_SPEAKS.newest)
 }
 
 impl HubSource {

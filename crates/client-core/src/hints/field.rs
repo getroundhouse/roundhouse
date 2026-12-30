@@ -4,7 +4,7 @@ use protocol::model::{Proposed, PullRequestSaid};
 
 use super::{pick, picked_from};
 use crate::records::InWorkspace;
-use crate::session_log::SessionLog;
+use crate::transcript_log::TranscriptLog;
 
 /// A field that can be dictated into, and what around it its hint words come from.
 pub enum Field<'a> {
@@ -18,7 +18,7 @@ pub enum Field<'a> {
 #[derive(Default)]
 pub struct Around<'a> {
     pub workspace: Option<Workspace<'a>>,
-    pub chat: Option<&'a SessionLog>,
+    pub chat: Option<&'a TranscriptLog>,
 }
 
 pub struct Workspace<'a> {
@@ -66,7 +66,7 @@ impl Field<'_> {
         }
     }
 
-    fn chat(&self) -> Option<&SessionLog> {
+    fn chat(&self) -> Option<&TranscriptLog> {
         match self {
             Self::Composer { around, .. } | Self::Answer { around, .. } | Self::ProposalNote { around, .. } => {
                 around.chat

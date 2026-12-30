@@ -1,4 +1,4 @@
-//! Agent-facing projections. A worker must not receive the full workspace, session or event.
+//! Agent-facing projections. A worker must not receive the full workspace, chat or event.
 mod chats;
 mod files;
 mod news;

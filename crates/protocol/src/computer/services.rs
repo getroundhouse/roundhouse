@@ -5,7 +5,7 @@ use super::{
     Refusal, Submission,
 };
 use crate::client_to_hub::RPC_TIMEOUT;
-use crate::model::{ApprovalId, SessionId};
+use crate::model::{ApprovalId, ChatId};
 
 struct Offers;
 impl rrpc::Domain for Offers {
@@ -21,7 +21,7 @@ pub trait ComputerAccess {
     fn advertise(offer: Option<Offer>) -> Command<Result<(), Refusal>>;
 
     #[rpc(timeout = RPC_TIMEOUT)]
-    fn decide(chat: SessionId, id: ApprovalId, answer: Answer) -> Command<Result<(), Refusal>>;
+    fn decide(chat: ChatId, id: ApprovalId, answer: Answer) -> Command<Result<(), Refusal>>;
 
     /// Also succeeds when the permission has already gone.
     #[rpc(timeout = RPC_TIMEOUT)]

@@ -3,10 +3,10 @@ use protocol::capability::calls::CallOutput;
 use protocol::capability::conversation::{HistoryFormat, HistoryItem};
 use protocol::event::EventBody;
 use protocol::fixtures::events::{command, replied, taken, text, typed_result, user_prompt};
-use protocol::model::{AgentKind, RunId, SessionId};
+use protocol::model::{AgentKind, ChatId, RunId, Seq};
 
 use crate::scheduling::Timing;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{Places, Schedule};
 
 fn switched() -> EventBody {
@@ -22,8 +22,8 @@ fn switched() -> EventBody {
 #[test]
 fn a_handoff_keeps_whole_pairs_and_one_copy_of_the_reply_even_when_the_switch_is_on_another_page() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let add = |body| store.append(&id, Some(RunId::new(1)), &body).unwrap().event;
     let dropped = add(user_prompt("dropped"));
     add(EventBody::PromptDropped { prompt: dropped.seq });
@@ -44,7 +44,7 @@ fn a_handoff_keeps_whole_pairs_and_one_copy_of_the_reply_even_when_the_switch_is
     else {
         panic!("unexpected history {history:?}")
     };
-    assert_eq!(text, "check");
+    assert_eq!(text, &format!("[prompt {}]\ncheck", prompt.get()));
     assert!(input.contains("ls") && output.contains("notes"));
     assert_eq!(answer, "found it");
     assert!(!serde_json::to_string(&history).unwrap().contains("private raw"));
@@ -58,8 +58,8 @@ fn the_agents_proposed_plan_is_shared_without_approval_details_or_a_subagents_pl
     use protocol::fixtures::{approval_request, cancelled, plan, to_run};
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let add = |body| store.append(&id, None, &body).unwrap();
     let prompt = add(user_prompt("plan")).event.seq;
     add(EventBody::PromptTaken { prompt });
@@ -74,23 +74,22 @@ fn the_agents_proposed_plan_is_shared_without_approval_details_or_a_subagents_pl
     add(switched());
     assert_eq!(
         store.pending_history(&id).unwrap(),
-        [
-            HistoryItem::User { text: "plan".into() },
-            HistoryItem::Assistant { text: "Proposed plan\n\nKeep the timeout.".into() }
-        ]
+        [user(prompt, "plan"), HistoryItem::Assistant { text: "Proposed plan\n\nKeep the timeout.".into() }]
     );
 }
 
 #[test]
 fn tools_and_progress_cannot_displace_an_early_decision_or_shorten_a_reply_that_fits() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let add = |body| store.append(&id, None, &body).unwrap().event.seq;
-    add(taken(add(user_prompt("Keep the timeout."))));
+    let keep = add(user_prompt("Keep the timeout."));
+    add(taken(keep));
     let answer = "a🌱".repeat(5000);
     add(replied(&answer, 1, 0.0));
-    add(taken(add(user_prompt("Check it."))));
+    let check = add(user_prompt("Check it."));
+    add(taken(check));
     for i in 0..135 {
         let call = format!("read-{i}");
         add(text("m", "working"));
@@ -102,9 +101,9 @@ fn tools_and_progress_cannot_displace_an_early_decision_or_shorten_a_reply_that_
     add(switched());
     let history = store.pending_history(&id).unwrap();
     let [first, reply, next, tools @ .., last] = history.as_slice() else { panic!("missing conversation") };
-    assert_eq!(first, &user("Keep the timeout."));
+    assert_eq!(first, &user(keep, "Keep the timeout."));
     assert_eq!(reply, &assistant(&answer));
-    assert_eq!(next, &user("Check it."));
+    assert_eq!(next, &user(check, "Check it."));
     assert_eq!(last, &assistant("the answer"));
     assert!(tools.iter().all(|item| matches!(item, HistoryItem::Tool { .. })));
     assert!(matches!(tools.last(), Some(HistoryItem::Tool { input, output, .. })
@@ -112,8 +111,8 @@ fn tools_and_progress_cannot_displace_an_early_decision_or_shorten_a_reply_that_
     assert!(serde_json::to_vec(&history).unwrap().len() <= 64 * 1024);
 }
 
-fn user(text: &str) -> HistoryItem {
-    HistoryItem::User { text: text.into() }
+fn user(at: Seq, text: &str) -> HistoryItem {
+    HistoryItem::User { text: format!("[prompt {}]\n{text}", at.get()) }
 }
 
 fn assistant(text: &str) -> HistoryItem {
@@ -126,10 +125,11 @@ fn the_cut_includes_the_chosen_reply_and_excludes_an_answer_typed_earlier_but_ta
     use protocol::model::QuestionReply;
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let add = |body| store.append(&id, None, &body).unwrap().event.seq;
-    add(taken(add(user_prompt("Plan it."))));
+    let plan = add(user_prompt("Plan it."));
+    add(taken(plan));
     let open = crate::store::tests::ask_question(&store, "a");
     let answer = QuestionAnswer { typed: Some("On main".into()), picked: vec![] };
     let reply = QuestionReply { by: None, answers: vec![answer] };
@@ -142,10 +142,10 @@ fn the_cut_includes_the_chosen_reply_and_excludes_an_answer_typed_earlier_but_ta
     add(typed_result("read", CallOutput::Words { text: "later".into() }, false));
     add(replied("Done.", 1, 0.0));
 
-    assert_eq!(store.history_through(&id, Some(end)).unwrap(), [user("Plan it."), assistant("Ready.")]);
+    assert_eq!(store.history_through(&id, Some(end)).unwrap(), [user(plan, "Plan it."), assistant("Ready.")]);
     assert_eq!(
         store.history_through(&id, Some(call)).unwrap(),
-        [user("Plan it."), assistant("Ready."), user("Which branch? On main")]
+        [user(plan, "Plan it."), assistant("Ready."), user(answer, "Which branch? On main")]
     );
     let full = store.history_through(&id, None).unwrap();
     assert!(matches!(full.as_slice(), [_, _, _, HistoryItem::Tool { .. }, answer] if answer == &assistant("Done.")));
@@ -159,9 +159,9 @@ fn a_proposal_reply_carries_the_written_answer_and_note_from_the_revision_delive
     use crate::store::{AnswerToKeep, NewRevision};
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let original = proposal("p");
-    let id = &original.session_id;
+    let id = &original.chat_id;
     store.insert_proposal(&original, &"k".into()).unwrap();
     let answer = Response::Replied(ProposalResponse {
         by: None,
@@ -190,7 +190,7 @@ fn a_proposal_reply_carries_the_written_answer_and_note_from_the_revision_delive
     assert!(store.history_through(id, Some(prompt)).unwrap().is_empty());
     assert_eq!(
         store.history_through(id, Some(at)).unwrap(),
-        [user("I answered Search.\n\nIndex\nKeep it on disk.\n\nNote\nRead it lazily.")]
+        [user(prompt, "I answered Search.\n\nIndex\nKeep it on disk.\n\nNote\nRead it lazily.")]
     );
 }
 
@@ -201,36 +201,38 @@ fn a_failed_request_and_background_notification_do_not_become_conversation() {
     use protocol::prompt::Prompt;
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let add = |body| store.append(&id, None, &body).unwrap().event.seq;
     let from = PromptFrom::Follow { follow: "f".into(), news: FollowNews::TimedOut { pull_requests: vec![] } };
     add(taken(add(EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("news"), from })));
-    add(taken(add(user_prompt("finish"))));
+    let finish = add(user_prompt("finish"));
+    add(taken(finish));
     add(text("work", "checking"));
     let mut failed = replied("provider error", 1, 0.0);
     let EventBody::TurnEnded { outcome, request_failed, .. } = &mut failed else { unreachable!() };
     *outcome = TurnOutcome::Error;
     *request_failed = true;
     add(failed);
-    assert_eq!(store.history_through(&id, None).unwrap(), [user("finish")]);
+    assert_eq!(store.history_through(&id, None).unwrap(), [user(finish, "finish")]);
 }
 
 #[test]
 fn many_short_exchanges_fit_and_an_oversized_exchange_keeps_the_latest_prompt() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let add = |body| store.append(&id, None, &body).unwrap().event.seq;
     for _ in 0..90 {
         add(taken(add(user_prompt("go"))));
         add(replied("done", 1, 0.0));
     }
     assert_eq!(store.history_through(&id, None).unwrap().len(), 180);
-    add(taken(add(user_prompt("latest"))));
+    let latest = add(user_prompt("latest"));
+    add(taken(latest));
     add(replied(&"a🌱".repeat(20000), 1, 0.0));
     let history = store.history_through(&id, None).unwrap();
-    assert_eq!(history[history.len() - 2], user("latest"));
+    assert_eq!(history[history.len() - 2], user(latest, "latest"));
     assert!(matches!(history.last(), Some(HistoryItem::Assistant {text}) if text.ends_with('…')));
     assert!(serde_json::to_vec(&history).unwrap().len() <= 64 * 1024);
 }
@@ -240,13 +242,15 @@ fn an_unfinished_turn_keeps_only_its_last_visible_words_and_never_pairs_a_call_a
     use protocol::fixtures::events::within;
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let add = |body| store.append(&id, None, &body).unwrap().event.seq;
-    add(taken(add(user_prompt("check"))));
+    let check = add(user_prompt("check"));
+    add(taken(check));
     add(command("m", "read", "ls", None));
     add(replied("finished", 1, 0.0));
-    add(taken(add(user_prompt("next"))));
+    let ask = add(user_prompt("next"));
+    add(taken(ask));
     add(typed_result("read", CallOutput::Words { text: "unrelated".into() }, false));
     add(text("first", "progress"));
     add(text("last", "checking the timeout"));
@@ -254,21 +258,21 @@ fn an_unfinished_turn_keeps_only_its_last_visible_words_and_never_pairs_a_call_a
 
     assert_eq!(
         store.history_through(&id, None).unwrap(),
-        [user("check"), assistant("finished"), user("next"), assistant("checking the timeout")]
+        [user(check, "check"), assistant("finished"), user(ask, "next"), assistant("checking the timeout")]
     );
 }
 
 #[test]
 fn recovering_history_keeps_the_reply_after_the_last_switch_and_excludes_dropped_and_pending_prompts() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let add = |body| store.append(&id, None, &body).unwrap().event.seq;
-    let prompt = add(user_prompt("plan"));
-    add(EventBody::PromptTaken { prompt });
+    let plan = add(user_prompt("plan"));
+    add(taken(plan));
     add(switched());
-    let prompt = add(user_prompt("review"));
-    add(EventBody::PromptTaken { prompt });
+    let review = add(user_prompt("review"));
+    add(taken(review));
     add(replied("keep the timeout", 1, 0.0));
     let prompt = add(user_prompt("dropped"));
     add(EventBody::PromptDropped { prompt });
@@ -277,23 +281,19 @@ fn recovering_history_keeps_the_reply_after_the_last_switch_and_excludes_dropped
     assert!(store.pending_history(&id).unwrap().is_empty());
     assert_eq!(
         store.history_through(&id, None).unwrap(),
-        [
-            HistoryItem::User { text: "plan".into() },
-            HistoryItem::User { text: "review".into() },
-            HistoryItem::Assistant { text: "keep the timeout".into() }
-        ]
+        [user(plan, "plan"), user(review, "review"), HistoryItem::Assistant { text: "keep the timeout".into() }]
     );
 }
 
 #[test]
 fn an_older_chats_prompts_with_no_outcome_stay_in_its_history_beside_the_schedulers() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let add = |body| store.append(&id, None, &body).unwrap().event.seq;
-    add(user_prompt("from before"));
+    let before = add(user_prompt("from before"));
     add(replied("Done.", 1, 0.0));
-    let older = [user("from before"), assistant("Done.")];
+    let older = [user(before, "from before"), assistant("Done.")];
     assert_eq!(store.history_through(&id, None).unwrap(), older);
 
     for (prompt, timing) in [("sent", Timing::Now), ("queued", Timing::Later)] {
@@ -305,10 +305,11 @@ fn an_older_chats_prompts_with_no_outcome_stay_in_its_history_beside_the_schedul
 #[test]
 fn handoff_uses_only_the_recorded_return_even_when_a_later_call_reuses_the_id() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let add = |body| store.append(&id, None, &body).unwrap().event.seq;
-    add(taken(add(user_prompt("check"))));
+    let check = add(user_prompt("check"));
+    add(taken(check));
     add(command("m", "same", "pwd", None));
     let call = add(command("m", "linked", "ls", None));
     let first = add(typed_result("linked", CallOutput::Words { text: "original".into() }, false));
@@ -317,9 +318,32 @@ fn handoff_uses_only_the_recorded_return_even_when_a_later_call_reuses_the_id() 
     add(command("m", "same", "ambiguous", None));
     add(typed_result("same", CallOutput::Words { text: "unrelated".into() }, false));
 
-    assert_eq!(store.history_through(&id, Some(call)).unwrap(), [user("check")]);
+    assert_eq!(store.history_through(&id, Some(call)).unwrap(), [user(check, "check")]);
     let history = store.history_through(&id, None).unwrap();
     assert_eq!(history, store.history_through(&id, Some(first)).unwrap());
     assert!(matches!(history.as_slice(), [_,HistoryItem::Tool { input,output,.. }]
         if input.contains("ls") && output.contains("original")));
+}
+
+#[test]
+fn repeated_words_keep_their_own_references_without_replaying_conversation_mode() {
+    use protocol::prompt::{Prompt, PromptFrom};
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
+    let add = |body| store.append(&id, None, &body).unwrap().event.seq;
+    let first = add(EventBody::UserPrompt {
+        client_msg_id: None,
+        prompt: Prompt::new("here").said_out_loud(),
+        from: PromptFrom::Person,
+    });
+    let from = PromptFrom::Chat { chat: "author".into() };
+    let next = add(EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("here"), from: from.clone() });
+    let cut = add(taken(next));
+    add(taken(first));
+
+    let other = HistoryItem::User { text: format!("{}\nhere", from.agent_context(next)) };
+    assert_eq!(store.history_through(&id, Some(cut)).unwrap(), std::slice::from_ref(&other));
+    assert_eq!(store.history_through(&id, None).unwrap(), [other, user(first, "here")]);
 }

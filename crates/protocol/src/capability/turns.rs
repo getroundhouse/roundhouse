@@ -183,10 +183,14 @@ impl From<&Goal> for GoalMet {
 }
 
 /// A control applies to the goal the person saw. A replacement can be created in the same second.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GoalTarget {
+    #[n(1)]
     pub created_at: Option<i64>,
+    #[n(2)]
     pub objective: String,
+    #[n(3)]
     pub status: GoalStatus,
 }
 

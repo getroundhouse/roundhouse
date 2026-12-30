@@ -13,19 +13,13 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::time::MissedTickBehavior;
 
 use super::running::Shared;
-use super::state::Ending;
-use super::{execution, handoff, turn};
+use super::state::{Ending, Turn};
+use super::{handoff, turn};
 use crate::unattended;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(150);
 /// How long to wait for stdout streaming chunks to catch up with `PLANNER_RESPONSE DONE` in `transcript.jsonl`.
 const IDLE_SETTLE_GRACE: Duration = Duration::from_millis(450);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum IdleOwnTurn {
-    None,
-    Active,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct FinishedWakeup {
@@ -138,7 +132,7 @@ pub(super) async fn watch(shared: Arc<Shared>, child_gone: Arc<AtomicBool>) {
             (
                 state.transcript.clone(),
                 !state.prompts.is_empty() || state.ending != Ending::Not,
-                state.idle_own_turn == IdleOwnTurn::Active,
+                state.turn == Turn::Wakeup,
             )
         };
         let Some(cursor) = transcript else { continue };
@@ -167,7 +161,6 @@ pub(super) async fn watch(shared: Arc<Shared>, child_gone: Arc<AtomicBool>) {
             && turn::settle_idle_wakeup(&shared, info.outcome, watch_state.offset).await
         {
             watch_state.mark_idle();
-            execution::report(&shared).await;
         }
     }
 }
@@ -178,8 +171,8 @@ fn should_settle_idle(shared: &Shared, info: &FinishedWakeup, now: Instant) -> b
         return false;
     }
     let buffered = state.streaming_text.as_ref().map(|(_, text)| text.as_str());
-    let stream_ready = state.idle_own_turn == IdleOwnTurn::Active
-        && text_ready(info.expected_text.as_deref(), buffered, state.reply.as_deref());
+    let stream_ready =
+        state.turn == Turn::Wakeup && text_ready(info.expected_text.as_deref(), buffered, state.reply.as_deref());
     stream_ready || now.duration_since(info.since) >= IDLE_SETTLE_GRACE
 }
 

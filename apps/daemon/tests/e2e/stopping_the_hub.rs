@@ -5,20 +5,19 @@ use std::time::Duration;
 
 use hub::Timers;
 use protocol::event::EventBody;
-use protocol::model::SessionStatus;
 
 use crate::support::{
-    TIMEOUT, TestDaemon, assistant_text, is_alive, latest_started_pid, parent_of, patient_with_workers, read_all,
-    signal, wait_for_turn_end, wait_until,
+    TIMEOUT, TestDaemon, assistant_text, is_alive, latest_started_pid, parent_of, patient_with_workers, signal,
+    wait_until,
 };
 
 #[test]
 fn a_clean_hub_stop_stops_workers_and_agents_and_the_next_hub_resumes() {
     let mut daemon = TestDaemon::start_with(vec![patient_with_workers().env()]);
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    let (_, chat) = daemon.workspace(&client);
+    client.chat_prompt(&chat.id, "say:first", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
     let agent_pid = events
         .iter()
         .find_map(|e| match &e.body {
@@ -39,9 +38,12 @@ fn a_clean_hub_stop_stops_workers_and_agents_and_the_next_hub_resumes() {
     daemon.start_hub();
     let client = daemon.client();
     // It was idle when stopped, so there's nothing to report as interrupted.
-    assert_eq!(test_hub::listed_session(&client, &session.id).status, SessionStatus::Idle);
-    client.session_prompt(&session.id, "recall", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 2);
+    assert_eq!(
+        test_hub::listed_chat(&client, &chat.id).activity.status,
+        protocol::client::chat_controls::ChatStatus::Idle
+    );
+    client.chat_prompt(&chat.id, "recall", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 2);
     assert!(assistant_text(&events).contains("say:first"));
 }
 
@@ -66,12 +68,12 @@ fn a_hub_stop_ends_the_agents_of_a_worker_that_doesnt_stop() {
     let grace = Duration::from_secs(1);
     let mut daemon = TestDaemon::start_with(vec![Timers { shutdown_grace: grace, ..Timers::FOR_TESTS }.env()]);
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     // Until the turn is stopped. An agent whose input closes finishes its turn first, so it never exits by itself.
-    client.session_prompt(&session.id, "hang", None).unwrap();
+    client.chat_prompt(&chat.id, "hang", None).unwrap();
     let mut agent = None;
     wait_until("the agent to start", || {
-        agent = latest_started_pid(&read_all(&client, &session.id));
+        agent = latest_started_pid(&daemon.events(&chat.id));
         agent.is_some()
     });
     let agent = agent.unwrap();
@@ -112,11 +114,11 @@ fn a_tests_worker_left_without_a_hub_stops_once_the_test_has_gone() {
     let mut test = Command::new("cat").stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
     let mut daemon = TestDaemon::start_with(vec![(protocol::testing::ENV_TEST_PROCESS, test.id().to_string())]);
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "hang", None).unwrap();
+    let (_, chat) = daemon.workspace(&client);
+    client.chat_prompt(&chat.id, "hang", None).unwrap();
     let mut agent = None;
     wait_until("the agent to start", || {
-        agent = latest_started_pid(&read_all(&client, &session.id));
+        agent = latest_started_pid(&daemon.events(&chat.id));
         agent.is_some()
     });
     let agent = agent.unwrap();

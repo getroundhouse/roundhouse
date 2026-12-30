@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, SharedString, TestAppContext, point, px};
-use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
-use protocol::model::SessionStatus;
+use protocol::event::{ChatEvent, CompactedBy, CompactionOutcome, EventBody};
+use test_hub::Turn;
 use test_hub::events::{finished_turn, text, user_prompt};
 
 use super::worlds::{Turns, chat_world, open_on, open_on_a_chat};
@@ -73,12 +73,12 @@ fn the_wheel_over_the_list_scrolls_the_list_and_not_the_chat(cx: &mut TestAppCon
     assert_eq!(scrolled_to(&ui), chat, "and the chat under it stays where it was");
 }
 
-/// Each is delivered as a live session event while the window watches.
+/// Each is delivered as a live chat event while the window watches.
 #[gpui_kit::test]
 fn a_prompt_or_a_compaction_recorded_while_the_chat_shows_joins_its_outline(cx: &mut TestAppContext) {
-    let (hub, session) = chat_world(Turns::default().turn(&["first"]).turn(&["second"]));
+    let (hub, chat) = chat_world(Turns::default().turn(&["first"]).turn(&["second"]));
     let following = hub.following();
-    let (_hub, mut ui, log) = open_on(cx, hub, &session);
+    let (_hub, mut ui, log) = open_on(cx, hub, &chat);
     loaded_prompt_rows(&mut ui, &log);
     open_the_list(&mut ui);
     let before = ui.bounds("outline-list");
@@ -174,8 +174,8 @@ fn the_list_opens_over_the_ticks_and_stays_while_the_pointer_rests_there_or_on_i
 #[gpui_kit::test]
 fn a_list_left_open_in_a_chat_that_stopped_showing_is_closed_when_it_shows_again(cx: &mut TestAppContext) {
     let (hub, chat) = chat_world(Turns::default().turn(&["first"]).turn(&["second"]));
-    let workspace = hub.session(&chat).unwrap().workspace_id;
-    let other = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let workspace = hub.meta(&chat).workspace_id;
+    let other = hub.chat(&workspace, Turn::Idle, Vec::new());
     let (_hub, mut ui, _) = open_on(cx, hub, &chat);
     ui.wait("the first chat", |ui| ui.has("outline"));
     open_the_list(&mut ui);
@@ -229,7 +229,7 @@ pub(super) fn prompt_rows(ui: &Ui<'_>) -> Vec<usize> {
     })
 }
 
-pub(super) fn loaded_prompt_rows(ui: &mut Ui<'_>, log: &[SessionEvent]) -> Vec<usize> {
+pub(super) fn loaded_prompt_rows(ui: &mut Ui<'_>, log: &[ChatEvent]) -> Vec<usize> {
     let transcript = ui.transcript().unwrap();
     let through = log.last().unwrap().seq;
     let count = log.iter().filter(|e| matches!(e.body, EventBody::UserPrompt { .. })).count();

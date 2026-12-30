@@ -75,3 +75,4 @@ pub(crate) const BEFORE_CALL_GROUPS: usize = 164;
 pub(crate) const BEFORE_SETTLED_PROMPTS: usize = 165;
 pub(crate) const BEFORE_CHAT_SCHEDULING: usize = 166;
 pub(crate) const BEFORE_SHARED_TITLE_CONTEXT: usize = 170;
+pub(crate) const BEFORE_EXECUTION_ENDS: usize = 171;

@@ -1,7 +1,7 @@
 use github::{Headed, HeadsAsk};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    Branch, BranchName, Branches, GithubRepositoryName, Head, Local, PrState, RepoUrl, Upstream, Workspace,
+    Branch, BranchName, Branches, GithubRepositoryName, Head, Local, PrState, PullRequestLinked, RepoUrl, Upstream,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -111,9 +111,11 @@ pub(in crate::hub) fn local(head: &protocol::model::CommitId, branch: &Branch, u
 /// Whether the workspace's pull request was found on another branch than the one checked out. Not when nothing's been
 /// found yet, when what's checked out isn't known or HEAD is detached, nor when none was found on no branch, which
 /// checking out another doesn't change.
-pub(in crate::hub) fn found_on_another_branch(workspace: &Workspace, branches: Option<&Branches>) -> bool {
+pub(in crate::hub) fn found_on_another_branch(
+    linked: Option<&PullRequestLinked>,
+    found_on: Option<&BranchName>,
+    branches: Option<&Branches>,
+) -> bool {
     let Some(Head::Branch { name }) = branches.map(|branches| &branches.head) else { return false };
-    let found_on_a_branch = workspace.pull_request_link.is_some() && workspace.pull_request_branch.is_some();
-    let found = workspace.pull_request_linked().is_some() || found_on_a_branch;
-    found && workspace.pull_request_branch.as_ref() != Some(name)
+    linked.is_some_and(|linked| linked.link.is_some() || found_on.is_some()) && found_on != Some(name)
 }

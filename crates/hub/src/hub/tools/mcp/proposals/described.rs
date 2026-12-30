@@ -1,8 +1,8 @@
 //! Only the selected revision is expanded. Always say which is newest, since a response can cross a revision.
 use protocol::link::Link;
 use protocol::model::{
-    NamedAnswer, Proposal, ProposalQuestion, ProposalRevision, Proposed, Response, ResponseSummary, RevisionStanding,
-    SessionId,
+    ChatId, NamedAnswer, Proposal, ProposalQuestion, ProposalRevision, Proposed, Response, ResponseSummary,
+    RevisionStanding,
 };
 use protocol::worker::reads::PendingRead;
 use serde_json::{Value, json};
@@ -102,9 +102,9 @@ fn answers_json(answers: &[NamedAnswer]) -> Value {
     Value::Array(items.collect())
 }
 
-fn reply_fields(body: &mut Value, answers: &[NamedAnswer], note: &str, by: Option<&SessionId>) -> &'static str {
+fn reply_fields(body: &mut Value, answers: &[NamedAnswer], note: &str, by: Option<&ChatId>) -> &'static str {
     if let Some(chat) = by {
-        body["replied_by"] = json!(Link::Session(chat.clone()).to_string());
+        body["replied_by"] = json!(Link::Chat(chat.clone()).to_string());
     }
     body["answers"] = answers_json(answers);
     if !note.is_empty() {

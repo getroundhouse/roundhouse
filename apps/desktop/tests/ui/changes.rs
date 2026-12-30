@@ -6,8 +6,8 @@ use client_core::Connection;
 use desktop::workspace_pane::Showing;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
-use protocol::model::{CommitId, DiffComment, DiffSide, FileContents, GitDiff, SessionStatus, WorkspaceId};
-use test_hub::TestHub;
+use protocol::model::{CommitId, DiffComment, DiffSide, FileContents, GitDiff, WorkspaceId};
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Diff, Ui};
 
@@ -42,7 +42,7 @@ fn reviewing_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Diff, Worksp
     let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
     for workspace in &workspaces {
         for _ in 0..2 {
-            hub.chat(workspace, SessionStatus::Idle, Vec::new());
+            hub.chat(workspace, Turn::Idle, Vec::new());
         }
         let diff = GitDiff { base_commit: base_commit.clone(), patch: PATCH.to_string(), truncated: false };
         hub.set_diff(workspace, diff);
@@ -178,7 +178,7 @@ fn a_folder_closed_stays_closed_when_a_new_file_splits_its_row(cx: &mut TestAppC
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     hub.observe(summary(&workspace, &["a.txt", "docs/spec/files.md"]));
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
@@ -239,7 +239,7 @@ fn a_comment_saved_leaves_the_keys_working_is_edited_where_it_was_left_and_is_ad
     let client = hub.connect("test").unwrap();
     let workspace = ui.view().selected().cloned().unwrap();
     let first = ui.open_chats()[0].clone();
-    ui.show_chat(&first);
+    ui.show_chat_for_editing(&first);
     ui.input("Keep it short.");
     let comment = comment_on_a_txt(&mut ui, &client, &diff, "Why two?");
 

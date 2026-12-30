@@ -5,17 +5,16 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use client_core::{Connection, OnHub, SubscriptionItem};
+use client_core::{Connection, OnHub};
 use hub::{Timers, Watchers};
 #[cfg(unix)]
 use local_hub::Daemon;
 use process::testing::WholeEnvironment;
 pub(crate) use process::testing::git;
 use protocol::capability::approvals::ApprovalMode;
-use protocol::capability::settings::Settings;
-use protocol::client::listed::{Listed, SessionRecords};
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{AgentKind, Seq, Session, SessionId, SessionStatus, Workspace, WorkspaceId};
+use protocol::client::chat_controls::{ChatControlState, ChatStatus};
+use protocol::event::{ChatEvent, ContentBlock, EventBody};
+use protocol::model::{AgentKind, ChatId, Seq, Workspace, WorkspaceId};
 use protocol::paths::Paths;
 use stand_ins::fake_agent;
 use tempfile::TempDir;
@@ -182,24 +181,28 @@ impl TestDaemon {
         self.hub.as_ref().unwrap().id()
     }
 
-    pub(crate) fn workspace(&self, client: &Connection) -> (Workspace, Session) {
+    pub(crate) fn workspace(&self, client: &Connection) -> (Workspace, ChatControlState) {
+        self.workspace_in_mode(client, None)
+    }
+
+    pub(crate) fn workspace_planning(&self, client: &Connection) -> (Workspace, ChatControlState) {
+        self.workspace_in_mode(client, Some(protocol::fixtures::plan_mode()))
+    }
+
+    fn workspace_in_mode(
+        &self,
+        client: &Connection,
+        initial_mode: Option<ApprovalMode>,
+    ) -> (Workspace, ChatControlState) {
         let repo = test_hub::add_checkout(client, &self.repo());
         let draft = protocol::model::NewWorkspaceDraftToKeep {
             project_id: Some(repo.id),
             agent: Some(AgentKind::Claude),
+            mode: initial_mode,
             ..Default::default()
         };
-        let made = client.new_workspace_create(&draft, client_core::new_request_id()).unwrap();
-        (made.workspace, made.session)
-    }
-
-    pub(crate) fn workspace_planning(&self, client: &Connection) -> (Workspace, Session) {
-        let (workspace, initial) = self.workspace(client);
-        // These tests start with plan mode already chosen in the chat's initial settings.
-        client.session_close(&initial.id).unwrap();
-        let options = in_mode(protocol::fixtures::plan_mode());
-        let session = client.session_create(&workspace.id, AgentKind::Claude, options, None).unwrap();
-        (workspace, session)
+        let made = test_hub::create_from_draft(client, draft).unwrap();
+        (made.workspace, test_hub::listed_chat(client, &made.first_chat))
     }
 }
 
@@ -241,10 +244,6 @@ pub(crate) fn patient_with_workers() -> Timers {
     Timers { shutdown_grace: Duration::from_mins(10), ..Timers::FOR_TESTS }
 }
 
-pub(crate) fn in_mode(mode: ApprovalMode) -> Settings {
-    Settings { mode: Some(mode), ..Settings::default() }
-}
-
 pub(crate) fn wait_until(what: &str, condition: impl FnMut() -> bool) {
     wait_while_progressing(what, || (), condition);
 }
@@ -274,44 +273,61 @@ pub(crate) fn wait_while_progressing<P: PartialEq>(
     }
 }
 
-pub(crate) fn read_all(client: &Connection, session_id: &SessionId) -> Vec<SessionEvent> {
-    let mut events = Vec::new();
-    let mut from = Seq::FIRST;
-    loop {
-        let (page, last) = client.session_read(session_id, from, 500, false).unwrap();
-        let Some(end) = page.last().map(|e| e.seq) else { return events };
-        events.extend(page);
-        if end >= last {
-            return events;
-        }
-        from = end.next();
+pub(crate) fn prompt_and_wait(client: &Connection, chat: &ChatId, text: &str) -> Seq {
+    let sent = client.chat_prompt(chat, text, None).unwrap();
+    wait_until("the reply to the prompt", || {
+        test_hub::chat_meta(client, chat).reading.reply_seq > sent
+            && test_hub::listed_chat(client, chat).activity.status == ChatStatus::Idle
+    });
+    sent
+}
+
+pub(crate) fn wait_for_background(client: &Connection, chat: &ChatId) {
+    wait_until("the turn to leave tasks in the background", || {
+        let activity = test_hub::listed_chat(client, chat).activity;
+        activity.status == ChatStatus::Idle && activity.has_tasks
+    });
+}
+
+pub(crate) fn wait_for_status(client: &Connection, chat: &ChatId, status: &ChatStatus) {
+    wait_until(&format!("the chat to be {status:?}"), || {
+        &test_hub::listed_chat(client, chat).activity.status == status
+    });
+}
+
+pub(crate) fn related_records(client: &Connection, chat: &ChatId) -> protocol::client::related_records::Snapshot {
+    client
+        .snapshot(|api: protocol::client::transcripts::TranscriptsClient| api.related(chat.clone()).snapshot())
+        .unwrap()
+}
+
+impl TestDaemon {
+    pub(crate) fn events(&self, chat: &ChatId) -> Vec<ChatEvent> {
+        hub::store::Store::recorded_events(&self.paths().database, chat).unwrap()
+    }
+
+    pub(crate) fn wait_for_turn_end(&self, client: &Connection, chat_id: &ChatId, count: usize) -> Vec<ChatEvent> {
+        self.wait_for_turn_end_while_progressing(client, chat_id, count, || ())
+    }
+
+    pub(crate) fn wait_for_turn_end_while_progressing<P: PartialEq>(
+        &self,
+        client: &Connection,
+        chat_id: &ChatId,
+        count: usize,
+        progress: impl FnMut() -> P,
+    ) -> Vec<ChatEvent> {
+        let mut events = Vec::new();
+        wait_while_progressing(&format!("{count} turn(s) to end"), progress, || {
+            events = self.events(chat_id);
+            let ended = events.iter().filter(|e| matches!(e.body, EventBody::TurnEnded { .. })).count();
+            ended >= count && test_hub::listed_chat(client, chat_id).activity.status == ChatStatus::Idle
+        });
+        events
     }
 }
 
-pub(crate) fn wait_for_status(client: &Connection, session_id: &SessionId, status: SessionStatus) {
-    wait_until(&format!("session to be {status:?}"), || test_hub::listed_session(client, session_id).status == status);
-}
-
-pub(crate) fn wait_for_turn_end(client: &Connection, session_id: &SessionId, count: usize) -> Vec<SessionEvent> {
-    wait_for_turn_end_while_progressing(client, session_id, count, || ())
-}
-
-pub(crate) fn wait_for_turn_end_while_progressing<P: PartialEq>(
-    client: &Connection,
-    session_id: &SessionId,
-    count: usize,
-    progress: impl FnMut() -> P,
-) -> Vec<SessionEvent> {
-    let mut events = Vec::new();
-    wait_while_progressing(&format!("{count} turn(s) to end"), progress, || {
-        events = read_all(client, session_id);
-        let ended = events.iter().filter(|e| matches!(e.body, EventBody::TurnEnded { .. })).count();
-        ended >= count && test_hub::listed_session(client, session_id).status == SessionStatus::Idle
-    });
-    events
-}
-
-pub(crate) fn started_pid(events: &[SessionEvent]) -> Option<u32> {
+pub(crate) fn started_pid(events: &[ChatEvent]) -> Option<u32> {
     events.iter().find_map(|e| match &e.body {
         EventBody::AgentStarted { pid, .. } => Some(*pid),
         _ => None,
@@ -319,20 +335,20 @@ pub(crate) fn started_pid(events: &[SessionEvent]) -> Option<u32> {
 }
 
 #[cfg(unix)]
-pub(crate) fn latest_started_pid(events: &[SessionEvent]) -> Option<u32> {
+pub(crate) fn latest_started_pid(events: &[ChatEvent]) -> Option<u32> {
     events.iter().rev().find_map(|e| match &e.body {
         EventBody::AgentStarted { pid, .. } => Some(*pid),
         _ => None,
     })
 }
 
-pub(crate) fn assert_gapless(events: &[SessionEvent]) {
+pub(crate) fn assert_gapless(events: &[ChatEvent]) {
     for (i, event) in events.iter().enumerate() {
         assert_eq!(event.seq.get(), i as u64 + 1, "gap or duplicate at index {i}");
     }
 }
 
-pub(crate) fn assistant_text(events: &[SessionEvent]) -> String {
+pub(crate) fn assistant_text(events: &[ChatEvent]) -> String {
     let mut text = String::new();
     for event in events {
         if let EventBody::Assistant { blocks, .. } = &event.body {
@@ -354,8 +370,8 @@ pub(crate) fn commit_settings(daemon: &TestDaemon, toml: &str) {
     git(&daemon.repo(), &["commit", "-qm", "settings"]);
 }
 
-pub(crate) fn workspace(client: &Connection, id: &WorkspaceId) -> protocol::model::Workspace {
-    client.records().unwrap().workspaces.into_iter().find(|w| &w.id == id).unwrap()
+pub(crate) fn workspace(client: &Connection, id: &WorkspaceId) -> protocol::client::chat_lists::WorkspaceRow {
+    test_hub::listed_workspaces(client).get(id).unwrap().clone()
 }
 
 /// Returns once the hub has looked for the workspace's pull request and recorded what it found, as a client sees it.
@@ -372,15 +388,4 @@ pub(crate) fn wait_for_setup(client: &Connection, id: &WorkspaceId) -> protocol:
         !matches!(status, protocol::model::SetupStatus::Running | protocol::model::SetupStatus::NotStarted)
     });
     status
-}
-
-pub(crate) fn session_records(client: &Connection, id: &SessionId) -> SessionRecords {
-    let followed = client.follow_session(id, Seq::new(1)).unwrap();
-    match followed.items.recv_timeout(super::TIMEOUT) {
-        Ok(SubscriptionItem::Listed(listed)) => match *listed {
-            Listed::Session(records) => records,
-            listed => panic!("not a session's records: {listed:?}"),
-        },
-        other => panic!("not where the session stands: {other:?}"),
-    }
 }

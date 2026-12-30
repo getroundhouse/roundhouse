@@ -6,13 +6,14 @@ use desktop::computer_access;
 use gpui_kit::{ElementId, ScrollDelta, TestAppContext, point, px};
 use process::testing::WholeEnvironment;
 use protocol::capability::approvals::Asks;
+use protocol::client::chat_controls::ChatStatus;
 use protocol::computer::Asked;
 use protocol::event::EventBody;
 use protocol::mcp::Called;
-use protocol::model::{Seq, SessionStatus};
+use protocol::model::Seq;
 use serde_json::json;
-use test_hub::TestHub;
 use test_hub::events::{mcp, mcp_said};
+use test_hub::{TestHub, Turn};
 
 use crate::hub_switching::save_hubs;
 use crate::settings::open_settings;
@@ -109,7 +110,7 @@ fn run_once_allows_only_the_command_shown(cx: &mut TestAppContext) {
     let first = asked(&mut ui);
     assert_eq!(command(&ui, first), COMMANDS[0]);
     assert!(!desk.has("first"), "nothing runs before it's answered");
-    ui.wait("the chat to need its person", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
+    ui.wait("the chat to need its person", |ui| ui.chat_status() == Some(ChatStatus::WaitingApproval));
     ui.click(button("run", first));
     let second = asked(&mut ui);
     assert_eq!(command(&ui, second), COMMANDS[1]);
@@ -232,7 +233,7 @@ fn listed(hub: &TestHub, ui: &mut Ui<'_>) -> usize {
 fn letting_one_hub_use_this_computer_gives_no_other_hub_any_access(cx: &mut TestAppContext) {
     let _desk = Desk::new(cx);
     let hub = TestHub::scripted();
-    let chat = hub.chat(&hub.workspace(&hub.project("signals"), "ledger"), SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&hub.workspace(&hub.project("signals"), "ledger"), Turn::Idle, Vec::new());
     let (_dir, source) = direct_source(&hub);
     save_hubs(&source.paths.data_dir, &["Studio"]);
     let mut ui = Ui::open_on_source(cx, source);

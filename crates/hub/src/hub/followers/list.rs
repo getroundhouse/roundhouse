@@ -2,7 +2,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
-use protocol::model::{GithubRepositoryName, IssueNumber, ReferenceAsk, WorkspaceId};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::{GithubRepositoryName, IssueNumber, ReferenceAsk, WorkspaceId, WorkspaceStatus};
 use tokio::sync::watch;
 
 use super::Followed;
@@ -52,8 +53,9 @@ impl Followers {
             Followed::Reference(ask) => Some(ask.clone()),
             Followed::Proposal(_)
             | Followed::Hub
+            | Followed::Directory
             | Followed::Workspace(_)
-            | Followed::Session(_)
+            | Followed::Chat(_)
             | Followed::Terminal(_) => None,
         };
         followers.keys().filter_map(ask).collect()
@@ -69,7 +71,8 @@ impl Followers {
             Followed::Workspace(id) => Some(id.clone()),
             Followed::Proposal(_)
             | Followed::Hub
-            | Followed::Session(_)
+            | Followed::Directory
+            | Followed::Chat(_)
             | Followed::Terminal(_)
             | Followed::Reference(_) => None,
         };
@@ -88,8 +91,9 @@ impl Followers {
                 Followed::Reference(_)
                 | Followed::Proposal(_)
                 | Followed::Hub
+                | Followed::Directory
                 | Followed::Workspace(_)
-                | Followed::Session(_)
+                | Followed::Chat(_)
                 | Followed::Terminal(_) => {}
             }
         }
@@ -128,16 +132,33 @@ impl Drop for Following {
 }
 
 impl Hub {
-    /// The test hub observes session followers on both client protocols.
+    pub(in crate::hub) fn listed_workspaces(&self, status: WorkspaceStatus) -> Vec<Arc<WorkspaceRow>> {
+        if !self.followers.follows(&Followed::Directory) {
+            return Vec::new();
+        }
+        self.store.watch_index().listed(status)
+    }
+
     #[cfg(feature = "testing")]
-    pub fn session_followers(&self) -> Vec<(protocol::model::Level, usize)> {
+    pub fn view_followers(&self) -> Vec<(protocol::model::Level, usize)> {
         self.followers
             .by
             .lock()
             .iter()
             .filter_map(|(level, &count)| {
-                let Followed::Session(id) = level else { return None };
-                Some((protocol::model::Level::Session { id: id.clone() }, count))
+                use protocol::model::Level;
+                let level = match level {
+                    Followed::Chat(id) => Level::Chat { id: id.clone() },
+                    Followed::Workspace(id) => Level::Workspace { id: id.clone() },
+                    Followed::Hub
+                    | Followed::Directory
+                    | Followed::Terminal(_)
+                    | Followed::Reference(_)
+                    | Followed::Proposal(_) => {
+                        return None;
+                    }
+                };
+                Some((level, count))
             })
             .collect()
     }
@@ -168,7 +189,7 @@ impl Hub {
                     workspaces.push(id.clone());
                 }
                 Followed::Reference(ask) => references.push(ask.clone()),
-                Followed::Proposal(_) | Followed::Hub | Followed::Session(_) => {}
+                Followed::Proposal(_) | Followed::Hub | Followed::Directory | Followed::Chat(_) => {}
             }
         }
         self.read_newly_followed(references, workspaces);
@@ -182,7 +203,11 @@ impl Hub {
             match followed {
                 Followed::Terminal(id) => self.terminal_watching_soon(id),
                 Followed::Workspace(id) => self.watches_changed(id),
-                Followed::Proposal(_) | Followed::Hub | Followed::Session(_) | Followed::Reference(_) => {}
+                Followed::Proposal(_)
+                | Followed::Hub
+                | Followed::Directory
+                | Followed::Chat(_)
+                | Followed::Reference(_) => {}
             }
         }
     }

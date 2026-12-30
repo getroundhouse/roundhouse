@@ -6,10 +6,9 @@ use client_core::this_device::Preferences;
 use client_dial::PairedHub;
 use gpui_kit::{ElementId, GestureTuning, TestAppContext, TouchPhase, point, px};
 use mobile::{MemoryVault, Vault as _};
-use protocol::capability::settings::Settings;
 use protocol::model::{AgentKind, GitFile, GitStatus, HubKey, WorkspaceId, WorkspaceStatus};
 use protocol::pairing::PairingLink;
-use test_hub::{TestHub, WorkerAnswer};
+use test_hub::{TestHub, Turn, WorkerAnswer};
 
 use crate::support::{Phone, TestDaemon, a_workspace, asleep, den};
 
@@ -24,7 +23,7 @@ fn a_project_link_scrolls_the_workspace_list_to_an_empty_project(cx: &mut TestAp
     let project = hub.project("yards");
     let link = protocol::link::Link::Project(project.clone());
     let prompt = test_hub::events::user_prompt(&format!("[Yards]({link})"));
-    hub.chat(&home.id, protocol::model::SessionStatus::Idle, vec![prompt]);
+    hub.chat(&home.id, Turn::Idle, vec![prompt]);
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&home);
     phone.tap_starting("chip/roundhouse://project/");
@@ -174,9 +173,14 @@ fn starts_a_workspace_on_the_provider_chosen_and_opens_its_chat(cx: &mut TestApp
     phone.wait("the repository", |phone| phone.has(row.clone()) && phone.has("runs-on"));
     phone.tap("runs-on");
     phone.tap("provider-remote");
+    let directory = hub.wire().held_workspaces.clone();
+    directory.hold();
     phone.tap(row);
 
-    phone.wait("the new workspace's chat", |phone| phone.has("composer") && phone.transcript_shown());
+    phone.wait("the new chat before its row arrives", |phone| {
+        directory.held() > 0 && phone.has("composer") && phone.transcript_shown()
+    });
+    directory.let_go();
     let made = hub.workspaces();
     assert_eq!(made.iter().map(|w| w.provider.as_str()).collect::<Vec<_>>(), ["remote"]);
     phone.send("started from the phone");
@@ -215,7 +219,7 @@ fn a_workspace_in_a_project_with_two_repositories_uses_the_one_tapped(cx: &mut T
     assert_eq!(made.project_id, project);
     assert_eq!(made.repository_id.as_ref(), Some(&web.id));
     let (asked,) = hub.asked().last_input::<(NewWorkspaceCreate,)>("Workspaces.create").unwrap();
-    assert_eq!(asked.workspace_id.as_ref(), Some(&made.id), "the ID the phone chose");
+    assert_eq!(asked.workspace_id, made.id, "the ID the phone chose");
 }
 
 /// Making a chat in the older one puts it on top.
@@ -228,7 +232,7 @@ fn lists_a_repositorys_workspaces_last_active_first(cx: &mut TestAppContext) {
     let row = |workspace: &WorkspaceId| ElementId::Name(format!("workspace-{workspace}").into());
     phone.wait("both workspaces", |phone| phone.has(row(&older)) && phone.has(row(&newer)));
 
-    hub.connect("desktop").unwrap().session_create(&older, AgentKind::Claude, Settings::default(), None).unwrap();
+    test_hub::create_chat(&hub.connect("desktop").unwrap(), &older, AgentKind::Claude);
 
     let top = |phone: &mut Phone, workspace| phone.bounds(row(workspace)).origin.y;
     phone.wait("the older one on top", |phone| top(phone, &older) < top(phone, &newer));
@@ -319,7 +323,7 @@ fn wait_for_archive(phone: &mut Phone<'_>, hub: &TestHub, id: &WorkspaceId, row:
 fn renames_a_workspace_from_its_menu(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    let mut phone = Phone::open_on_seven(cx, &hub);
+    let mut phone = Phone::open_on(cx, &hub);
     let row = ElementId::Name(format!("workspace-{}", workspace.id).into());
     phone.wait("the workspace", |phone| phone.has(row.clone()) && phone.is_connected());
 

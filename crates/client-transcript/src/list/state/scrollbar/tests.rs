@@ -1,12 +1,12 @@
 use gpui_kit::px;
 
-use super::super::tests::{at, kept_at_the_bottom, lay_from, scrolled_to, session};
+use super::super::tests::{at, chat, kept_at_the_bottom, lay_from, scrolled_to};
 use crate::list::layout::Start;
 
 #[test]
-fn the_scrollbar_reads_how_far_the_session_is_scrolled_and_how_tall_it_is() {
+fn the_scrollbar_reads_how_far_the_transcript_is_scrolled_and_how_tall_it_is() {
     let state = scrolled_to(100, 50.0, 10, 5.0);
-    let short = session(3, 50.0);
+    let short = chat(3, 50.0);
 
     assert_eq!(state.bar_scrolled(), px(505.0));
     assert_eq!(state.bar_tall(), px(5000.0));
@@ -15,7 +15,7 @@ fn the_scrollbar_reads_how_far_the_session_is_scrolled_and_how_tall_it_is() {
 
 #[test]
 fn a_drag_of_the_thumb_goes_by_the_heights_as_they_were_when_it_began() {
-    let mut state = session(100, 50.0);
+    let mut state = chat(100, 50.0);
     state.start_drag();
     state.bar_scroll_to(px(2000.0));
     let held = state.top();

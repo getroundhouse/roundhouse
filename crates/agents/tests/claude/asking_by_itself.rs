@@ -1,7 +1,7 @@
 //! What the adapter asks the CLI for after a turn, with no one waiting for the answer.
 
 use agents::claude::spawn_at;
-use agents::{Activity, AgentForeground, AgentOptions, AgentOutput, ExecutionReport};
+use agents::{AgentOptions, AgentOutput, ExecutionReport};
 use protocol::capability::Report;
 use tokio::sync::mpsc;
 
@@ -33,12 +33,10 @@ async fn how_full_the_context_is_after_a_turn_is_reported_even_if_nobody_was_rea
     let mut ran = false;
     loop {
         let said = waiting::task::for_signal("the turn to end", rx.recv()).await.unwrap();
-        let AgentOutput::Execution(ExecutionReport::Foreground(AgentForeground { activity, .. })) = said else {
-            continue;
-        };
-        ran |= activity != Activity::Idle;
-        if ran && activity == Activity::Idle {
-            break;
+        match said {
+            AgentOutput::Execution(ExecutionReport::Begin { .. }) => ran = true,
+            AgentOutput::Execution(ExecutionReport::Between { .. }) if ran => break,
+            _ => {}
         }
     }
 

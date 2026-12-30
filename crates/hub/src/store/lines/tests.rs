@@ -9,7 +9,7 @@ use rusqlite::params;
 
 use super::*;
 use crate::store::events::tests::prompt;
-use crate::store::tests::{idle_session, notice, store_with_session, workspace_w};
+use crate::store::tests::{new_chat, notice, store_with_chat, workspace_w};
 use crate::store::{Scan, Store};
 
 fn outline(store: &Store) -> protocol::client::transcripts::Outline {
@@ -33,7 +33,7 @@ fn subagents_message() -> EventBody {
 #[test]
 fn every_prompt_is_listed_in_order_as_a_line_and_nothing_else_is() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let append = |body: &EventBody| store.append(&"s".into(), None, body).unwrap();
 
     append(&prompt("Fix\n  this", 0));
@@ -55,7 +55,7 @@ fn every_prompt_is_listed_in_order_as_a_line_and_nothing_else_is() {
 #[test]
 fn each_prompt_is_listed_with_the_last_event_that_settled_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let append = |body: &EventBody| store.append(&"s".into(), None, body).unwrap().event;
 
     append(&prompt("taken", 0));
@@ -70,7 +70,7 @@ fn each_prompt_is_listed_with_the_last_event_that_settled_it() {
     let sent = append(&prompt("unconfirmed", 0));
     let uncertain = append(&EventBody::PromptUnconfirmed { prompt: sent.seq, withdrawn: false });
 
-    let at = |event: &protocol::event::SessionEvent| SettledAt::of(event).unwrap().1;
+    let at = |event: &protocol::event::ChatEvent| SettledAt::of(event).unwrap().1;
     let page = outline(&store);
     page.validate(&"s".into(), None).unwrap();
     let settled: Vec<_> = page.prompts.iter().map(PromptLine::settled).collect();
@@ -94,7 +94,7 @@ fn compaction(by: CompactedBy, tokens: Option<(u64, u64)>) -> EventBody {
 #[test]
 fn every_compaction_that_compacted_is_listed_in_order_as_its_event_makes_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let append = |body: &EventBody| store.append(&"s".into(), None, body).unwrap().event;
 
     append(&prompt("Fix this", 0));
@@ -115,12 +115,10 @@ fn every_compaction_that_compacted_is_listed_in_order_as_its_event_makes_it() {
 #[test]
 fn a_workspaces_prompts_are_listed_oldest_first_across_its_chats() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let chat = |id: &str, workspace: &str| {
-        let mut chat = idle_session(1);
-        (chat.session.id, chat.session.workspace_id) = (id.into(), workspace.into());
-        chat.agent_session_id = Some(id.into());
-        store.insert_session(&chat, None).unwrap();
+        let chat = new_chat(id, workspace);
+        store.create_chat(&chat, crate::store::Creation::Seed).unwrap().unwrap();
     };
     let elsewhere = Workspace {
         id: "w2".into(),
@@ -155,7 +153,7 @@ fn a_workspaces_prompts_are_listed_oldest_first_across_its_chats() {
 #[test]
 fn a_listed_line_is_the_line_its_event_makes() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let long = format!("{}{}", "\n".repeat(300), "word ".repeat(100));
     let texts =
         ["\0a\0b", "\u{1b}[2Jcleared", "abc\u{202E}def", "\"quoted\" \\ back", "👩\u{200D}💻 é", long.as_str(), ""];
@@ -178,7 +176,7 @@ fn a_listed_line_is_the_line_its_event_makes() {
 #[test]
 fn the_outline_uses_the_whole_log_boundary_and_main_conversation_places() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let deadline = Arc::new(Instant::now() + waiting::LIMIT);
     let read = || outline(&store);
     assert_eq!(read().through, Seq::new(0));
@@ -211,7 +209,7 @@ fn the_outline_uses_the_whole_log_boundary_and_main_conversation_places() {
 #[test]
 fn a_later_page_takes_nothing_from_after_the_first_read() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let append = |body: EventBody| store.append(&"s".into(), None, &body).unwrap();
     let deadline = Arc::new(Instant::now() + waiting::LIMIT);
     // Each label needs a separate page, even after shortening it to one line.

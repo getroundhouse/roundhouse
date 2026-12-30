@@ -4,16 +4,16 @@
 use protocol::capability::conversation::Start;
 use protocol::event::TurnOutcome;
 use protocol::model::AgentKind;
-use protocol::worker::sessions::Intent;
+use protocol::worker::executions::Intent;
 use rrpc::{Error, ProcessingError};
 
 use super::super::{Conversation, Lost, Timing};
-use super::bench::{Bench, another_agent, history, on, opened, run, running, starting};
+use super::bench::{Bench, another_agent, on, opened, run, running, starting};
 use crate::store::scheduling::tests::refuse_writes;
 
 /// With what the agent is given should it no longer have the conversation.
-fn resume(conversation: &str, prompts: &[&str]) -> Start {
-    Start::Resume { conversation: conversation.into(), history: history(prompts) }
+fn resume(bench: &Bench, conversation: &str, prompts: &[&str]) -> Start {
+    Start::Resume { conversation: conversation.into(), history: bench.history(prompts) }
 }
 
 fn conversation(agent: AgentKind, id: &str) -> Conversation {
@@ -33,7 +33,7 @@ async fn every_prompt_carries_the_conversation_that_was_opened_whatever_has_been
 
     bench.send("b").await;
     let steer = bench.delivery().await;
-    assert_eq!((steer.intent, steer.opening.start), (Intent::Immediate, resume("chosen", &["a"])));
+    assert_eq!((steer.intent, steer.opening.start), (Intent::Immediate, resume(&bench, "chosen", &["a"])));
     bench.accepts("b");
     bench.turn_ends(TurnOutcome::Success);
     bench.agent_goes(1);
@@ -42,10 +42,10 @@ async fn every_prompt_carries_the_conversation_that_was_opened_whatever_has_been
     let mut bench = bench.restart_the_hub().await;
     bench.connect().await;
     bench.send("c").await;
-    assert_eq!(bench.start_of("c").await, resume("chosen", &["a", "b"]), "after a new hub");
+    assert_eq!(bench.start_of("c").await, resume(&bench, "chosen", &["a", "b"]), "after a new hub");
     bench.lose_the_worker().await;
     bench.send("d").await;
-    assert_eq!(bench.start_of("d").await, resume("chosen", &["a", "b"]), "after a new worker");
+    assert_eq!(bench.start_of("d").await, resume(&bench, "chosen", &["a", "b"]), "after a new worker");
 }
 
 #[tokio::test]
@@ -61,13 +61,13 @@ async fn only_the_run_the_chat_is_on_says_which_conversation_the_chat_has() {
     bench.runs(on(2, &claude, starting()));
     bench.opens(2, "second");
     bench.settled().await;
-    let shown = bench.store.get_session(&"s".into()).unwrap().session.rev;
+    let shown = bench.store.chat(&"s".into()).unwrap().rev;
     for (run, said) in [(1, "first"), (2, "second"), (1, "another")] {
         bench.report(opened(run, said, run == 1));
         bench.settled().await;
         assert_eq!(bench.saved().conversation, is("second"), "run {run} said {said}");
     }
-    assert_eq!(bench.store.get_session(&"s".into()).unwrap().session.rev, shown, "clients have nothing new to read");
+    assert_eq!(bench.store.chat(&"s".into()).unwrap().rev, shown, "clients have nothing new to read");
 
     // As one that carries out an approved plan afresh does.
     bench.opens(2, "third");
@@ -76,7 +76,11 @@ async fn only_the_run_the_chat_is_on_says_which_conversation_the_chat_has() {
     bench.agent_goes(2);
     bench.settled().await;
     bench.send("b").await;
-    assert_eq!(bench.start_of("b").await, resume("third", &["a"]), "a replacement the old run opened isn't the chat's");
+    assert_eq!(
+        bench.start_of("b").await,
+        resume(&bench, "third", &["a"]),
+        "a replacement the old run opened isn't the chat's"
+    );
 }
 
 #[tokio::test]
@@ -111,7 +115,7 @@ async fn a_conversation_that_replaced_a_lost_one_is_given_the_history_again_unti
         bench.settled().await;
 
         bench.send("b").await;
-        assert_eq!(bench.start_of("b").await, resume("lost", &["a"]));
+        assert_eq!(bench.start_of("b").await, resume(&bench, "lost", &["a"]));
         bench.runs(on(2, &selection, starting()));
         bench.report(opened(2, "replacement", true));
         bench.settled().await;
@@ -121,7 +125,7 @@ async fn a_conversation_that_replaced_a_lost_one_is_given_the_history_again_unti
         let Start::Handoff { conversation: id, history: given } = bench.start_of("c").await else {
             panic!("the replacement may be empty")
         };
-        assert_eq!(given, history(&["a"]), "nobody can say whether it was given b");
+        assert_eq!(given, bench.history(&["a"]), "nobody can say whether it was given b");
         assert_eq!(id.is_some(), agent == AgentKind::Claude, "only Claude's are the hub's to name");
         assert!(["s", "lost", "replacement"].iter().all(|used| id.as_ref().is_none_or(|id| id.as_str() != *used)));
 
@@ -131,6 +135,6 @@ async fn a_conversation_that_replaced_a_lost_one_is_given_the_history_again_unti
         bench.accepts_on(3, "c");
         bench.settled().await;
         bench.send("d").await;
-        assert_eq!(bench.start_of("d").await, resume("third", &["a", "c"]));
+        assert_eq!(bench.start_of("d").await, resume(&bench, "third", &["a", "c"]));
     }
 }

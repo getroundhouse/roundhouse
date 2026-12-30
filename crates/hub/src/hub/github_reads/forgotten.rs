@@ -8,11 +8,9 @@ use std::time::{Duration, Instant};
 use github::{Leaving, PullRequestsAsk};
 use parking_lot::Mutex;
 use protocol::client::ApiError;
-use protocol::model::{
-    ProjectId, PullRequestLink, PullRequestNumber, PullRequestSelection, Workspace, WorkspaceStatus,
-};
+use protocol::model::{ProjectId, PullRequestLink, PullRequestNumber, PullRequestSelection, WorkspaceStatus};
 
-use super::super::{Followed, Hub};
+use super::super::Hub;
 use crate::github_cache::Item;
 use crate::hub::pull_requests::ReadsAs;
 
@@ -59,18 +57,6 @@ impl Forgotten {
 }
 
 impl Hub {
-    pub(crate) fn forgotten_link(&self, workspace: &Workspace) -> Option<PullRequestLink> {
-        if workspace.status != WorkspaceStatus::Archived {
-            return None;
-        }
-        let known = self.known_of(workspace).and_then(|found| found.pull_request);
-        let whole = known.is_some_and(|own| {
-            let pull_request = own.pull_request;
-            pull_request.history.is_some() && pull_request.stack.is_some() && pull_request.checks.is_some()
-        });
-        workspace.pull_request_linked().filter(|_| !whole).cloned()
-    }
-
     fn read_forgotten(self: &Arc<Self>, project: ProjectId, links: Vec<PullRequestLink>) {
         let hub = self.clone();
         tokio::spawn(async move {
@@ -84,22 +70,22 @@ impl Hub {
         });
     }
 
-    /// Every archived workspace's, since a client that follows the hub draws each with its pull request, and the list
-    /// of who follows what doesn't say which it lists.
-    pub(super) async fn read_forgotten_followed(self: &Arc<Self>) {
-        if !self.followers.follows(&Followed::Hub) {
-            return;
-        }
-        let Ok(workspaces) = self.workspace_list(true).await else { return };
-        let mut projects = HashMap::<_, Vec<_>>::new();
-        for workspace in workspaces {
-            if let Some(link) = self.forgotten_link(&workspace) {
-                projects.entry(workspace.project_id).or_default().push(link);
-            }
-        }
-        for (project, links) in projects {
+    pub(super) fn read_forgotten_followed(self: &Arc<Self>) {
+        for (project, links) in self.forgotten_followed() {
             self.read_forgotten(project, links);
         }
+    }
+
+    pub(super) fn forgotten_followed(&self) -> HashMap<ProjectId, Vec<PullRequestLink>> {
+        let mut projects = HashMap::<_, Vec<_>>::new();
+        for row in self.listed_workspaces(WorkspaceStatus::Archived) {
+            if let Some(link) = row.pull_request_link.as_ref().and_then(|linked| linked.link.as_ref())
+                && !self.github_cache.has_details(link)
+            {
+                projects.entry(row.project_id.clone()).or_default().push(link.clone());
+            }
+        }
+        projects
     }
 
     async fn read_forgotten_now(&self, project: &ProjectId, links: Vec<PullRequestLink>) -> Result<(), ApiError> {

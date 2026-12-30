@@ -1,11 +1,9 @@
 use desktop::workspace_pane::{MICROPHONE, NOTHING_HEARD, TURN_ON};
 use dictation::fake::FakeEngine;
 use gpui_kit::TestAppContext;
-use protocol::model::SessionStatus;
-use test_hub::{Asked, SUBMIT};
+use test_hub::{Asked, SUBMIT, Turn};
 
 use super::support::{SCRIPT, dictating, ended, hearing, live, open_accepting, open_on_a_chat, ready, ready_with, say};
-use crate::queue::queued;
 
 fn sent_text(asked: &Asked) -> Option<String> {
     asked.submitted().map(|prompt| prompt.text)
@@ -13,7 +11,7 @@ fn sent_text(asked: &Asked) -> Option<String> {
 
 #[gpui_kit::test]
 fn the_microphone_starts_and_finish_keeps_the_words_without_sending(cx: &mut TestAppContext) {
-    let (_fake, mut ui, asked) = open_accepting(cx, SessionStatus::Idle);
+    let (_fake, mut ui, asked) = open_accepting(cx, Turn::Idle);
     ui.click(MICROPHONE);
     assert!(ui.has(TURN_ON) && live(&mut ui).is_none(), "it offers dictation until it's on");
     ui.press("escape");
@@ -46,7 +44,7 @@ fn what_is_said_goes_in_at_the_cursor_with_a_space_either_side(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn an_enter_with_nothing_typed_or_heard_yet_goes_on_dictating(cx: &mut TestAppContext) {
-    let (_fake, mut ui, asked) = open_accepting(cx, SessionStatus::Idle);
+    let (_fake, mut ui, asked) = open_accepting(cx, Turn::Idle);
     let engine = ready(&mut ui);
     ui.click("dictate");
 
@@ -60,7 +58,7 @@ fn an_enter_with_nothing_typed_or_heard_yet_goes_on_dictating(cx: &mut TestAppCo
 
 #[gpui_kit::test]
 fn an_enter_while_dictating_sends_all_that_was_said_once_it_has_gone_in(cx: &mut TestAppContext) {
-    let (_fake, mut ui, asked) = open_accepting(cx, SessionStatus::Idle);
+    let (_fake, mut ui, asked) = open_accepting(cx, Turn::Idle);
     let engine = ready(&mut ui);
     ui.click("dictate");
     say(&mut ui, &engine, "fix the test. / in hub");
@@ -77,7 +75,7 @@ fn an_enter_while_dictating_sends_all_that_was_said_once_it_has_gone_in(cx: &mut
 
 #[gpui_kit::test]
 fn an_enter_while_dictating_sends_nothing_if_hearing_fails_and_keeps_what_went_in(cx: &mut TestAppContext) {
-    let (_fake, mut ui, asked) = open_accepting(cx, SessionStatus::Idle);
+    let (_fake, mut ui, asked) = open_accepting(cx, Turn::Idle);
     let engine = ready_with(&mut ui, FakeEngine::new(SCRIPT).failing());
     ui.input("Keep this");
     ui.click("dictate");
@@ -94,7 +92,7 @@ fn an_enter_while_dictating_sends_nothing_if_hearing_fails_and_keeps_what_went_i
 
 #[gpui_kit::test]
 fn sending_ends_dictating_and_leaves_nothing_for_escape_to_put_back(cx: &mut TestAppContext) {
-    let (_fake, mut ui, asked) = open_accepting(cx, SessionStatus::Idle);
+    let (_fake, mut ui, asked) = open_accepting(cx, Turn::Idle);
     let engine = ready(&mut ui);
     ui.input("say:sent");
     ui.click("dictate");
@@ -112,7 +110,7 @@ fn sending_ends_dictating_and_leaves_nothing_for_escape_to_put_back(cx: &mut Tes
 
 #[gpui_kit::test]
 fn queueing_ends_dictating_and_leaves_nothing_for_escape_to_put_back(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _asked) = open_accepting(cx, SessionStatus::Running);
+    let (_fake, mut ui, _asked) = open_accepting(cx, Turn::Working);
     let engine = ready(&mut ui);
     ui.input("say:queued");
     ui.click("dictate");
@@ -121,7 +119,7 @@ fn queueing_ends_dictating_and_leaves_nothing_for_escape_to_put_back(cx: &mut Te
 
     ui.press("secondary-enter");
 
-    ui.wait("it to be queued", |ui| queued(ui).iter().any(|q| q.prompt.text == "say:queued Fix the test."));
+    ui.wait_for_queued_text("say:queued Fix the test.");
     assert_eq!(ui.composer_text(), "");
     assert_eq!(live(&mut ui), None);
     ui.press("escape");

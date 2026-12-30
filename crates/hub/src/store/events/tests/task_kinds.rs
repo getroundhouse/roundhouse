@@ -4,7 +4,6 @@ use protocol::model::Seq;
 use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
 use crate::store::schema::BEFORE_TASK_KINDS_GIVEN;
-use crate::store::tests::idle_session;
 use crate::store::{Store, lock};
 
 const NO_KINDS: &str = r#"[{"id":"t1","description":"Run the tests"},{"id":"t2","description":null}]"#;
@@ -18,7 +17,7 @@ fn stored(store: &Store, sql: &str) -> String {
 #[test]
 fn a_task_stored_with_no_kind_is_given_command_once_and_nothing_else_is_written() {
     let dir = tempfile::tempdir().unwrap();
-    let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
+    let mode = serde_json::to_string(&protocol::fixtures::full_access()).unwrap();
     let chat = |id: &str| {
         format!(
             "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms, updated_at_ms)

@@ -1,5 +1,5 @@
 use protocol::computer::{Answer, ComputerAccess, GrantId, Offer, Permissions, Refusal};
-use protocol::model::{ApprovalId, SessionId};
+use protocol::model::{ApprovalId, ChatId};
 use rrpc::{Context, Feed, HandlerResult, Result};
 
 use super::lists::{List, failure};
@@ -18,7 +18,7 @@ impl ComputerAccess for Service {
     async fn decide(
         &self,
         cx: Context,
-        chat: SessionId,
+        chat: ChatId,
         id: ApprovalId,
         answer: Answer,
     ) -> HandlerResult<std::result::Result<(), Refusal>> {

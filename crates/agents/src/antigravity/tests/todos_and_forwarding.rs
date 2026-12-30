@@ -11,6 +11,7 @@ use protocol::model::{ApprovalId, Seq, TaskId};
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
+use super::handoff::until;
 use super::harness::{Harness, msg_chunk, update};
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
@@ -29,8 +30,9 @@ async fn until_idle(h: &mut Harness) -> Vec<AgentOutput> {
 
 async fn next_approval(h: &mut Harness, wanted: impl Fn(&Asks) -> bool) -> ApprovalId {
     loop {
-        if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, request, .. }, .. } =
-            h.next().await
+        let output = h.next().await;
+        assert!(!matches!(output, AgentOutput::Execution(_)), "a child changed the parent's activity: {output:?}");
+        if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, request, .. }, .. } = output
             && wanted(&request.asks)
         {
             return approval_id;
@@ -112,6 +114,7 @@ fn subagent_forwarding_script() -> Value {
         {
             "on": "session/prompt", "at": 1,
             "actions": [
+                msg_chunk("Delegating."),
                 update(&json!({"sessionUpdate": "tool_call", "toolCallId": "child-1:call-1", "name": "run_command", "kind": "execute", "status": "pending", "args": cmd_args})),
                 {
                     "jsonrpc": "2.0", "id": "sub-perm", "method": "session/request_permission",
@@ -164,6 +167,7 @@ async fn forwarded_subagent_permission_and_question_route_answers_back() {
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("delegate")).await.unwrap();
 
+    assert_eq!(until(&mut h, "begin working, ready").await, ["idle, ready", "begin working, ready"]);
     let perm_id = next_approval(&mut h, |asks| matches!(asks, Asks::Call { .. })).await;
     let allow = Decision::Allow { remember: Remember::Once };
     agent.control(&Control::Decide { approval: perm_id, decision: allow }).await.unwrap();

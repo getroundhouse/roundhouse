@@ -9,7 +9,7 @@ use gpui_kit::{
     div, px,
 };
 use look::{Hand as _, IconSizing as _, Sizing as _};
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::WorkspacePane;
 
@@ -26,7 +26,7 @@ pub(super) enum Menu {
 }
 
 struct ClosedChat {
-    id: SessionId,
+    id: ChatId,
     title: SharedString,
     closed_at_ms: i64,
 }
@@ -35,11 +35,11 @@ impl WorkspacePane {
     /// The menu is made each time it opens, so how long ago is as of then.
     pub(super) fn closed_chats(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let mut closed: Vec<ClosedChat> = self
-            .sessions()
+            .chats()
             .iter()
-            .filter_map(|session| {
-                let closed_at_ms = session.closed_at_ms?;
-                Some(ClosedChat { id: session.id.clone(), title: session.label().to_string().into(), closed_at_ms })
+            .filter_map(|chat| {
+                let closed_at_ms = chat.closed_at_ms?;
+                Some(ClosedChat { id: chat.id.clone(), title: chat.label().to_string().into(), closed_at_ms })
             })
             .collect();
         if closed.is_empty() {

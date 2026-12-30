@@ -84,7 +84,7 @@ async fn start(caller: &Caller<'_>, asked: StartFollow) -> Result<FollowAnswer, 
 
     let (hub, method) = (caller.hub, "start_follow");
     let attempt = caller.attempt(&hub.follow_writes, method, &asked.key, &Compared { method, asked: &asked })?;
-    let write = Box::pin(hub.start_pull_request_follow(&caller.session.workspace_id, caller.session.id.clone(), asked));
+    let write = Box::pin(hub.start_pull_request_follow(&caller.chat.workspace_id, caller.chat.chat_id.clone(), asked));
     let replay = async |saved| {
         let Saved::Follow(id) = saved else { return Err(internal("another call's receipt")) };
         hub.replay_follow(id).await
@@ -97,7 +97,7 @@ pub(in crate::hub::tools::mcp) async fn stop(caller: &Caller<'_>, params: &Map<S
         Ok(follow) => follow,
         Err(problem) => return Called::error("invalid_input", problem),
     };
-    match caller.hub.stop_follow(&caller.session.id, StopFollow { follow }).await {
+    match caller.hub.stop_follow(&caller.chat.chat_id, StopFollow { follow }).await {
         Ok(FollowAnswer { follow, .. }) => stopped(&follow),
         Err(error) => Called::error("refused", format!("Roundhouse couldn't stop following: {}", error.message)),
     }

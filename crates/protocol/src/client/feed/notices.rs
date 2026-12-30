@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::model::{
     Account, ConfiguredProvider, DiffComment, GithubAccount, GithubApp, GithubSignIn, HubSettings, ModelList,
     NewWorkspaceDraft, Observation, ObservationKey, OpenQuestion, Project, Proposal, Record, RecordKey, ReplyHeard,
-    Repository, Rev, Session, Subagent, Terminal, ToolServer, Workspace,
+    Repository, Rev, Subagent, Terminal, ToolServer, Workspace,
 };
 
 /// Carries the whole record and its revision, so a client only ever replaces its copy with a newer one.
@@ -14,25 +14,19 @@ pub enum HubNotice {
     Project(Project),
     Repository(Repository),
     Workspace(Workspace),
-    Session(Session),
     Comment(DiffComment),
     HubSettings(HubSettings),
     Account(Account),
     NewWorkspaceDraft(NewWorkspaceDraft),
-    /// A client keeps those of the sessions it's showing, which each session's level lists.
     Subagent(Subagent),
     GithubAccount(GithubAccount),
     GithubSignIn(GithubSignIn),
     GithubApp(GithubApp),
     ToolServer(ToolServer),
-    /// Sent as a terminal changes, and for each one a hub that kept its workers learns of as it starts. One that ended
-    /// or closed is `Removed`.
     Terminal(Terminal),
     /// Sent as a list changes, and as the hub begins or finishes asking. One the hub let go of is `Removed`.
     ModelList(ModelList),
-    /// A client keeps those of the sessions it's showing.
     Proposal(Proposal),
-    /// A client keeps those of the sessions it's showing.
     OpenQuestion(OpenQuestion),
     ReplyHeard(ReplyHeard),
     Provider(ConfiguredProvider),
@@ -45,8 +39,6 @@ pub enum HubNotice {
         observation: ObservationKey,
         rev: Rev,
     },
-    /// This client missed some. It lists everything again, and the subagents, proposals and replies heard of each
-    /// session it's showing, which aren't among everything.
     Resync,
     #[serde(other)]
     Unknown,
@@ -89,7 +81,6 @@ impl TryFrom<HubNotice> for RecordNotice {
             HubNotice::Project(project) => Record::Project(project),
             HubNotice::Repository(repository) => Record::Repository(repository),
             HubNotice::Workspace(workspace) => Record::Workspace(workspace),
-            HubNotice::Session(session) => Record::Session(session),
             HubNotice::Comment(comment) => Record::Comment(comment),
             HubNotice::HubSettings(settings) => Record::HubSettings(settings),
             HubNotice::Account(account) => Record::Account(account),
@@ -121,7 +112,6 @@ impl From<Record> for HubNotice {
             Record::Project(project) => HubNotice::Project(project),
             Record::Repository(repository) => HubNotice::Repository(repository),
             Record::Workspace(workspace) => HubNotice::Workspace(workspace),
-            Record::Session(session) => HubNotice::Session(session),
             Record::Comment(comment) => HubNotice::Comment(comment),
             Record::HubSettings(settings) => HubNotice::HubSettings(settings),
             Record::Account(account) => HubNotice::Account(account),

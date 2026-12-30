@@ -11,6 +11,7 @@ use protocol::model::{ApprovalId, Seq};
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
+use super::handoff::until;
 use super::harness::{Harness, msg_chunk, plan_written, update};
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
@@ -123,16 +124,22 @@ async fn approving_a_plan_counts_tokens_from_planning_and_implementation() {
     let mut h = Harness::new(&script, super::super::claims::plan(), Start::New { conversation: None });
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("make a plan")).await.unwrap();
+    assert_eq!(
+        until(&mut h, "during asking, not ready").await,
+        ["idle, ready", "begin working, ready", "during working, not ready", "1 accepted", "during asking, not ready"]
+    );
     let plan = expect_plan(&mut h, &path, "1. Update README.md").await;
 
     let approve = Decision::ApprovePlan { context: PlanContext::Kept };
     agent.control(&Control::Decide { approval: plan, decision: approve }).await.unwrap();
 
+    assert_eq!(until(&mut h, "during working, ready").await, ["during working, ready"]);
     let (outcome, result, tokens) = loop {
         if let AgentOutput::Event { body: EventBody::TurnEnded { outcome, result, tokens, .. }, .. } = h.next().await {
             break (outcome, result, tokens);
         }
     };
+    assert_eq!(until(&mut h, "idle, ready").await, ["idle, ready"]);
     assert_eq!((outcome, result.as_deref()), (TurnOutcome::Success, Some("Done.")));
     let tokens = tokens.expect("both prompts said what they took");
     assert_eq!((tokens.input_tokens, tokens.output_tokens, tokens.cache_read_tokens), (280, 50, 8));

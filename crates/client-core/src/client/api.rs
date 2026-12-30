@@ -1,11 +1,7 @@
-use protocol::capability::approvals::Decision;
-use protocol::capability::setup::ServerName;
-use protocol::client::{agent, comments, conversation, log, proposals, references, sessions, waits, workspaces};
-use protocol::event::SessionEvent;
+use protocol::client::{comments, proposals, references, workspaces};
 use protocol::model::{
-    AgentKind, ApprovalId, AttachmentId, ChangedFileAt, ClientMessageId, ClientRequestId, CommentId, DeviceId,
-    DiffComment, DiffSide, Ending, FileDiff, FollowId, MessageId, Proposal, ReferenceAsk, ReferenceRead, RunId, Seq,
-    Session, SessionId, SpokenThrough, TerminalId, Workspace, WorkspaceId,
+    AttachmentId, ChangedFileAt, ClientMessageId, ClientRequestId, CommentId, DeviceId, DiffComment, DiffSide,
+    FileDiff, Proposal, ReferenceAsk, ReferenceRead, TerminalId, Workspace, WorkspaceId,
 };
 
 use super::{Connection, Result};
@@ -68,32 +64,6 @@ impl Connection {
         self.call(comments::CommentDelete { id: id.clone() })
     }
 
-    pub fn session_ensure(&self, workspace_id: &WorkspaceId, agent: AgentKind) -> Result<Session> {
-        self.call(sessions::SessionEnsure { workspace_id: workspace_id.clone(), agent })
-    }
-
-    /// Returns the events and the session's newest `seq`.
-    pub fn session_read(
-        &self,
-        id: &SessionId,
-        from_seq: Seq,
-        limit: u32,
-        include_raw: bool,
-    ) -> Result<(Vec<SessionEvent>, Seq)> {
-        let read = log::SessionRead { id: id.clone(), from_seq, limit, max_bytes: None, include_raw };
-        let log::Events { events, last_seq } = self.call(read)?;
-        Ok((events, last_seq))
-    }
-
-    /// `None` where nothing waits under `approval`, as for one decided already.
-    pub fn waiting_request(&self, session: &Session, approval: &ApprovalId) -> Result<Option<SessionEvent>> {
-        let Some(waiting) = session.open_approvals.iter().find(|waiting| waiting.approval_id == *approval) else {
-            return Ok(None);
-        };
-        let (events, _) = self.session_read(&session.id, waiting.seq, 1, false)?;
-        Ok(events.into_iter().find(|event| event.seq == waiting.seq))
-    }
-
     /// Sending the same `client_request_id` again answers with the proposal as it was answered.
     pub fn proposal_answer(&self, answer: proposals::ProposalAnswer) -> Result<Proposal> {
         self.call(answer)
@@ -102,53 +72,6 @@ impl Connection {
     /// Sending the same `client_request_id` again answers with the proposal as it was answered.
     pub fn proposal_another_round(&self, round: proposals::ProposalAnotherRound) -> Result<Proposal> {
         self.call(round)
-    }
-
-    pub fn session_decide(&self, id: &SessionId, approval_id: &ApprovalId, decision: Decision) -> Result<()> {
-        self.call(agent::SessionDecide { id: id.clone(), approval_id: approval_id.clone(), decision })
-    }
-
-    pub fn session_close(&self, id: &SessionId) -> Result<Session> {
-        self.call(sessions::SessionClose { id: id.clone() })
-    }
-
-    pub fn session_call_off_wait(&self, id: &SessionId, wait: &FollowId) -> Result<Session> {
-        self.call(waits::SessionCallOffWait { id: id.clone(), wait: wait.clone() })
-    }
-
-    pub fn session_reopen(&self, id: &SessionId) -> Result<Session> {
-        self.call(sessions::SessionReopen { id: id.clone() })
-    }
-
-    pub fn session_conversation_start(&self, id: &SessionId) -> Result<Session> {
-        self.call(conversation::SessionConversationStart { id: id.clone() })
-    }
-
-    pub fn session_conversation_end(&self, id: &SessionId) -> Result<Session> {
-        self.call(conversation::SessionConversationEnd { id: id.clone() })
-    }
-
-    pub fn session_reply_heard(&self, id: &SessionId, message: MessageId, ending: Ending) -> Result<()> {
-        self.call(conversation::SessionReplyHeard { id: id.clone(), message, ending })
-    }
-
-    pub fn session_speaking(&self, id: &SessionId, through: SpokenThrough) -> Result<()> {
-        self.call(conversation::SessionSpeaking { id: id.clone(), through })
-    }
-
-    /// Queued while the agent is on a turn, for when it ends.
-    pub fn session_compact(&self, id: &SessionId, keeping: Option<&str>) -> Result<()> {
-        let keeping = keeping.map(str::to_string);
-        self.call(agent::SessionCompact { id: id.clone(), client_msg_id: Some(new_message_id()), keeping })
-    }
-
-    pub fn session_reload_tool_server(&self, id: &SessionId, server: &ServerName) -> Result<()> {
-        self.call(agent::SessionReloadToolServer { id: id.clone(), server: server.clone() })
-    }
-
-    /// With `force`, an agent at work is stopped rather than refused with `NeedsForce`.
-    pub fn session_restart_agent(&self, id: &SessionId, run: RunId, force: bool) -> Result<Session> {
-        self.call(sessions::SessionRestartAgent { id: id.clone(), run, force })
     }
 }
 

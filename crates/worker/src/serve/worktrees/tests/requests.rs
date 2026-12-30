@@ -12,7 +12,7 @@ use super::support::{config, served, state};
 use crate::git::tests::{new_repo, run};
 use crate::serve::State;
 use crate::serve::scripts::{prepare_base_image, run_archive_script, run_image};
-use crate::serve::v7::SetupRuns;
+use crate::serve::v8::SetupRuns;
 
 /// A repository for the worker to clone, under the folder it keeps everything in.
 fn remote(dir: &Path) -> RepoSource {

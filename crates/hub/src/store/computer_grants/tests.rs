@@ -3,9 +3,9 @@ use std::time::Instant;
 
 use protocol::client_to_hub::RPC_TIMEOUT;
 use protocol::computer::{ClientTarget, Grant, Permissions};
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
-use crate::store::tests::{idle_session, store_with_session};
+use crate::store::tests::{new_chat, store_with_chat};
 use crate::store::{Scan, Store};
 
 fn laptop(access: &str) -> ClientTarget {
@@ -25,20 +25,18 @@ fn ids(store: &Store) -> Vec<String> {
     permissions(store).grants.iter().map(|grant| grant.id.as_str().to_owned()).collect()
 }
 
-fn another_chat(store: &Store) -> SessionId {
-    let mut stored = idle_session(1);
-    stored.session.id = "other".into();
-    stored.agent_session_id = Some("other".into());
-    store.insert_session(&stored, None).unwrap();
+fn another_chat(store: &Store) -> ChatId {
+    let stored = new_chat("other", "w");
+    store.create_chat(&stored, crate::store::Creation::Seed).unwrap().unwrap();
     "other".into()
 }
 
 #[test]
 fn a_permission_covers_only_its_chat_its_computer_and_the_access_it_was_given_under() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let other = another_chat(&store);
-    let chat = SessionId::from("s");
+    let chat = ChatId::from("s");
     assert!(allow(&store, "run", laptop("a")));
 
     assert!(store.computer_allows(&chat, &laptop("a")).unwrap());
@@ -55,7 +53,7 @@ fn a_permission_covers_only_its_chat_its_computer_and_the_access_it_was_given_un
 #[test]
 fn allowing_the_same_thing_again_replaces_it_and_each_change_is_told_with_a_newer_revision() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let at_first = permissions(&store);
     let mut told = store.grant_changes();
     allow(&store, "first", laptop("a"));
@@ -85,7 +83,7 @@ fn allowing_the_same_thing_again_replaces_it_and_each_change_is_told_with_a_newe
 #[test]
 fn closing_a_chat_ends_its_permissions_and_a_late_answer_cant_give_it_one() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     allow(&store, "chat", laptop("a"));
 
     let mut chat = crate::store::Schedule::new("s".into());
@@ -102,7 +100,7 @@ fn closing_a_chat_ends_its_permissions_and_a_late_answer_cant_give_it_one() {
 #[test]
 fn turning_a_computers_access_off_or_changing_it_forgets_what_was_allowed_there() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     allow(&store, "run", laptop("a"));
     let phone = ClientTarget { device: "phone".into(), access: "a".into() };
     allow(&store, "other", phone);

@@ -14,7 +14,7 @@
 
 **Treat output as untrusted.** Parse any line without panicking. [Validate paths](../../crates/worker/src/worktree_file/paths.rs) for the requested operation. When reading a worktree file, resolve symlinks and check that the destination is inside the worktree. Chat links and embedded images can also name outside files by absolute path.
 
-**Agent output can't authorize an action or establish a fact the hub owns.** If a worker sends an event resolving a project approval, the [hub records a warning](../../crates/hub/src/session/ingest.rs) and leaves the approval unchanged.
+**Agent output can't authorize an action or establish a fact the hub owns.** If a worker sends an event resolving a project approval, the [hub records a warning](../../crates/hub/src/chat/ingest.rs) and leaves the approval unchanged.
 
 ## MCP servers
 
@@ -22,7 +22,7 @@
 
 **A chat can [work across projects](../decisions/agents-across-projects.md), but its worker receives only [its project's tool servers](../decisions/project-tool-servers.md).** The worker [proxies calls](../../crates/worker/src/tools/proxy/mod.rs) so agents don't need the servers' credentials. Keep these connections separate from servers configured in the CLI.
 
-**The hub decides when to ask an agent to reconnect automatically.** Wait for the [worker to apply the change](../../crates/hub/src/worker_link/following/tool_servers.rs). Match the server by the ID the hub assigned, since the CLI can supply a server with the same name. [Check the run's capabilities and wait until the turn ends](../../crates/hub/src/session/had_servers/had.rs) to avoid interrupting calls.
+**The hub decides when to ask an agent to reconnect automatically.** Wait for the [worker to apply the change](../../crates/hub/src/worker_link/following/tool_servers.rs). Match the server by the ID the hub assigned, since the CLI can supply a server with the same name. [Check the run's capabilities and wait until the turn ends](../../crates/hub/src/chat/had_servers/had.rs) to avoid interrupting calls.
 
 ## Tool answers and instructions
 

@@ -44,7 +44,7 @@ pub(super) fn directed(
 ) -> AnyElement {
     use crate::transcript::DirectedKind;
     let (title, icon, chip_id) = match target.kind {
-        DirectedKind::StartedChat(_) => ("Started", IconName::MessagesSquare, "started-chat"),
+        DirectedKind::Start(_) => ("Started", IconName::MessagesSquare, "started-chat"),
         DirectedKind::StartedWorkspace => ("Started", IconName::AppWindow, "started-workspace"),
         DirectedKind::Action(action) => {
             let (icon, chip) = match action {
@@ -67,7 +67,7 @@ pub(super) fn directed(
     let chip = toggle.shared.chip(&target.chip, toggle.key.element(chip_id));
     let preview = |field: &str| line::start_while_closed(input.get(field)?.as_str()?, toggle.open);
     let summary = match &target.kind {
-        DirectedKind::StartedChat(agent) => preview("prompt").map(|prompt| format!("{agent} · {prompt}")),
+        DirectedKind::Start(agent) => preview("prompt").map(|prompt| format!("{agent} · {prompt}")),
         DirectedKind::StartedWorkspace => preview("prompt"),
         DirectedKind::Action(Action::Message) => preview("text"),
         DirectedKind::Action(Action::ChangeChat) if !toggle.open => Some(

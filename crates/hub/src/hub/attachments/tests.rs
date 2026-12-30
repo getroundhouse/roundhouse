@@ -1,10 +1,9 @@
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
-use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentKind, AttachmentId, ByteRange, Seq, SessionId};
-use protocol::prompt::{ModelSelection, Prompt};
+use protocol::model::{AgentKind, AttachmentId, ByteRange, ChatId, Seq};
+use protocol::prompt::Prompt;
 use protocol::worker::AttachmentWrite;
-use test_worker::SessionCommand;
+use test_worker::ExecutionCommand;
 
 use crate::attachment_files::FileFor;
 use crate::hub::Hub;
@@ -22,22 +21,22 @@ fn png(len: usize) -> Vec<u8> {
 
 async fn add(
     hub: &Hub,
-    chat: &SessionId,
+    chat: &ChatId,
     id: &str,
     name: &str,
     media_type: MediaType,
     data: &[u8],
 ) -> Result<Attachment, ApiError> {
-    let (kept_for, data) = (FileFor::Session(chat.clone()), AttachmentBytes::new(data.to_vec()));
+    let (kept_for, data) = (FileFor::Chat(chat.clone()), AttachmentBytes::new(data.to_vec()));
     hub.file_add(kept_for, id.into(), name.into(), media_type, data, AddedBy::Client).await
 }
 
-async fn read(hub: &Hub, chat: &SessionId, id: &AttachmentId) -> Result<Vec<u8>, ErrorCode> {
-    let read = hub.file_read(FileFor::Session(chat.clone()), id.clone()).await;
+async fn read(hub: &Hub, chat: &ChatId, id: &AttachmentId) -> Result<Vec<u8>, ErrorCode> {
+    let read = hub.file_read(FileFor::Chat(chat.clone()), id.clone()).await;
     read.map(AttachmentBytes::into_vec).map_err(|e| e.code)
 }
 
-fn s() -> SessionId {
+fn s() -> ChatId {
     "s".into()
 }
 
@@ -82,7 +81,7 @@ async fn closing_a_chat_whose_files_no_prompt_carried_deletes_them_with_it() {
     let kept = dir.path().join("attachments").join("s");
     assert!(kept.join(log.id.as_str()).exists());
 
-    hub.session_close(s()).await.unwrap();
+    hub.close_chat(s()).await.unwrap();
 
     assert!(!kept.exists());
     assert_eq!(read(&hub, &s(), &log.id).await, Err(ErrorCode::NotFound));
@@ -106,7 +105,7 @@ async fn the_hub_keeps_an_image_once_its_sent_and_lets_go_of_anything_else() {
     assert_eq!(shot_after.unwrap(), png(64));
     assert_eq!(log_after, Err(ErrorCode::NotFound));
     let given = asked.worker(&workspace.id).commanded().into_iter().filter_map(|(_, command)| {
-        let SessionCommand::Deliver(delivery) = command else { return None };
+        let ExecutionCommand::Deliver(delivery) = command else { return None };
         Some(delivery.prompt.files.into_iter().map(|file| file.id).collect::<Vec<_>>())
     });
     assert_eq!(given.collect::<Vec<_>>(), [vec![shot.id.clone(), log.id.clone()], vec![log.id.clone()]]);
@@ -125,10 +124,10 @@ async fn a_prompt_can_only_carry_what_was_added_to_its_own_chat() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _asked) = hub_with_stand_in_workers(dir.path());
     let (workspace, chat) = a_chat(&hub).await;
-    let unchanged = Settings::default();
-    let other = hub.session_create(workspace.id.clone(), AgentKind::Claude, unchanged, None).await.unwrap();
+    let other = crate::hub::stand_in_workers::create_chat(&hub, &workspace.id, AgentKind::Claude).await;
     let shot = add(&hub, &other.id, "a1", "shot.png", MediaType::Png, &png(64)).await.unwrap();
-    let prompt = Prompt::carrying("attached", vec![shot.id.clone()]).with_selection(ModelSelection::execution(&chat));
+    let prompt =
+        Prompt::carrying("attached", vec![shot.id.clone()]).with_selection(hub.store.chat_selection(&chat.id).unwrap());
 
     let elsewhere = hub.submit_prompt(chat.id.clone(), "m1".into(), prompt, Timing::Now, None).await;
 
@@ -157,7 +156,7 @@ async fn the_hub_keeps_what_the_transcript_shows_of_the_agent_s() {
     hub.keep_from_agent(&s(), kept.to_vec()).await;
     add(&hub, &s(), "a4", "mine.webm", MediaType::Webm, &webm).await.unwrap();
 
-    let part = hub.file_read_range(FileFor::Session(s()), "a2".into(), ByteRange::new(4, 8).unwrap()).await.unwrap();
+    let part = hub.file_read_range(FileFor::Chat(s()), "a2".into(), ByteRange::new(4, 8).unwrap()).await.unwrap();
     assert_eq!(read(&hub, &s(), &"a1".into()).await.unwrap(), png(64));
     assert_eq!((part.data.as_slice(), part.file_bytes), (&webm[4..12], 1000));
     assert_eq!(read(&hub, &s(), &"a2".into()).await, Err(ErrorCode::InvalidRequest), "not whole");

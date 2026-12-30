@@ -7,21 +7,22 @@ use protocol::capability::{Capabilities, Claimed, Report as AgentReport};
 use protocol::event::diagnostic::{LoginSource, SuppliedLogin};
 use protocol::event::{
     AgentTask, EndedTask, EventBody, EventClock, EventTiming, ExitReason, NoticeLevel, TaskKind, TaskOutcome,
+    TurnOutcome,
 };
 use protocol::fixtures::events::text;
 use protocol::fixtures::{approval_request, plan_mode, pull_request_wait, to_run};
-use protocol::model::{ApprovalId, EndedWait, FollowEnd, FollowEnded, FollowUntil, RunId, Seq, SessionId, Watching};
-use protocol::worker::sessions::{AgentRun, Execution, PromptFailure, RunExit, Said, WorkerEvent};
+use protocol::model::{ApprovalId, ChatId, EndedWait, FollowEnd, FollowEnded, FollowUntil, RunId, Seq, Watching};
+use protocol::worker::executions::{AgentRun, Execution, Foreground, PromptFailure, RunExit, Said, WorkerEvent};
 use rrpc::{Event, SourceId};
 
 use super::super::super::Store;
-use super::super::super::tests::store_with_session;
+use super::super::super::tests::{store_with_chat, turn_ended};
 use super::super::{FromWorker, Report, RunLaunch, Schedule};
-use crate::scheduling::{Failure, SessionControl, Timing};
+use crate::scheduling::{Failure, ScheduleControl, Timing};
 
 const SOURCE: SourceId = SourceId { source: [1; 16], generation: [1; 16] };
 
-fn id() -> SessionId {
+fn id() -> ChatId {
     "s".into()
 }
 
@@ -58,7 +59,7 @@ struct Recorded {
 impl Recorded {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         Self { store, chat: Schedule::new(id()), position: 0, _dir: dir }
     }
 
@@ -119,28 +120,28 @@ fn an_approval_closes_with_the_run_that_asked_and_one_asked_too_late_never_opens
 #[test]
 fn an_exit_that_stopped_background_work_interrupts_the_chat_though_none_is_listed() {
     for (stopped_work, control) in [
-        (false, SessionControl::Active),
-        (true, SessionControl::Failed { why: Failure::Exit { code: None, signal: None } }),
+        (false, ScheduleControl::Active),
+        (true, ScheduleControl::Failed { why: Failure::Exit { code: None, signal: None } }),
     ] {
         let mut chat = Recorded::new();
         chat.runs(idle());
         let exit = RunExit { stopped_work, ..RunExit::default() };
         chat.records(WorkerEvent::RunExited { run: RunId::new(1), requested: false, during_a_turn: false, exit });
-        assert_eq!(chat.store.saved_session(&id()).unwrap().control, control);
+        assert_eq!(chat.store.saved_schedule(&id()).unwrap().control, control);
     }
 }
 
 #[test]
 fn the_chat_takes_the_mode_its_current_run_says() {
     let mut chat = Recorded::mid_turn();
-    let before = chat.store.saved_session(&id()).unwrap().mode;
+    let before = chat.store.saved_schedule(&id()).unwrap().mode;
     chat.runs(replacement());
 
     chat.says(1, EventBody::AgentMode { mode: plan_mode(), from: None });
-    assert_eq!(chat.store.saved_session(&id()).unwrap().mode, before, "a replaced run's");
+    assert_eq!(chat.store.saved_schedule(&id()).unwrap().mode, before, "a replaced run's");
 
     chat.says(2, EventBody::AgentMode { mode: plan_mode(), from: None });
-    let saved = chat.store.saved_session(&id()).unwrap();
+    let saved = chat.store.saved_schedule(&id()).unwrap();
     let runs_in = saved.execution.and_then(|execution| execution.run).map(|run| run.mode);
     assert_eq!((saved.mode, runs_in), (plan_mode(), Some(plan_mode())));
 }
@@ -307,4 +308,74 @@ fn an_event_the_worker_sends_again_is_kept_once_as_it_first_came() {
     assert_eq!((kept.body, kept.raw, kept.timing), (text("m", "Found it."), raw, timing));
     let said = |body: &EventBody| matches!(body, EventBody::Assistant { .. });
     assert_eq!(chat.log().iter().filter(|body| said(body)).count(), 1);
+}
+
+#[test]
+fn direct_loss_and_a_new_stream_retire_the_same_turn_and_its_archive_request() {
+    for replacement in [false, true] {
+        let mut chat = Recorded::mid_turn();
+        let store = &chat.store;
+        store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
+        let turn = store.saved_schedule(&id()).unwrap().turn().unwrap();
+        store.archive_request(&id(), turn, false).unwrap();
+        if replacement {
+            let mut fresh = event(1, WorkerEvent::ExecutionChanged(Box::new(Execution::without_an_agent())));
+            fresh.source = SourceId { source: [2; 16], generation: [1; 16] };
+            assert_eq!(
+                store.record_worker_event(&mut chat.chat, &fresh, FromWorker::default()).unwrap(),
+                Report::Recorded
+            );
+            assert_eq!(
+                store.record_worker_event(&mut chat.chat, &fresh, FromWorker::default()).unwrap(),
+                Report::Repeated
+            );
+        } else {
+            store.worker_lost(&mut chat.chat).unwrap();
+        }
+        let saved = store.saved_schedule(&id()).unwrap();
+        assert_eq!(saved.turn(), None);
+        assert_eq!(saved.cursor.is_some(), replacement);
+        assert_eq!(saved.execution.is_some(), replacement);
+        let mut writer = super::super::super::lock(&store.writer);
+        let tx = writer.transaction().unwrap();
+        let take = super::super::super::archive_after_turn::take_archive_request;
+        assert_eq!(take(&tx, &id(), turn).unwrap(), None);
+    }
+}
+
+#[test]
+fn a_turn_refreshes_the_workspace_once_even_when_its_result_is_replayed() {
+    for (execution, outcome) in
+        [(running(), TurnOutcome::Success), (running(), TurnOutcome::Error), (idle(), TurnOutcome::Success)]
+    {
+        let mut chat = Recorded::new();
+        chat.runs(execution);
+        assert!(!chat.chat.take_committed().unwrap().turn_ended);
+        chat.records(turn_ended(outcome));
+        assert!(chat.chat.take_committed().unwrap().turn_ended);
+        for position in [2, 3] {
+            let replay = event(position, turn_ended(outcome));
+            let reported = chat.store.record_worker_event(&mut chat.chat, &replay, FromWorker::default()).unwrap();
+            assert_eq!(reported, Report::Repeated);
+            let committed = chat.chat.take_committed().unwrap();
+            assert!(!committed.turn_ended && !committed.chat_changed());
+        }
+    }
+}
+
+#[test]
+fn replacement_and_worker_loss_retire_turns_but_a_stop_request_doesnt() {
+    let mut chat = Recorded::mid_turn();
+    chat.runs(Execution { foreground: Foreground::Running { turn: 2 }, ..running() });
+    let committed = chat.chat.take_committed().unwrap();
+    assert!(committed.turn_started && committed.turn_ended);
+    let late = event(3, turn_ended(TurnOutcome::Error));
+    let reported = chat.store.record_worker_event(&mut chat.chat, &late, FromWorker::default()).unwrap();
+    assert_eq!(reported, Report::Repeated);
+    chat.store.stop_chat(&mut chat.chat, protocol::model::StoppedBy::Person, true).unwrap();
+    assert!(!chat.chat.take_committed().unwrap().turn_ended);
+    chat.store.worker_lost(&mut chat.chat).unwrap();
+    assert!(chat.chat.take_committed().unwrap().turn_ended);
+    chat.store.worker_lost(&mut chat.chat).unwrap();
+    assert!(!chat.chat.take_committed().unwrap().turn_ended);
 }

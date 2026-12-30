@@ -4,13 +4,11 @@ use gpui_kit::{BackGesturePhase, TestAppContext};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::by_text;
 use protocol::capability::calls::Call;
-use protocol::client::titles::RenameOutcome;
 use protocol::event::EventBody;
 use protocol::fixtures::{question, typed_command};
-use protocol::model::SessionStatus;
 use spec_screens::subagent_chats;
 use test_hub::events::{command, edit, printed, said};
-use test_hub::{TestHub, ask_about_call, rename_workspace};
+use test_hub::{TestHub, Turn, ask_about_call, rename_workspace};
 
 use crate::support::{Phone, TestDaemon, a_workspace, id};
 
@@ -21,8 +19,8 @@ fn seven_marks_an_unloaded_prompt_in_the_outline(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
     let replies = (0..700).map(|i| text(&format!("reply-{i}"), "more"));
-    hub.chat(&workspace.id, SessionStatus::Idle, first_turn(user_prompt("start"), replies));
-    let mut phone = Phone::open_on_seven(cx, &hub);
+    hub.chat(&workspace.id, Turn::Idle, first_turn(user_prompt("start"), replies));
+    let mut phone = Phone::open_on(cx, &hub);
 
     phone.open_chat(&workspace);
     phone.wait("the tick where the prompt was taken", |phone| phone.has("outline-tick/1"));
@@ -34,7 +32,7 @@ fn seven_marks_an_unloaded_prompt_in_the_outline(cx: &mut TestAppContext) {
 fn opens_a_listed_workspace_on_the_chat_it_has_and_talks_in_it(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     let workspace = a_workspace(&hub);
-    let chat = hub.chat(&workspace.id, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace.id, Turn::Idle, Vec::new());
     let mut phone = Phone::open_on(cx, &hub);
 
     phone.open_chat(&workspace);
@@ -42,8 +40,8 @@ fn opens_a_listed_workspace_on_the_chat_it_has_and_talks_in_it(cx: &mut TestAppC
 
     // The scripted agent echoes the prompt it was given.
     phone.wait("the agent's answer", |phone| phone.assistant_text().contains("echo: hello from the phone"));
-    let sessions = hub.sessions(&workspace.id);
-    assert_eq!(sessions.iter().map(|s| &s.id).collect::<Vec<_>>(), [&chat], "the phone made no chat");
+    let chats = hub.chats(&workspace.id);
+    assert_eq!(chats.iter().map(|s| &s.id).collect::<Vec<_>>(), [&chat], "the phone made no chat");
     assert!(phone.swipe_back(BackGesturePhase::Cancelled), "the chat takes a swipe in from its edge");
     assert!(phone.has("composer"), "and stays when it's let go short");
     assert!(phone.swipe_back(BackGesturePhase::Committed));
@@ -57,7 +55,7 @@ fn opens_a_listed_workspace_on_the_chat_it_has_and_talks_in_it(cx: &mut TestAppC
 fn a_workspace_link_shows_as_a_chip_and_sends_as_an_address(cx: &mut TestAppContext) {
     let hub = TestHub::scripted();
     let workspace = a_workspace(&hub);
-    hub.chat(&workspace.id, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace.id, Turn::Idle, Vec::new());
     let asked = hub.asked();
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
@@ -82,7 +80,7 @@ fn the_chats_header_names_the_workspace_as_its_record_does(cx: &mut TestAppConte
 
     let desktop = hub.connector_with_seven()(&"desktop".into()).unwrap();
     let renamed = desktop.send(rename_workspace(&workspace.id, "Renamed on the desktop")).wait();
-    assert_eq!(renamed, Ok(RenameOutcome::Renamed));
+    assert_eq!(renamed, Ok(Ok(())));
 
     phone.wait("the new title", |phone| phone.chat_title().as_deref() == Some("Renamed on the desktop"));
 }
@@ -102,7 +100,8 @@ fn the_chat_says_the_agent_is_working_until_its_turn_ends(cx: &mut TestAppContex
     done.open();
     let chat = phone.chat_shown().unwrap();
     phone.wait("the turn to end", |phone| {
-        hub.session(&chat).is_some_and(|chat| chat.status == SessionStatus::Idle) && !phone.has("working-line")
+        hub.controls(&chat).activity.status == protocol::client::chat_controls::ChatStatus::Idle
+            && !phone.has("working-line")
     });
 }
 
@@ -139,7 +138,7 @@ fn review_hides_when_a_tall_question_fills_the_phone_and_the_answer_buttons_stay
     };
     let asked =
         EventBody::QuestionAsked { question_id: "month".into(), questions: vec![month], reply: None, withdrawn: None };
-    hub.chat(&workspace.id, SessionStatus::Idle, vec![asked]);
+    hub.chat(&workspace.id, Turn::Idle, vec![asked]);
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     phone.wait("the bottom of the question and Review", |phone| phone.has("skip") && phone.has("questions"));
@@ -233,7 +232,7 @@ fn typing_offers_send_beside_stop_except_while_the_agent_is_stopping(cx: &mut Te
 fn opens_a_subagents_work_over_the_chat_and_goes_back_to_it(cx: &mut TestAppContext) {
     let hub = TestHub::new();
     let workspace = a_workspace(&hub);
-    hub.chat(&workspace.id, SessionStatus::Idle, subagent_chats::subagents(false));
+    hub.chat(&workspace.id, Turn::Idle, subagent_chats::subagents(false));
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
 
@@ -254,8 +253,8 @@ fn starts_another_chat_from_the_title_and_goes_back_to_the_first_with_what_was_t
     let first = phone.chat_shown().unwrap();
     let mut claims = protocol::capability::Capabilities::default();
     claims.turns.goals = Some(protocol::capability::Claimed {});
-    hub.update_session(&first, |s| {
-        s.agent_capabilities = Some(protocol::model::RunCapabilities::new(protocol::model::RunId::new(1), claims));
+    hub.set_agent(&first, |s| {
+        s.capabilities = Some(protocol::model::RunCapabilities::new(protocol::model::RunId::new(1), claims));
     });
     phone.type_into("composer", "/goal Check the sidebar");
     phone.wait("goal draft", |phone| phone.has("goal"));
@@ -286,12 +285,13 @@ fn a_draft_typed_in_another_client_shows_in_the_composer(cx: &mut TestAppContext
     let chat = phone.chat_shown().unwrap();
 
     let elsewhere = client_core::Drafts::start(&hub.connect("desktop").unwrap());
-    let text = format!("See {}", protocol::link::Link::Session(chat.clone()));
+    let text = format!("See {}", protocol::link::Link::Chat(chat.clone()));
     let draft = protocol::model::DraftToKeep { text: text.clone(), ..Default::default() };
     elsewhere.set(client_core::DraftChange::Composer(chat, draft));
 
-    phone.wait("the other client's draft", |phone| phone.typed() == text);
-    assert!(phone.has(("prompt-link", 4usize)), "a complete address in a draft");
+    phone.wait("the other client's draft and its chat link", |phone| {
+        phone.typed() == text && phone.has(("prompt-link", 4usize))
+    });
 }
 
 #[gpui_kit::test]
@@ -301,50 +301,28 @@ fn a_reply_is_read_while_its_chat_shows_and_not_while_another_app_is_in_front(cx
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&workspace);
     let chat = phone.chat_shown().unwrap();
-    let at_the_hub = || hub.session(&chat).unwrap();
+    let at_the_hub = || hub.meta(&chat);
 
     phone.send("first");
     phone.wait("the first reply, read as it comes", |_| {
         let chat = at_the_hub();
-        chat.has_reply() && !chat.unread()
+        chat.reading.reply_seq != protocol::model::Seq::default() && !chat.unread()
     });
-    let first = at_the_hub().reply_seq;
+    let first = at_the_hub().reading.reply_seq;
 
     let later = hub.hold_turn_then_say("Done.");
     phone.send("second");
     phone.send_to_back();
     later.open();
-    // The phone decides whether it's read as its own record of the chat takes the reply, so any mark it wrongly sent
-    // is already queued in `commands()` once the phone has taken the reply.
+    // Once the phone has taken the reply, any read mark it sent is already queued.
     phone.wait("the second reply, on the phone", |phone| {
-        phone.shown_record().is_some_and(|chat| chat.reply_seq > first)
+        phone.shown_record().is_some_and(|chat| chat.meta.reading.reply_seq > first)
     });
     phone.wait_for_commands();
     assert!(at_the_hub().unread(), "a reply that came while another app was in front isn't read");
 
     phone.bring_to_front();
     phone.wait("the second reply, read once the app's in front", |_| !at_the_hub().unread());
-}
-
-#[gpui_kit::test]
-fn turns_plan_mode_on_and_off_from_the_plus_menu(cx: &mut TestAppContext) {
-    let hub = TestHub::new();
-    let workspace = a_workspace(&hub);
-    let mut phone = Phone::open_on(cx, &hub);
-    phone.open_chat(&workspace);
-    let chat = phone.chat_shown().unwrap();
-    let planning = || hub.session(&chat).unwrap().mode.plan;
-
-    phone.tap("composer-menu");
-    phone.choose("Plan mode");
-    // On the phone too, since its menu offers what its record of the chat says, which can come after the hub has it.
-    phone.wait("plan mode, as the hub has it", |phone| planning() && phone.has("planning"));
-    assert!(phone.has("plan-texture"), "the composer's field is over plan mode's texture");
-
-    phone.tap("composer-menu");
-    phone.choose("Plan mode");
-    phone.wait("plan mode off again", |phone| !planning() && !phone.has("planning"));
-    assert!(!phone.has("plan-texture"), "the texture went with plan mode");
 }
 
 #[gpui_kit::test]

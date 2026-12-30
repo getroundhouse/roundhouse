@@ -6,11 +6,12 @@
 
 mod running;
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use client_core::Connection;
-use client_endpoint::{ClientEndpoint, ClientKey, DialError, Dialed, PairedEndpoint, Route, not_listed};
-use protocol::client::projects::ProjectsClient;
+use client_endpoint::{ClientEndpoint, ClientKey, DialError, Dialed, Offer, PairedEndpoint, Route, not_listed};
+use protocol::client::chat_controls::ChatControlsClient;
+use protocol::client::voice::{VoiceChat, VoiceClient};
 use protocol::client::{
     CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, ErrorCode, Hello, HubFrame, ReplyOutcome,
 };
@@ -226,32 +227,43 @@ async fn a_device_that_paired_is_admitted_again_by_the_hub_that_follows() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_device_a_request_is_from_is_the_key_it_proved_on_either_endpoint() {
     let running = Running::start().await;
+    let path = running.dir.path().join("checkout");
+    let project = running.seed_project(&path);
+    let workspace = protocol::model::Workspace { project_id: project.id, ..protocol::fixtures::workspace("w") };
+    let placement = hub::store::WorkspacePlacement::local_checkout(path.to_str().unwrap());
+    let chat = protocol::model::ChatId::from("s");
+    let store = hub::store::Store::open(&running.paths.database, &running.paths.backups_dir).unwrap();
+    store.insert_workspace(&workspace, &placement, None).unwrap().unwrap();
+    store.seed_history(&workspace.id, &chat, 1, &[], false).unwrap();
+    drop(store);
+
     let pairing = running.local.pairing_start().unwrap();
-    let device = Device::of(&pairing.link).await;
-    device.pair(pairing.link.code.as_str(), "Ada’s iPhone").await.unwrap();
-    let start = || {
-        ClientRequest::SessionConversationStart(protocol::client::conversation::SessionConversationStart {
-            id: "no-such-chat".into(),
-        })
-    };
-    let code_of = |reply: ReplyOutcome| match reply {
-        ReplyOutcome::Error(error) => error.code,
-        ReplyOutcome::Response(response) => panic!("a chat that isn't there answered: {response:?}"),
-    };
-    let claim = protocol::model::ClientDevice { id: "someone-else".into(), name: "Someone else".into() };
-    let mut saying_nothing = Asking::hello(device.dial().await.unwrap(), None).await;
-    let mut saying_another = Asking::hello(device.dial().await.unwrap(), Some(claim)).await;
+    let device = Device::via(&pairing.link, Route::RelaysOnly).await;
+    let name = "Ada’s iPhone";
+    let id = device.pair(pairing.link.code.as_str(), name).await.unwrap();
+
     let on_loopback = ClientEndpoint::bind(&device.key).await.unwrap();
     let address_file = running.paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
-    let mut on_the_hubs_machine = Asking::hello(on_loopback.dial(&address_file).await.unwrap(), None).await;
+    let relay = device.endpoint.negotiate(&device.hub, Offer::Application).await.unwrap();
+    let local = on_loopback.negotiate(&address_file, Offer::Application).await.unwrap();
+    let claim = client_core::Introduction::on("test", "Someone else");
+    for (wire, hello, paired_name) in [(relay, claim, Some(name)), (local, "test".into(), None)] {
+        let app = client_dial::Channel::new(wire, running.runtime.clone(), None)
+            .connect(hello, Instant::now() + WITHIN)
+            .unwrap();
+        let voice = app.application_client::<VoiceClient>().unwrap();
+        voice.start(chat.clone()).await.unwrap().unwrap();
 
-    let through_the_relay = code_of(saying_nothing.ask(start()).await);
-    let claiming = code_of(saying_another.ask(start()).await);
-    let from_loopback = code_of(on_the_hubs_machine.ask(start()).await);
-
-    assert_eq!(through_the_relay, ErrorCode::NotFound);
-    assert_eq!(claiming, ErrorCode::NotFound);
-    assert_eq!(from_loopback, ErrorCode::NotFound);
+        let active = voice.active().snapshot().await.unwrap();
+        assert_eq!(active.chats, [VoiceChat { id: chat.clone(), device: id.clone(), closed: false }]);
+        if let Some(expected) = paired_name {
+            let controls = app.application_client::<ChatControlsClient>().unwrap();
+            let state = controls.state(chat.clone()).snapshot().await.unwrap();
+            assert_eq!(state.interaction.device().unwrap().name, expected);
+        }
+        voice.end(chat.clone()).await.unwrap().unwrap();
+        assert!(voice.active().snapshot().await.unwrap().chats.is_empty());
+    }
 }
 
 /// Connects as a paired device, as an app does, with what pairing gave it.
@@ -277,85 +289,6 @@ impl client_core::link::Connect for Paired {
     fn lost(&self, lost: &client_core::link::Lost) -> String {
         lost.to_string()
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn project_names_are_forgotten_on_a_live_revocation_or_a_refused_reconnect() {
-    use client_core::link::{Link, LinkState, Waits};
-
-    let running = Running::start().await;
-    let key = ClientKey::make();
-    let pairing = running.local.pairing_start().unwrap();
-    let first = client_dial::pair(&running.runtime, &pairing.link, &key, Route::Any, "Desktop").unwrap();
-    let connection = client_dial::connect(&running.runtime, &first, &key, Route::Any, "test").unwrap();
-    let live = client_core::Hub::caught_up_on(&connection);
-    let live_names = client_core::ListWatch::new(live.client::<ProjectsClient>().summaries());
-    let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
-    let device = |hub| Paired { runtime: running.runtime.clone(), hub, key: key.clone() };
-    let link = Link::start_waiting(device(Some(first.clone())), waits);
-    let hub = link.hub();
-    waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
-    let names = client_core::ListWatch::new(hub.client::<ProjectsClient>().summaries());
-    let initial = names.wait_through(protocol::model::Rev::default(), Instant::now() + WITHIN).unwrap();
-    live_names.wait_through(initial.through, Instant::now() + WITHIN).unwrap();
-
-    link.connect_with(device(None));
-    waiting::thread::until(WITHIN, "the link to go offline", || matches!(link.state(), LinkState::Stopped(_)));
-    running.local.device_revoke(&protocol::model::DeviceId::from(key.public())).unwrap();
-    // No reconnect or refused handshake can tell this reader that its key was revoked.
-    waiting::thread::until(WITHIN, "the live connection to forget the projects", || {
-        live_names.current() == Err(rrpc::Error::Unauthorized)
-    });
-    let stale = names.current().unwrap().unwrap();
-    assert!(!stale.fresh);
-    assert_eq!(stale.value, initial);
-    link.connect_with(device(Some(first)));
-    waiting::thread::until(WITHIN, "the handshake to refuse the revoked key", || {
-        names.current() == Err(rrpc::Error::Unauthorized) && matches!(link.state(), LinkState::Stopped(_))
-    });
-}
-
-/// What's typed while the device is revoked is kept once it pairs again, which leaves its key as it was.
-#[tokio::test(flavor = "multi_thread")]
-async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
-    use client_core::link::{Link, LinkState, Waits};
-    use client_core::{DraftChange, DraftKey};
-    use protocol::model::NewWorkspaceDraftToKeep;
-
-    let running = Running::start().await;
-    let key = ClientKey::make();
-    let runtime = running.runtime.clone();
-    let pair = |link: PairingLink, key: ClientKey| {
-        let runtime = runtime.clone();
-        tokio::task::spawn_blocking(move || client_dial::pair(&runtime, &link, &key, Route::Any, "Desktop").unwrap())
-    };
-    let first = pair(running.local.pairing_start().unwrap().link, key.clone()).await.unwrap();
-    let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
-    let link =
-        Link::start_waiting(Paired { runtime: runtime.clone(), hub: Some(first.clone()), key: key.clone() }, waits);
-    let hub = link.hub();
-    waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
-    let old: protocol::client::hub::HubClient = hub.client();
-    let drafts = hub.drafts();
-    let names = client_core::ListWatch::new(hub.client::<ProjectsClient>().summaries());
-    let initial = names.wait_through(protocol::model::Rev::default(), Instant::now() + WITHIN).unwrap();
-
-    running.local.device_revoke(&protocol::model::DeviceId::from(key.public())).unwrap();
-    waiting::thread::until(WITHIN, "the link to stop for a person", || matches!(link.state(), LinkState::Stopped(_)));
-    assert_eq!(names.current(), Err(rrpc::Error::Unauthorized));
-    let text = "Kept across re-pairing";
-    drafts.set(DraftChange::NewWorkspace(NewWorkspaceDraftToKeep { text: text.into(), ..Default::default() }));
-    waiting::thread::until(WITHIN, "the draft to be waiting for a hub", || drafts.unkept(&DraftKey::NewWorkspace));
-
-    let second = pair(running.local.pairing_start().unwrap().link, key.clone()).await.unwrap();
-    assert_eq!(first, second, "the same hub, the same device");
-    link.connect_with(Paired { runtime, hub: Some(second), key });
-    waiting::thread::until(WITHIN, "never caught up again", || hub.caught_up());
-    names.wait_through(initial.through, Instant::now() + WITHIN).unwrap();
-    assert!(old.status().snapshot().await.is_err());
-    assert!(hub.client::<protocol::client::hub::HubClient>().status().snapshot().await.is_ok());
-    waiting::thread::until(WITHIN, "the draft to be kept", || !drafts.unkept(&DraftKey::NewWorkspace));
-    assert_eq!(running.local.records().unwrap().new_workspace_draft.unwrap().text, text);
 }
 
 #[tokio::test(flavor = "multi_thread")]

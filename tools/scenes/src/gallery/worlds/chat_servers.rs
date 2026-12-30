@@ -2,11 +2,12 @@ use protocol::capability::setup::{BuiltInServer, ConnectsAgain, ListsTools, Serv
 use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
 use protocol::model::{
-    AgentKind, ModelName, RunCapabilities, RunId, SessionStatus, ToolServer, ToolServerName, ToolServerUrl,
+    AgentKind, ChatId, ModelList, ModelListKey, ModelLookup, ModelName, ProviderName, Rev, RunCapabilities, RunId,
+    ToolServer, ToolServerName, ToolServerUrl,
 };
 use protocol::worker::BrowserToolName;
 use serde_json::json;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::super::codex_screens::models;
 use super::scenarios::{chat_world, context_in};
@@ -14,13 +15,13 @@ use super::scenarios::{chat_world, context_in};
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(in super::super) fn chat_servers() -> TestHub {
     let hub = codex_hub();
-    context_in(&hub);
+    context_in(&hub, AgentKind::Codex);
     on_codex(&hub);
     hub.tool_servers().add(&ToolServer {
         url: ToolServerUrl::stored("https://mcp.figma.com/mcp".into()),
         ..named("Design files", tool_server("figma"))
     });
-    let chat = hub.last_session_id().unwrap();
+    let chat = hub.last_chat_id().unwrap();
     let mut browser = with_tools("browser", None, BrowserToolName::ALL.len().try_into().unwrap());
     browser.built_in = Some(BuiltInServer::Browser);
     browser.catalog = ServerTool::collect(BrowserToolName::ALL.into_iter().map(browser_tool));
@@ -79,8 +80,8 @@ fn browser_tool(tool: BrowserToolName) -> Option<ServerTool> {
 pub(in super::super) fn chat_servers_turn_ends() -> TestHub {
     let runbooks = with_tools("Runbooks", Some("runbooks"), 2);
     let hub = codex_given(vec![with_tools("Linear", Some("linear"), 14), runbooks]);
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| session.status = SessionStatus::Running);
+    let chat = hub.last_chat_id().unwrap();
+    working(&hub, &chat);
     hub
 }
 
@@ -88,12 +89,14 @@ pub(in super::super) fn chat_servers_turn_ends() -> TestHub {
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(in super::super) fn chat_servers_background() -> TestHub {
     let hub = codex_given(vec![with_tools("Linear", Some("linear"), 14)]);
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| {
-        session.status = SessionStatus::Background;
-        session.background_tasks = vec![AgentTask::new("task-1", TaskKind::Command)];
-    });
+    let chat = hub.last_chat_id().unwrap();
+    hub.set_tasks(&chat, vec![AgentTask::new("task-1", TaskKind::Command)]);
     hub
+}
+
+fn working(hub: &TestHub, chat: &ChatId) {
+    hub.working(chat);
+    hub.working_for(chat, 2_798_000);
 }
 
 fn codex_hub() -> TestHub {
@@ -103,49 +106,38 @@ fn codex_hub() -> TestHub {
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 fn codex_given(mut said_of: Vec<ToolServerState>) -> TestHub {
     let hub = codex_hub();
-    context_in(&hub);
+    context_in(&hub, AgentKind::Codex);
     hub.tool_servers().add(&named("Linear", tool_server("linear")));
     hub.tool_servers().add(&named("Brilliant", tool_server("brilliant")));
     said_of.push(with_tools("browser", None, 3));
     on_codex(&hub);
-    let chat = hub.last_session_id().unwrap();
+    let chat = hub.last_chat_id().unwrap();
     hub.observe(observed::tool_servers(chat, said_of));
     hub
 }
 
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(in crate::gallery) fn on_codex(hub: &TestHub) {
+    let chat = hub.last_chat_id().unwrap();
     hub.offer_models(AgentKind::Codex, &models());
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| {
-        session.agent = AgentKind::Codex;
-        session.agent_capabilities = running(AgentKind::Codex);
-        session.model = ModelName::named("gpt-6.1-sol");
+    if let Some(account) = hub.controls(&chat).agent.account.id {
+        let key = ModelListKey::Preflight {
+            agent: AgentKind::Codex,
+            provider: ProviderName::LOCAL.into(),
+            account: Some(account),
+            cli_version: None,
+        };
+        hub.add_model_list(ModelList { key, lookup: ModelLookup::Answered, rev: Rev::default() }, Some(models()));
+    }
+    hub.set_agent(&chat, |record| {
+        record.selection.agent = AgentKind::Codex;
+        record.capabilities = running(AgentKind::Codex);
+        record.selection.model = ModelName::named("gpt-6.1-sol");
     });
 }
 
 pub(in super::super) fn chat_servers_to_sign_in_to() -> TestHub {
-    use protocol::client::mcp_oauth::{Review, Settings, Setup, Started};
-    use protocol::client::tool_sign_ins::ToolSignInPage;
-
-    let hub = needs_sign_in();
-    hub.wire().respond_seven(
-        "McpOAuth.inspect",
-        Review::Settings(Settings {
-            issuer: "https://auth.notion.example".into(),
-            setup: Setup::Dynamic,
-            clients: Vec::new(),
-            offered: Vec::new(),
-            required: Vec::new(),
-            selected: Vec::new(),
-            current: None,
-        }),
-    );
-    hub.wire().respond_seven(
-        "McpOAuth.begin",
-        Started::Page(ToolSignInPage::new("https://auth.notion.example/authorize?state=made-up")),
-    );
-    hub
+    super::tool_servers::sign_in_waiting(needs_sign_in())
 }
 
 pub(in super::super) fn starting_sign_in() -> TestHub {
@@ -161,7 +153,7 @@ fn needs_sign_in() -> TestHub {
         with_tools("Notion", Some("notion"), 14),
         said("Runbooks", Some("runbooks"), ServerState::Failed),
     ];
-    with_servers(SessionStatus::Idle, linear, said_of)
+    with_servers(Turn::Idle, linear, said_of)
 }
 
 pub(in super::super) fn chat_servers_wanting_more_access() -> TestHub {
@@ -171,7 +163,7 @@ pub(in super::super) fn chat_servers_wanting_more_access() -> TestHub {
         with_tools("Notion", Some("notion"), 14),
         with_tools("Runbooks", Some("runbooks"), 2),
     ];
-    with_servers(SessionStatus::Idle, linear, said_of)
+    with_servers(Turn::Idle, linear, said_of)
 }
 
 pub(in super::super) fn chat_servers_edited() -> TestHub {
@@ -181,28 +173,28 @@ pub(in super::super) fn chat_servers_edited() -> TestHub {
         ..with_tools("Linear", Some("linear"), 23)
     };
     let said_of = vec![waits, with_tools("Notion", Some("notion"), 14), with_tools("Runbooks", Some("runbooks"), 2)];
-    with_servers(SessionStatus::Running, linear, said_of)
+    with_servers(Turn::Working, linear, said_of)
 }
 
-pub(in super::super) fn chat_with_a_server(status: SessionStatus, events: Vec<EventBody>) -> TestHub {
-    let hub = chat_world(status, events);
+pub(in super::super) fn chat_with_a_server(turn: Turn, events: Vec<EventBody>) -> TestHub {
+    let hub = chat_world(turn, events);
     hub.tool_servers().add(&named("GitHub (Northwind)", tool_server("github")));
     hub
 }
 
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
-fn with_servers(status: SessionStatus, linear: ToolServer, mut said_of: Vec<ToolServerState>) -> TestHub {
+fn with_servers(turn: Turn, linear: ToolServer, mut said_of: Vec<ToolServerState>) -> TestHub {
     let hub = TestHub::new();
-    context_in(&hub);
+    context_in(&hub, AgentKind::Claude);
     for server in [linear, named("Notion", tool_server("notion")), named("Runbooks", tool_server("runbooks"))] {
         hub.tool_servers().add_to(&server, &"repo-1".into());
     }
     said_of.extend([said("docs-search", None, ServerState::NeedsSignIn), with_tools("browser", None, 3)]);
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| {
-        session.agent_capabilities = running(AgentKind::Claude);
-        session.status = status;
-    });
+    let chat = hub.last_chat_id().unwrap();
+    hub.set_agent(&chat, |agent| agent.capabilities = running(AgentKind::Claude));
+    if turn == Turn::Working {
+        working(&hub, &chat);
+    }
     hub.tool_servers().reach(&chat);
     hub.observe(observed::tool_servers(chat, said_of));
     hub
@@ -245,7 +237,9 @@ pub(in super::super) fn claude_tools(edited: bool) -> TestHub {
     hub
 }
 
+#[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(in super::super) fn reloading(hub: &TestHub) {
+    hub.complete_control(&hub.last_chat_id().unwrap());
     report(hub, Some(ServerState::Starting), ServerState::Connected, false);
 }
 
@@ -255,25 +249,26 @@ pub(in super::super) fn reloaded(hub: &TestHub) {
         lists_tools: Some(ListsTools::NextTurn),
         ..said("Figma", Some("figma"), ServerState::Connected)
     };
-    hub.observe(observed::tool_servers(hub.last_session_id().unwrap(), vec![figma]));
+    hub.observe(observed::tool_servers(hub.last_chat_id().unwrap(), vec![figma]));
 }
 
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 fn connections(agent: AgentKind) -> TestHub {
     let hub = codex_hub();
-    context_in(&hub);
+    context_in(&hub, agent);
     for name in ["Figma", "Linear", "Notion"] {
         hub.tool_servers().add(&named(name, tool_server(&name.to_lowercase())));
     }
+    let chat = hub.last_chat_id().unwrap();
     if agent == AgentKind::Codex {
         on_codex(&hub);
+    } else {
+        hub.set_agent(&chat, |record| {
+            record.selection.agent = agent;
+            record.capabilities = running(agent);
+        });
     }
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| {
-        session.agent = agent;
-        session.agent_capabilities = running(agent);
-        session.status = SessionStatus::Running;
-    });
+    working(&hub, &chat);
     hub.tool_servers().reach(&chat);
     hub
 }
@@ -310,5 +305,5 @@ fn report(hub: &TestHub, figma: Option<ServerState>, notion: ServerState, edited
         }
         servers.push(server);
     }
-    hub.observe(observed::tool_servers(hub.last_session_id().unwrap(), servers));
+    hub.observe(observed::tool_servers(hub.last_chat_id().unwrap(), servers));
 }

@@ -23,12 +23,15 @@ pub use typed::{
     with_images,
 };
 
+mod open_chat;
+pub use open_chat::{chat_meta, open_chat};
+
 mod builders;
 pub use builders::{
     ApprovalRequest, account, allow_once, approval_request, approve_plan, asking, cancelled, child_worktree,
     claude_default, conversation_opened, decided, deny, event, github_account, github_app, github_sign_in, github_user,
-    plan, question, request_failed, session, started_claiming, subagent, subagent_started, to_run, turn_ended,
-    turn_init, workspace,
+    plan, question, request_failed, started_claiming, subagent, subagent_started, to_run, turn_ended, turn_init,
+    workspace,
 };
 
 mod tool_server;
@@ -54,3 +57,6 @@ pub use item::item;
 
 mod on_computer;
 pub use on_computer::{OnComputer, on_computer};
+
+mod chat_lists;
+pub use chat_lists::{chat_reference, chat_row, workspace_row};

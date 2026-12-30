@@ -1,6 +1,7 @@
 use std::cmp::Reverse;
+use std::sync::Arc;
 
-use protocol::model::Workspace;
+use protocol::client::chat_lists::WorkspaceRow;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -28,7 +29,7 @@ impl Sort {
     }
 
     /// `listed` are indices into `workspaces`. Those that come out the same keep the order they were in.
-    pub fn sort(self, listed: &mut [usize], workspaces: &[Workspace]) {
+    pub fn sort(self, listed: &mut [usize], workspaces: &[Arc<WorkspaceRow>]) {
         match self {
             Sort::Oldest => listed.sort_by_key(|&i| workspaces[i].created_at_ms),
             Sort::Newest => listed.sort_by_key(|&i| Reverse(workspaces[i].created_at_ms)),

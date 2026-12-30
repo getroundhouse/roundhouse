@@ -2,15 +2,15 @@
 
 use gpui_kit::TestAppContext;
 use protocol::fixtures::{github_account, github_user, observed};
-use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, Observation, Observed, Rev, SessionStatus};
-use test_hub::TestHub;
+use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, Observation, Observed, Rev};
+use test_hub::{TestHub, Turn};
 
 use crate::settings::open_settings;
 use crate::support::{Ui, one_chat};
 
 #[gpui_kit::test]
 fn a_github_account_whose_username_isnt_known_is_drawn_by_its_number(cx: &mut TestAppContext) {
-    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, _) = one_chat(Turn::Idle, Vec::new());
     let named = github_account("github-0001");
     let mut unnamed = github_account("github-0002");
     unnamed.user = github_user(7);
@@ -42,7 +42,7 @@ fn the_model_picker_waits_while_discovery_is_running(cx: &mut TestAppContext) {
         client.account_connect(AgentKind::Claude, "Work", protocol::model::LoginToken::new("tok"), None).unwrap();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     let key = ModelListKey::Preflight {
         agent: AgentKind::Claude,
         provider: "local".into(),

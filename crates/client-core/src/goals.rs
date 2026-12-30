@@ -1,15 +1,16 @@
 use protocol::capability::turns::{Goal, GoalStatus};
-use protocol::model::Session;
+use protocol::client::chat_controls::ChatControlState;
 
 use crate::records::Snapshot;
 
 impl Snapshot {
-    pub fn offers_goals(&self, session: &Session) -> bool {
-        let claims = session
-            .agent_capabilities
+    pub fn offers_goals(&self, chat: &ChatControlState) -> bool {
+        let claims = chat
+            .agent
+            .capabilities
             .as_ref()
             .map(|run| run.claims.as_ref())
-            .or_else(|| self.agents().of(session.agent).map(|agent| &agent.capabilities));
+            .or_else(|| self.agents().of(chat.agent.selection.agent).map(|agent| &agent.capabilities));
         claims.is_some_and(|claims| claims.turns.goals.is_some())
     }
 }

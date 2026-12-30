@@ -1,14 +1,14 @@
 #![cfg(test)]
 
-use client_core::{Connection, SubscriptionItem};
-use protocol::client::HubNotice;
-use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Subject;
+use client_core::Connection;
+use protocol::client::related_records::Snapshot;
+use protocol::client::transcripts::TranscriptsClient;
 use protocol::event::EventBody;
-use protocol::model::{ContextPart, ContextPartKind, ContextUsage, MaxSetBy, Observation, Observed, Seq, SessionId};
+use protocol::model::{ChatId, ContextPart, ContextPartKind, ContextUsage, MaxSetBy, Observation, Observed};
+use rrpc::Apply as _;
 
 use crate::accounts::wait_for_adas_week;
-use crate::support::{Observing, TIMEOUT, TestDaemon, known, wait_for_turn_end};
+use crate::support::{TestDaemon, known, related_records, wait_until};
 
 /// Its settings make the context a fifth of what its model holds, which only a turn's end says.
 pub(crate) fn after_prompts(prompts: u64) -> ContextUsage {
@@ -30,65 +30,58 @@ pub(crate) fn after_prompts(prompts: u64) -> ContextUsage {
     }
 }
 
-pub(crate) fn wait_for_context(client: &Connection, session: &SessionId, context: &ContextUsage) {
-    let said = |observation: &Observation| match observation {
-        Observation::SessionContext { session_id, context, .. } if session_id == session => known(context).cloned(),
+pub(crate) fn wait_for_context(client: &Connection, chat: &ChatId, context: &ContextUsage) {
+    wait_until("the chat's context usage", || {
+        related_records(client, chat).observations.into_iter().map(Observation::from).any(|reading| {
+            matches!(reading, Observation::ChatContext {context: ref current,..} if known(current) == Some(context))
+        })
+    });
+}
+
+fn as_of(records: &Snapshot) -> Option<ContextUsage> {
+    records.observations.iter().cloned().map(Observation::from).find_map(|reading| match reading {
+        Observation::ChatContext { context: Observed::AsOf { value, .. }, .. } => Some(value),
         _ => None,
-    };
-    let mut chat = Observing::at(client, Subject::Session { id: session.clone(), from: None });
-    chat.until("the chat's level to say how full the context is", said, |said| said == Some(context));
+    })
 }
 
 #[test]
-fn a_chats_level_says_how_full_its_agents_context_is_and_follows_it() {
+fn a_subscriber_sees_the_context_usage_after_each_turn() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    let level = Subject::Session { id: session.id.clone(), from: None };
-    let followed = client.follow(level).unwrap();
+    let (_, chat) = daemon.workspace(&client);
+    let (mut records, mut updates) =
+        client.snapshot(|api: TranscriptsClient| api.related(chat.id.clone()).watch()).unwrap().into_parts();
 
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-
-    // The session's level says so, as it lists itself and then as it changes, so a client that follows the chat sees
-    // it. What the turn's start said may come first, which can be from before anything said how much the model holds.
-    let said = |observation: &Observation| match observation {
-        Observation::SessionContext { context: Observed::AsOf { value, .. }, .. } => Some(value.clone()),
-        _ => None,
-    };
-    let mut told = std::iter::from_fn(|| followed.items.recv_timeout(TIMEOUT).ok()).flat_map(|item| match item {
-        SubscriptionItem::Listed(listed) => match *listed {
-            Listed::Session(records) => records.observations.iter().filter_map(said).collect(),
-            _ => Vec::new(),
-        },
-        SubscriptionItem::Notice(notice) => match *notice {
-            HubNotice::Observation(observation) => said(&observation).into_iter().collect(),
-            _ => Vec::new(),
-        },
-        _ => Vec::new(),
-    });
-    assert_eq!(told.find(|context| context == &after_prompts(1)), Some(after_prompts(1)));
-
-    client.session_prompt(&session.id, "say:more", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 2);
-    assert_eq!(told.find(|context| context == &after_prompts(2)), Some(after_prompts(2)));
+    for (turn, prompt) in [(1, "say:hello"), (2, "say:more")] {
+        crate::support::prompt_and_wait(&client, &chat.id, prompt);
+        let expected = after_prompts(turn);
+        test_hub::block_on(waiting::task::for_signal("the new context usage", async {
+            while as_of(&records).as_ref() != Some(&expected) {
+                match updates.next().await.unwrap() {
+                    rrpc::Update::Replace(new) => records = new,
+                    rrpc::Update::Value(change) => records.apply(change, updates.through()).unwrap(),
+                    rrpc::Update::Progress => {}
+                }
+            }
+        }));
+    }
 }
 
 #[test]
 fn how_full_the_context_is_and_the_accounts_limits_stay_out_of_the_log_and_the_limits_reach_the_account() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
 
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-    wait_for_context(&client, &session.id, &after_prompts(1));
+    crate::support::prompt_and_wait(&client, &chat.id, "say:hello");
+    wait_for_context(&client, &chat.id, &after_prompts(1));
     // What the agent heard of its account's limits goes on the account's record, where a client reads it.
-    wait_for_adas_week(&client, &session.id);
+    wait_for_adas_week(&client, &chat.id);
 
     // The record says how full the context is, and the log has nothing of it: it answers the worker's own question,
     // and the answer also lists the user's skills by path.
-    let (events, _) = client.session_read(&session.id, Seq::new(1), 500, true).unwrap();
+    let events = daemon.events(&chat.id);
     assert!(events.iter().all(|e| !e.raw.as_deref().unwrap_or_default().contains("get_context_usage")));
     assert!(events.iter().all(|e| !e.raw.as_deref().unwrap_or_default().contains("skillFrontmatter")));
     // Nor of the limits, which the agent says in a report, outside the log, though its CLI said them in a line.

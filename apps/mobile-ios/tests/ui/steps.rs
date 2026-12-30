@@ -2,9 +2,8 @@
 
 use gpui_kit::TestAppContext;
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
-use protocol::model::SessionStatus;
-use test_hub::TestHub;
 use test_hub::events::{first_turn, text, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use crate::support::Phone;
 
@@ -19,7 +18,7 @@ fn steps_strip_starts_collapsed_and_toggles_on_tap(cx: &mut TestAppContext) {
     let workspace_id = hub.workspace(&project, "ledger");
     let chat = hub.chat(
         &workspace_id,
-        SessionStatus::Running,
+        Turn::Working,
         first_turn(user_prompt("Work through the checklist."), [text("m1", "Starting now.")]),
     );
     hub.say_todos(

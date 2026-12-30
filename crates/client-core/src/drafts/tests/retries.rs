@@ -228,3 +228,40 @@ fn a_file_stream_retries_even_with_no_draft_waiting() {
     retry.reply.send(Ok(frame::encode(&Outcome::Response(())).unwrap())).unwrap();
     drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
 }
+
+#[test]
+fn an_unanswered_composer_edit_retries_on_the_same_device_with_the_same_id_and_typed_time() {
+    use protocol::client::chats::ChatRefusal;
+    use protocol::client::v7::ClientToHub;
+
+    use crate::client::queries::{Peer, control_pipe, schedule};
+
+    let dial = |device| {
+        let (connection, _) = control_pipe(device);
+        let (send, heard) = flume::unbounded();
+        connection.use_client_seven(ClientToHub::client(Peer(send)), schedule).unwrap();
+        (connection, heard)
+    };
+    let (first, heard) = dial("mac");
+    let drafts = Drafts::start(&first);
+    drafts.set(DraftChange::Composer(chat("a"), DraftToKeep::new("original")));
+    let sent = heard.recv_timeout(waiting::LIMIT).unwrap();
+    assert_eq!(sent.request.method.name, "ChatDrafts.save_composer");
+    sent.respond.send(Err(rrpc::Error::Disconnected)).unwrap();
+
+    let (other, refused) = dial("phone");
+    drafts.reconnect(&other);
+    drafts.flushed().recv_timeout(waiting::LIMIT).unwrap();
+    assert!(refused.is_empty());
+    assert!(drafts.unkept(&DraftKey::Composer(chat("a"))));
+
+    let (same, heard) = dial("mac");
+    drafts.reconnect(&same);
+    let retry = heard.recv_timeout(waiting::LIMIT).unwrap();
+    assert_eq!(retry.request.input, sent.request.input);
+    let later = told("a", 5, "later edit");
+    retry.answers(Ok::<_, ChatRefusal>(later.clone()));
+    drafts.caught_up().recv_timeout(waiting::LIMIT).unwrap();
+    assert!(!drafts.from_elsewhere(&KeptDraft::composer(&told("a", 4, "old"))));
+    assert!(drafts.from_elsewhere(&KeptDraft::composer(&later)));
+}

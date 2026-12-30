@@ -1,8 +1,9 @@
+use protocol::client::chat_lists::ChatRow;
 use protocol::event::EventBody;
 use protocol::fixtures::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
 use protocol::model::{
     OptionPlace, ProjectId, Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, Recommendation,
-    Response, RevisionNumber, Session,
+    Response, RevisionNumber, WorkspaceId,
 };
 use serde_json::json;
 
@@ -10,18 +11,18 @@ pub const CALL: &str = "toolu-p1";
 pub const ID: &str = "8d0c6a5e-proposal";
 
 /// `revisions` are oldest first.
-pub fn proposal(session: &Session, mut revisions: Vec<ProposalRevision>) -> Proposal {
+pub fn proposal((workspace, chat): &(WorkspaceId, ChatRow), mut revisions: Vec<ProposalRevision>) -> Proposal {
     for revision in &mut revisions {
-        revision.made_at_ms = session.created_at_ms;
+        revision.made_at_ms = chat.created_at_ms;
     }
     Proposal {
         id: ID.into(),
-        workspace_id: session.workspace_id.clone(),
-        session_id: session.id.clone(),
+        workspace_id: workspace.clone(),
+        chat_id: chat.id.clone(),
         current: revisions.last().unwrap().clone(),
         revisions: revisions.iter().map(ProposalRevision::summary).collect(),
         withdrawn: None,
-        created_at_ms: session.created_at_ms,
+        created_at_ms: chat.created_at_ms,
         rev: protocol::model::Rev::new(1),
     }
 }
@@ -77,12 +78,12 @@ pub fn short_proposal() -> ProposalRevision {
     revision
 }
 
-pub fn linked_proposals(session: &Session) -> [Proposal; 3] {
+pub fn linked_proposals(record @ (_, chat): &(WorkspaceId, ChatRow)) -> [Proposal; 3] {
     use protocol::model::{Choice, Withdrawal};
 
-    let waiting = proposal(session, vec![first(None)]);
-    let choice = Choice { chosen: vec![OptionPlace(0)], note: String::new(), at_ms: session.created_at_ms };
-    let mut answered = proposal(session, vec![first(Some(Response::Chose(choice)))]);
+    let waiting = proposal(record, vec![first(None)]);
+    let choice = Choice { chosen: vec![OptionPlace(0)], note: String::new(), at_ms: chat.created_at_ms };
+    let mut answered = proposal(record, vec![first(Some(Response::Chose(choice)))]);
     answered.id = "signals".into();
     answered.current.call = None;
     answered.current.proposed.title = "Signal timing".into();
@@ -91,17 +92,17 @@ pub fn linked_proposals(session: &Session) -> [Proposal; 3] {
     withdrawn.current.call = None;
     withdrawn.current.proposed.title = "Bypass track".into();
     withdrawn.withdrawn =
-        Some(Withdrawal { why: "We can use the loop.".into(), call: None, at_ms: session.created_at_ms });
+        Some(Withdrawal { why: "We can use the loop.".into(), call: None, at_ms: chat.created_at_ms });
     [waiting, answered, withdrawn]
 }
 
 /// A reply linking to each place the person can open.
-pub fn linked(other: &Session, archive: ProjectId) -> Vec<EventBody> {
+pub fn linked((workspace, other): &(WorkspaceId, ChatRow), archive: ProjectId) -> Vec<EventBody> {
     use protocol::link::Link;
 
     let project = Link::Project(archive);
-    let workspace = Link::Workspace(other.workspace_id.clone());
-    let chat = Link::Session(other.id.clone());
+    let workspace = Link::Workspace(workspace.clone());
+    let chat = Link::Chat(other.id.clone());
     let proposal = Link::Proposal(ID.into());
     let reply = format!(
         "I asked [the other chat]({chat}) in [the workspace]({workspace}) to check what happens when a train arrives late.\n\n\

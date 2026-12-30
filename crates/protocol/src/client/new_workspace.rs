@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{ApiError, ClientResponse, Reply};
-use crate::model::{ClientRequestId, NewWorkspaceDraftToKeep, Session, Workspace, WorkspaceId};
+use crate::model::{ChatId, ClientRequestId, NewWorkspaceDraftToKeep, Workspace, WorkspaceId};
 
 /// Makes a workspace and its chat from the dialog as the hub keeps it, so a client doesn't send its files again. A file
 /// `made_of` names that the hub doesn't keep is refused before anything is made. The hub keeps the dialog until the
@@ -17,12 +17,9 @@ pub struct NewWorkspaceCreate {
     /// Chosen by the section's plus. It belongs to this creation, not the shared draft.
     #[n(3)]
     pub section: Option<crate::model::SectionId>,
-    /// A new UUID the workspace has from its first record on. Refused as a conflict if a workspace has it, unless this
-    /// request made that one. `None` leaves it to the hub. A hub whose status doesn't say it
-    /// [`takes_workspace_ids`](super::hub::HubStatus::takes_workspace_ids) ignores this and chooses another.
-    // Goes at client protocol 9. Make this required once no app on 7 can leave the choice to the hub.
+    /// The client chooses a fresh UUID before sending. A retry keeps both IDs. Changing either is a conflict.
     #[n(4)]
-    pub workspace_id: Option<WorkspaceId>,
+    pub workspace_id: WorkspaceId,
 }
 
 #[rrpc::message]
@@ -30,8 +27,9 @@ pub struct NewWorkspaceCreate {
 pub struct NewWorkspaceMade {
     #[n(1)]
     pub workspace: Workspace,
-    #[n(2)]
-    pub session: Session,
+    /// The chat the hub made or chose for this request, even when the prompt stayed in the dialog.
+    #[n(5)]
+    pub first_chat: ChatId,
     /// Why the chat couldn't be given the model, effort and mode picked. Its prompt isn't sent then, so a chat that's
     /// to plan doesn't start on it with full access.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -43,11 +41,6 @@ pub struct NewWorkspaceMade {
 }
 
 impl Reply for NewWorkspaceMade {
-    fn records(&self) -> Vec<crate::model::Record> {
-        use crate::model::Record;
-        vec![Record::Workspace(self.workspace.clone()), Record::Session(self.session.clone())]
-    }
-
     fn tagged(self) -> ClientResponse {
         ClientResponse::NewWorkspaceMade(Box::new(self))
     }

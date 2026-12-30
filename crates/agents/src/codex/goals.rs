@@ -95,8 +95,8 @@ pub(super) async fn forget_missing_thread(shared: &Shared) {
 }
 
 async fn publish(shared: &Shared, goal: Option<ThreadGoal>, turn: Option<&str>) {
-    // Held until it's said, so a prompt that it blocks isn't heard of first.
-    let _reporting = shared.execution.hold().await;
+    // Publish the goal before any refusal it causes.
+    let _reporting = shared.execution.lock().await;
     let (goal, met) = {
         let mut state = shared.state.lock();
         if let (Some(root), Some(goal)) = (&state.thread, &goal)

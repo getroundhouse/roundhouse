@@ -2,8 +2,8 @@ use protocol::capability::settings::Settings;
 use protocol::event::{EventBody, NoticeLevel};
 use protocol::fixtures::approval_request;
 use protocol::model::{
-    Account, ApprovalId, ChatQuestion, ClientRequestId, DiffComment, DraftToKeep, ModelName, OpenQuestion, Rev, RunId,
-    SessionId, SetupStatus, Title, Workspace,
+    Account, ApprovalId, ChatId, ChatQuestion, ClientRequestId, DiffComment, DraftToKeep, ModelName, OpenQuestion, Rev,
+    RunId, SetupStatus, Title, Workspace,
 };
 
 pub(crate) use super::follows::scripted::turn_ended;
@@ -27,35 +27,58 @@ pub(crate) fn open_in(dir: &Path) -> Store {
     Store::open(&path, &dir.join("backups")).unwrap()
 }
 
-/// A repository with one workspace, `w`, and one idle session in it, `s`.
-pub(crate) fn store_with_session(dir: &Path) -> Store {
+pub(crate) fn new_chat(id: &str, workspace: &str) -> NewChat {
+    let selection = hub_scheduling::testing::run().selection;
+    NewChat {
+        initial_title: None,
+        id: id.into(),
+        workspace: workspace.into(),
+        by: protocol::model::StartedBy::Person,
+        conversation: Some(id.into()),
+        composer: protocol::prompt::ComposerSelection { selection, origin: protocol::prompt::SelectionOrigin::Unknown },
+        mode: protocol::fixtures::full_access(),
+    }
+}
+
+/// A repository with one workspace, `w`, and an empty chat in it, `s`.
+pub(crate) fn store_with_chat(dir: &Path) -> Store {
     let store = open_in(dir);
     let now = now_ms();
     store.add_project(&"r".into(), &"repo-r".into(), "repo", "/repo", now).unwrap();
     store.insert_workspace(&workspace_w(now), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
-    store.insert_session(&idle_session(now), None).unwrap();
+    store.create_chat(&new_chat("s", "w"), Creation::Seed).unwrap().unwrap();
     store
 }
 
-/// Adds the workspace `id` of the repository `r` that [`store_with_session`] adds, for a test of what's kept of another
+/// Adds the workspace `id` of the repository `r` that [`store_with_chat`] adds, for a test of what's kept of another
 /// workspace, which the hub keeps only of one the database has.
 pub(crate) fn another_workspace(store: &Store, id: &str) {
     let placement = WorkspacePlacement::local_checkout("/repo");
     store.insert_workspace(&protocol::fixtures::workspace(id), &placement, None).unwrap();
 }
 
-pub(crate) fn idle_session(now: i64) -> StoredSession {
-    StoredSession {
-        session: Session {
-            created_at_ms: now,
-            updated_at_ms: now,
-            open_approvals: Vec::new(),
-            untaken: Some(Vec::new()),
-            agent_opened: Some(false),
-            ..protocol::fixtures::session("s")
-        },
-        agent_session_id: Some("s".into()),
-    }
+pub(crate) fn sent_at(store: &Store, id: &ChatId) -> Option<i64> {
+    lock(&store.reader)
+        .query_row("SELECT user_active_at_ms FROM chats WHERE id = ?", [id.as_str()], OneValue::read)
+        .unwrap()
+}
+
+pub(crate) fn with_scan<T>(read: impl FnOnce(&Scan) -> T) -> T {
+    let until = std::sync::Arc::new(std::time::Instant::now() + waiting::LIMIT);
+    read(&Scan::new(&until))
+}
+
+pub(crate) fn chat_meta(store: &Store, id: &ChatId) -> protocol::client::chats::ChatMeta {
+    with_scan(|scan| store.chat_meta(scan, id)).unwrap()
+}
+
+pub(crate) fn control_state(store: &Store, id: &ChatId) -> protocol::client::chat_controls::ChatControlState {
+    use hub_scheduling::testing::{claude, codex};
+    use hub_scheduling::{Agents, InMemory, Stream};
+    let agents = Agents::new([claude(), codex()].into());
+    with_scan(|scan| store.control_state(scan, id, &InMemory::default(), &agents, Stream::Disconnected))
+        .unwrap()
+        .unwrap()
 }
 
 /// Sends `s` a prompt. Returns when, with the account's record if that's when it was last used.
@@ -63,7 +86,7 @@ pub(crate) fn person_sends(store: &Store) -> (i64, Option<Account>) {
     let mut chat = Schedule::new("s".into());
     let submission = hub_scheduling::testing::submission("go", hub_scheduling::Timing::Now);
     store.submit_prompt(&mut chat, &submission).unwrap();
-    let sent = store.get_session(&"s".into()).unwrap().session.user_active_at_ms.unwrap();
+    let sent = sent_at(store, &"s".into()).unwrap();
     (sent, chat.take_committed().and_then(|committed| committed.account))
 }
 
@@ -98,19 +121,19 @@ pub(super) fn ask_question(store: &Store, key: &str) -> OpenQuestion {
 #[test]
 fn sequence_numbers_start_at_one_with_no_gaps() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     for expected in 1..=5 {
         assert_eq!(store.append(&"s".into(), None, &notice("x")).unwrap().event.seq, Seq::new(expected));
     }
     let events = store.read_events(&"s".into(), Seq::new(1), 100, u64::MAX, false).unwrap();
     assert_eq!(events.iter().map(|e| e.seq.get()).collect::<Vec<_>>(), vec![1, 2, 3, 4, 5]);
-    assert_eq!(store.get_session(&"s".into()).unwrap().session.last_seq, Seq::new(5));
+    assert_eq!(store.end_of_log(&"s".into()).unwrap(), Seq::new(5));
 }
 
 #[test]
 fn reads_page_by_count_and_by_size_and_always_make_progress() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     for _ in 0..10 {
         store.append(&"s".into(), None, &notice(&"x".repeat(1000))).unwrap();
     }
@@ -125,7 +148,7 @@ fn reads_page_by_count_and_by_size_and_always_make_progress() {
 #[test]
 fn open_approvals_are_those_requested_and_not_resolved() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let requested = |id: &str| EventBody::from(approval_request(id, protocol::fixtures::to_run("ls")));
     store.append(&"s".into(), None, &requested("a")).unwrap();
     store.append(&"s".into(), None, &requested("b")).unwrap();
@@ -137,27 +160,29 @@ fn open_approvals_are_those_requested_and_not_resolved() {
 #[test]
 fn data_survives_reopening_and_migrations_do_not_rerun() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let s = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let s = ChatId::from("s");
     store.append(&s, None, &notice("kept")).unwrap();
     store.set_draft(&s, &DraftToKeep::new("half a thought"), None).unwrap();
     let options = Settings { model: Some(ModelName::named("haiku")), ..Settings::default() };
     store.configures(&s, &options).unwrap();
     let before = store.list_records().unwrap();
+    let workspaces = store.list_workspaces(true).unwrap();
     drop(store);
 
     let store = open_in(dir.path());
 
     assert_eq!(store.read_events(&s, Seq::new(1), 10, u64::MAX, false).unwrap()[0].body, notice("kept"));
-    let session = &before.sessions[0];
-    assert_eq!((session.draft.text.as_str(), session.model.as_str()), ("half a thought", "haiku"), "as it was changed");
-    assert_eq!(store.list_records().unwrap(), before, "every record, whole");
+    assert_eq!(store.draft(&s).text, "half a thought");
+    assert_eq!(store.chat_selection(&s).unwrap().model.as_str(), "haiku");
+    assert_eq!(store.list_records().unwrap(), before);
+    assert_eq!(store.list_workspaces(true).unwrap(), workspaces);
 }
 
 #[test]
 fn an_event_keeps_its_run_across_a_restart() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let first = protocol::model::RunId::new(1);
     store.append(&"s".into(), Some(first), &notice("from the agent")).unwrap();
     store.append(&"s".into(), None, &notice("from the hub")).unwrap();
@@ -187,28 +212,28 @@ fn revision_comment() -> DiffComment {
 #[test]
 fn every_change_to_a_record_gives_it_a_newer_revision() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut seen = store.list_records().unwrap().rev;
     let mut newer = |rev: Rev, what: &str| {
         assert!(rev > seen, "{what} left revision {rev}, which isn't past {seen}");
         seen = rev;
     };
-    let session = |store: &Store| store.get_session(&"s".into()).unwrap().session.rev;
+    let chat = |store: &Store| store.chat(&"s".into()).unwrap().rev;
     let workspace = |store: &Store| store.get_workspace(&"w".into()).unwrap().rev;
 
     store.meets_its_worker("s");
-    let status_changed = session(&store);
+    let status_changed = chat(&store);
     newer(status_changed, "a change of status");
     store.append(&"s".into(), None, &notice("y")).unwrap();
-    assert_eq!(session(&store), status_changed, "an event alone isn't announced, so it leaves the revision");
+    assert_eq!(chat(&store), status_changed, "an event alone isn't announced, so it leaves the revision");
     let model = Settings { model: Some(ModelName::named("model")), ..Settings::default() };
     store.configures(&"s".into(), &model).unwrap();
-    newer(session(&store), "a model");
+    newer(chat(&store), "a model");
     let title = Title::typed("title").unwrap();
-    store.retitle_session(&"s".into(), &title, Retitle::FirstLine).unwrap();
-    newer(session(&store), "a title");
+    store.retitle_chat(&"s".into(), &title, Retitle::FirstLine).unwrap();
+    newer(chat(&store), "a title");
     store.closes("s", true);
-    newer(session(&store), "closing");
+    newer(chat(&store), "closing");
     newer(store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap().rev, "a ready workspace");
     store.advance_workspace(&"w".into(), Input::StartSetup, None).unwrap().expect("it's ready");
     newer(workspace(&store), "setup");
@@ -224,10 +249,8 @@ fn every_change_to_a_record_gives_it_a_newer_revision() {
     store.insert_workspace(&half_made, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     newer(store.get_workspace(&"w2".into()).unwrap().rev, "a new workspace");
     newer(store.discard_workspace(&"w2".into(), "couldn't fetch").unwrap().0.unwrap(), "removing a workspace");
-    let mut another = store.get_session(&"s".into()).unwrap();
-    another.session.id = "s2".into();
-    store.insert_session(&another, None).unwrap();
-    newer(store.get_session(&"s2".into()).unwrap().session.rev, "a new session");
+    store.create_chat(&new_chat("s2", "w"), Creation::Seed).unwrap().unwrap();
+    newer(store.chat(&"s2".into()).unwrap().rev, "a new chat");
     let comment = revision_comment();
     let Made::New(added) = store.add_comment(&comment, None).unwrap().made else { panic!("made before") };
     newer(added.rev, "a comment");
@@ -237,13 +260,11 @@ fn every_change_to_a_record_gives_it_a_newer_revision() {
 
     let records = store.list_records().unwrap();
     assert_eq!(records.rev, seen);
-    let revs = records
-        .projects
-        .iter()
-        .map(|r| r.rev)
-        .chain(records.repositories.iter().map(|r| r.rev))
-        .chain(records.workspaces.iter().map(|w| w.rev));
-    assert!(revs.chain(records.sessions.iter().map(|s| s.rev)).all(|rev| rev <= records.rev));
+    let workspaces = store.list_workspaces(true).unwrap();
+    assert!(workspaces.iter().all(|workspace| workspace.rev <= records.rev));
+    assert!(records.projects.iter().all(|project| project.rev <= records.rev));
+    assert!(records.repositories.iter().all(|repository| repository.rev <= records.rev));
+    assert!(store.chats(&"w".into()).unwrap().iter().all(|chat| chat.rev <= records.rev));
     assert_eq!(store.delete_comment(&"c".into()).unwrap().made, None, "nothing to remove");
 }
 
@@ -252,7 +273,7 @@ fn every_change_to_a_record_gives_it_a_newer_revision() {
 #[test]
 fn a_request_sent_again_gets_what_it_made_the_first_time() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
 
     let mut workspace = store.get_workspace(&"w".into()).unwrap();
     let request = ClientRequestId::from("make a workspace");
@@ -265,13 +286,10 @@ fn a_request_sent_again_gets_what_it_made_the_first_time() {
     let again = store.insert_workspace(&workspace, &placement, Some(&request)).unwrap();
     assert_eq!(again, Some(Made::Earlier(first)), "a workspace");
 
-    let mut session = store.get_session(&"s".into()).unwrap();
-    let request = ClientRequestId::from("make a session");
-    session.session.id = "s2".into();
-    let Made::New(first) = store.insert_session(&session, Some(&request)).unwrap() else { panic!() };
-    session.session.id = "s3".into();
-    let Made::Earlier(again) = store.insert_session(&session, Some(&request)).unwrap() else { panic!("a session") };
-    assert_eq!(again.session, first.session);
+    let request = ClientRequestId::from("make a chat");
+    let create = |id| store.create_chat(&new_chat(id, "w"), Creation::Requested(&request)).unwrap().unwrap();
+    let Made::New(first) = create("s2") else { panic!() };
+    assert_eq!(create("s2"), Made::Earlier(first));
 
     let mut comment = DiffComment {
         id: "c1".into(),
@@ -294,7 +312,7 @@ fn a_request_sent_again_gets_what_it_made_the_first_time() {
 #[test]
 fn comments_belong_to_a_workspace_and_can_be_removed() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let comment = DiffComment {
         id: "c1".into(),
         workspace_id: "w".into(),
@@ -317,7 +335,7 @@ fn comments_belong_to_a_workspace_and_can_be_removed() {
 #[test]
 fn each_workspace_gets_its_own_ports() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     assert_eq!(store.next_port_base().unwrap(), 55_010);
     let mut next = store.get_workspace(&"w".into()).unwrap();
     next.id = "w2".into();
@@ -331,7 +349,7 @@ fn each_workspace_gets_its_own_ports() {
 #[test]
 fn adding_a_repo_twice_returns_the_same_record() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let again = store.add_project(&"other".into(), &"repo-other".into(), "repo", "/repo", 0).unwrap();
     assert_eq!(again.id, "r".into());
 }

@@ -37,7 +37,7 @@ async fn asking_for_a_new_title_names_the_workspace_from_all_its_prompts_and_ima
     assert!(asked.context.ends_with(prompts), "every chat's prompts, oldest first: {}", asked.context);
     let images = named.images().pop().unwrap();
     assert_eq!(images.into_iter().map(|(_, data)| data).collect::<Vec<_>>(), [png()], "and their images");
-    let chat = named.session(&named.chat.id);
+    let chat = named.chat(&named.chat.id);
     assert_eq!(chat.title.as_deref(), Some("Fix the login redirect"), "not its chats");
 }
 

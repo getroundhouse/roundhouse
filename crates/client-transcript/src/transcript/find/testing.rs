@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use client_core::session_log::Row;
+use client_core::transcript_log::Row;
 use gpui_kit::{Context, Window};
 use protocol::client::reader::{Delivery, Order};
 use protocol::find::Needle;

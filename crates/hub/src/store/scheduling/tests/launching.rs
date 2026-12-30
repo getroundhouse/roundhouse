@@ -3,16 +3,16 @@
 use hub_scheduling::testing::{another_agent, idle, submission};
 use protocol::event::diagnostic::{LoginSource, SuppliedLogin};
 use protocol::event::{EventBody, ExitReason};
-use protocol::model::{AccountId, AgentKind, RunId, Seq, SessionId, StoppedBy};
+use protocol::model::{AccountId, AgentKind, ChatId, RunId, Seq, StoppedBy};
+use protocol::worker::executions::{ControlOutcome, Execution, PromptFailure, WorkerEvent};
 use protocol::worker::reads::follow_prompt;
-use protocol::worker::sessions::{ControlOutcome, Execution, PromptFailure, WorkerEvent};
 use rrpc::{Event, SourceId};
 
-use super::super::super::tests::{idle_session, store_with_session};
-use super::super::super::{Connecting, LaunchLogin, Placed, SessionLogin, Store};
+use super::super::super::tests::{new_chat, store_with_chat};
+use super::super::super::{ChatLogin, Connecting, LaunchLogin, Placed, Store};
 use super::super::{FromWorker, InTheWay, Report, Schedule};
 use crate::login_files::LoginFile;
-use crate::scheduling::{Disposition, Ending, Failure, SessionControl, Timing};
+use crate::scheduling::{Disposition, Ending, Failure, ScheduleControl, Timing};
 
 /// A chat on neither of the hub's two logins, `work` and `personal`.
 struct Chat {
@@ -22,11 +22,11 @@ struct Chat {
     _dir: tempfile::TempDir,
 }
 
-fn id() -> SessionId {
+fn id() -> ChatId {
     "s".into()
 }
 
-fn chosen(on: SessionLogin, account: &str) -> LaunchLogin {
+fn chosen(on: ChatLogin, account: &str) -> LaunchLogin {
     let supplied = SuppliedLogin { source: LoginSource::HubToken, expires_at_ms: None };
     LaunchLogin { on, given: Some((account.into(), Placed::ByDefault)), supplied, no_account_to_spare: false }
 }
@@ -34,7 +34,7 @@ fn chosen(on: SessionLogin, account: &str) -> LaunchLogin {
 impl Chat {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         for name in ["work", "personal"] {
             let (account, file) = (AccountId::from(name), LoginFile::new());
             let connecting = Connecting {
@@ -84,7 +84,7 @@ impl Chat {
     fn hears_while(&mut self, value: WorkerEvent, known: FromWorker<'_>) -> Report {
         self.position += 1;
         let event = Event {
-            method: "Sessions.events".to_owned(),
+            method: "Executions.events".to_owned(),
             source: SourceId { source: [1; 16], generation: [1; 16] },
             position: self.position,
             value,
@@ -93,7 +93,7 @@ impl Chat {
     }
 
     fn account(&self) -> Option<AccountId> {
-        self.store.get_session(&id()).unwrap().session.hub_account().cloned()
+        self.store.chat_account(&id()).unwrap()
     }
 
     fn log(&self) -> Vec<EventBody> {
@@ -111,28 +111,30 @@ fn a_launch_records_its_login_unless_the_chat_has_moved_since_it_was_chosen() {
     let mut chat = Chat::new();
     chat.sends("a", Timing::Now);
     chat.moves("personal").unwrap();
-    let before = chat.store.saved_session(&id()).unwrap();
+    let before = chat.store.saved_schedule(&id()).unwrap();
 
-    assert_eq!(chat.hands_over("a", &chosen(SessionLogin::NoneYet, "work")), None);
-    assert_eq!(chat.store.saved_session(&id()).unwrap(), before);
+    assert_eq!(chat.hands_over("a", &chosen(ChatLogin::NoneYet, "work")), None);
+    assert_eq!(chat.store.saved_schedule(&id()).unwrap(), before);
     assert_eq!(chat.account(), Some("personal".into()));
 
-    let on = SessionLogin::Hub("personal".into());
+    let on = ChatLogin::Hub("personal".into());
     let run = chat.hands_over("a", &chosen(on, "personal")).unwrap();
     assert_eq!(chat.store.run_login(&id(), run).unwrap(), Some("personal".into()));
-    assert_eq!(chat.store.saved_session(&id()).unwrap().handoff, Some("a".into()));
+    assert_eq!(chat.store.saved_schedule(&id()).unwrap().handoff, Some("a".into()));
 }
 
 #[test]
 fn a_chat_moves_once_nothing_is_running_or_starting_on_its_old_account() {
     let mut chat = Chat::new();
     chat.sends("a", Timing::Now);
-    let run = chat.hands_over("a", &chosen(SessionLogin::NoneYet, "work")).unwrap();
+    let run = chat.hands_over("a", &chosen(ChatLogin::NoneYet, "work")).unwrap();
+    assert!(chat.schedule.take_committed().unwrap().forget_cache, "first placement");
     assert_eq!(chat.moves("personal"), Err(InTheWay::Launch));
 
     chat.runs(idle());
     assert_eq!(chat.moves("personal"), Err(InTheWay::Run(run)));
     assert_eq!(chat.moves("work"), Ok(()), "it's on that one");
+    assert!(!chat.schedule.take_committed().unwrap().forget_cache);
     assert_eq!(chat.account(), Some("work".into()));
 
     chat.store.never_handed_over(&mut chat.schedule).unwrap();
@@ -143,6 +145,11 @@ fn a_chat_moves_once_nothing_is_running_or_starting_on_its_old_account() {
     assert_eq!(chat.account(), Some("work".into()));
 
     assert_eq!(chat.moves("personal"), Ok(()));
+    assert!(chat.schedule.take_committed().unwrap().forget_cache);
+    assert_eq!(chat.account(), Some("personal".into()));
+
+    chat.store.clear_login(&"work".into()).unwrap();
+    assert_eq!(chat.moves("work"), Err(InTheWay::LoginChanged));
     assert_eq!(chat.account(), Some("personal".into()));
 }
 
@@ -162,13 +169,13 @@ fn a_launch_for_no_prompt_keeps_the_chat_on_its_account_until_its_worker_account
         ("never arrived", &|chat, _| assert_eq!(chat.hears(outstanding(None)), Report::Recorded)),
         ("worker lost", &|chat, _| chat.store.worker_lost(&mut chat.schedule).unwrap()),
         ("stopped", &|chat, _| {
-            chat.store.stop_session(&mut chat.schedule, StoppedBy::Person, true).unwrap();
+            chat.store.stop_chat(&mut chat.schedule, StoppedBy::Person, true).unwrap();
             assert_eq!(chat.hears(WorkerEvent::Stopped), Report::StopFinished);
         }),
     ];
     for (way, settle) in ways {
         let mut chat = Chat::new();
-        let run = chat.starts_an_agent(&chosen(SessionLogin::NoneYet, "work"));
+        let run = chat.starts_an_agent(&chosen(ChatLogin::NoneYet, "work"));
         chat.schedule = Schedule::new(id());
         assert!(chat.is_unfinished(), "{way}: startup has to open it");
         assert_eq!(chat.moves("personal"), Err(InTheWay::Launch), "{way}");
@@ -189,15 +196,15 @@ fn a_launch_for_no_prompt_keeps_the_chat_on_its_account_until_its_worker_account
 
 #[test]
 fn a_prompt_that_cant_be_prepared_fails_with_why_and_one_in_the_queue_stays_there() {
-    let failed = SessionControl::Failed { why: Failure::Launch { cause: "no such model".into() } };
+    let failed = ScheduleControl::Failed { why: Failure::Launch { cause: "no such model".into() } };
     let mut chat = Chat::new();
     chat.sends("a", Timing::Now);
     chat.sends("b", Timing::Later);
     chat.is_unprepared("b");
-    assert_eq!(chat.store.saved_session(&id()).unwrap().control, SessionControl::Active, "b wasn't next");
+    assert_eq!(chat.store.saved_schedule(&id()).unwrap().control, ScheduleControl::Active, "b wasn't next");
 
     chat.is_unprepared("a");
-    let saved = chat.store.saved_session(&id()).unwrap();
+    let saved = chat.store.saved_schedule(&id()).unwrap();
     assert_eq!(saved.control, failed);
     assert_eq!(saved.queue.iter().map(|prompt| prompt.id.as_str()).collect::<Vec<_>>(), ["b"]);
     let how = Ending::Failed(PromptFailure::Launch("no such model".into()));
@@ -216,8 +223,10 @@ fn a_prompt_that_cant_be_prepared_fails_with_why_and_one_in_the_queue_stays_ther
 
     let mut chat = Chat::new();
     chat.sends("c", Timing::Later);
+    assert!(chat.is_unfinished(), "an active queue moves by itself");
     chat.is_unprepared("c");
-    let saved = chat.store.saved_session(&id()).unwrap();
+    assert!(!chat.is_unfinished(), "a failed queue waits for a command");
+    let saved = chat.store.saved_schedule(&id()).unwrap();
     assert_eq!((saved.control, &saved.queue[0].disposition), (failed, &Disposition::Queued));
 }
 
@@ -225,9 +234,8 @@ fn a_prompt_that_cant_be_prepared_fails_with_why_and_one_in_the_queue_stays_ther
 #[test]
 fn a_prompt_that_fails_for_want_of_an_account_tells_followers_so_and_leaves_the_chat_free_to_move() {
     let mut chat = Chat::new();
-    let mut follower = idle_session(1);
-    follower.session.id = "follower".into();
-    chat.store.insert_session(&follower, None).unwrap();
+    let follower = new_chat("follower", "w");
+    chat.store.create_chat(&follower, crate::store::Creation::Seed).unwrap().unwrap();
     chat.store.follow_chat(&"follower".into(), &id()).unwrap();
 
     chat.sends("a", Timing::Now);
@@ -237,8 +245,9 @@ fn a_prompt_that_fails_for_want_of_an_account_tells_followers_so_and_leaves_the_
     assert_eq!(follow_prompt(&told.from).unwrap()["failure"]["kind"], "no_account");
 
     assert_eq!(chat.moves("personal"), Ok(()));
+    assert!(chat.schedule.take_committed().unwrap().forget_cache);
     assert!(!chat.store.needs_an_account(&mut chat.schedule).unwrap(), "it's on one");
-    assert!(!chat.store.get_session(&id()).unwrap().session.needs_an_account);
+    assert!(!chat.store.activity(&id()).unwrap().needs_account);
 }
 
 /// Startup opens these chats, and so does connecting to their worker.
@@ -248,13 +257,19 @@ fn a_chat_is_unfinished_while_it_has_a_prompt_a_run_or_a_stop() {
     assert!(!chat.is_unfinished());
     chat.sends("a", Timing::Now);
     assert!(chat.is_unfinished(), "a prompt waits");
+    chat.sends("b", Timing::Now);
+    chat.is_unprepared("a");
+    assert!(chat.is_unfinished(), "the second pending prompt still goes after a failure");
+    chat.sends("later", Timing::Later);
 
     chat.runs(idle());
-    chat.store.stop_session(&mut chat.schedule, StoppedBy::Person, true).unwrap();
+    chat.store.stop_chat(&mut chat.schedule, StoppedBy::Person, true).unwrap();
     assert!(chat.is_unfinished(), "it's stopping");
     assert_eq!(chat.hears(WorkerEvent::Stopped), Report::StopFinished);
     assert!(chat.is_unfinished(), "its agent is still there");
 
     chat.runs(Execution::without_an_agent());
-    assert!(!chat.is_unfinished());
+    assert!(!chat.is_unfinished(), "the stopped queue stays dormant");
+    assert!(chat.store.unfinished_chats(Some(&"w".into())).unwrap().is_empty());
+    assert_eq!(chat.store.chats_to_stop(&"w".into()).unwrap(), [id()]);
 }

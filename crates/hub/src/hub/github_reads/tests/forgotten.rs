@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use github::{PullRequestState, References};
+use protocol::client::workspaces::WorkspacesClient;
 use protocol::model::{GithubRepositoryName, IssueNumber, OwnPullRequestDetail, OwnPullRequestSaid, PrState};
 
 use super::super::Forgotten;
@@ -38,11 +39,17 @@ async fn linked_to(hub: &Hub) -> Option<u64> {
 
 /// The record keeps its link too.
 #[tokio::test]
-async fn an_archived_workspaces_pull_request_the_cache_forgot_is_read_again_while_the_hub_is_followed() {
+async fn an_archived_workspaces_pull_request_the_cache_forgot_is_read_again_while_the_directory_is_watched() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _pull_requests, _github) = archived_with_a_merged_pull_request(dir.path()).await;
     forget_github(&hub);
-    let _following = hub.follow([Followed::Hub]);
+    let api = WorkspacesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let _index = hub.store.watch_index();
+    let control = hub.follow([Followed::Hub]);
+    api.list().snapshot().await.unwrap();
+    assert!(hub.forgotten_followed().is_empty());
+    drop(control);
+    let _list = api.list().watch().await.unwrap();
 
     tokio::spawn(hub.clone().watch_followed_references());
 
@@ -55,7 +62,8 @@ async fn an_archived_workspaces_pull_request_the_cache_has_only_the_summary_of_i
     let dir = tempfile::tempdir().unwrap();
     let (hub, _pull_requests, _github) = archived_with_a_merged_pull_request(dir.path()).await;
     forget_github_but_a_summary(&hub);
-    let _following = hub.follow([Followed::Hub]);
+    let api = WorkspacesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let _list = api.list().watch().await.unwrap();
 
     tokio::spawn(hub.clone().watch_followed_references());
 
@@ -70,7 +78,8 @@ async fn an_archived_workspaces_pull_request_that_couldnt_be_read_again_is_tried
     forget_github(&hub);
     pull_requests.fail(true);
     let asked = github.asked().len();
-    let _following = hub.follow([Followed::Hub]);
+    let api = WorkspacesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let _list = api.list().watch().await.unwrap();
 
     tokio::spawn(hub.clone().watch_followed_references());
     waiting::task::wait("a read that fails", || github.asked().len() > asked).await;

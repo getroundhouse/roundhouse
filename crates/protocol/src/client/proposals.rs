@@ -3,9 +3,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{
-    ClientRequestId, OptionPlace, Proposal, ProposalId, ProposalRevision, Rev, RevisionNumber, SessionId,
-};
+use crate::model::{ChatId, ClientRequestId, OptionPlace, Proposal, ProposalId, ProposalRevision, Rev, RevisionNumber};
 
 // Allow a bounded scan of stored revisions, including their Markdown and full answers.
 pub const HISTORY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -73,7 +71,7 @@ pub struct History {
     pub proposal: ProposalRef,
     /// Captured attachment IDs are unique only within the proposal's original chat.
     #[n(2)]
-    pub session_id: SessionId,
+    pub chat_id: ChatId,
     #[n(3)]
     pub items: Vec<ProposalRevision>,
     /// First revision left unread. A page starting past the newest revision is empty.
@@ -86,7 +84,7 @@ impl RevisionsOutcome {
     pub fn validate(
         &self,
         requested: &ProposalRef,
-        chat: &SessionId,
+        chat: &ChatId,
         from: RevisionNumber,
         limit: PageLimit,
     ) -> rrpc::Result<()> {
@@ -102,7 +100,7 @@ impl RevisionsOutcome {
                     expected = (item.number < requested.number).then(|| item.number.next());
                 }
                 page.proposal == *requested
-                    && page.session_id == *chat
+                    && page.chat_id == *chat
                     && page.next == expected
                     && (!page.items.is_empty() || page.next.is_none())
                     && u32::try_from(page.items.len()).is_ok_and(|n| n <= limit.item_limit())
@@ -175,11 +173,11 @@ mod tests {
                 .collect();
             RevisionsOutcome::Found(History {
                 proposal: at.clone(),
-                session_id: proposal.session_id.clone(),
+                chat_id: proposal.chat_id.clone(),
                 items,
                 next: next.map(RevisionNumber),
             })
-            .validate(&at, &proposal.session_id, RevisionNumber(from), limit)
+            .validate(&at, &proposal.chat_id, RevisionNumber(from), limit)
         };
         assert_eq!(check(1, &[1, 2], Some(3)), Ok(()));
         assert_eq!(check(4, &[], None), Ok(()));
@@ -188,7 +186,7 @@ mod tests {
             check(1, &[1, 1], Some(2)),
             check(1, &[1, 2, 3], None),
             check(2, &[], Some(2)),
-            RevisionsOutcome::Changed(at.clone()).validate(&at, &proposal.session_id, RevisionNumber::FIRST, limit),
+            RevisionsOutcome::Changed(at.clone()).validate(&at, &proposal.chat_id, RevisionNumber::FIRST, limit),
         ] {
             assert_eq!(result, Err(Error::Malformed));
         }

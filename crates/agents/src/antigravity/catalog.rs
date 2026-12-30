@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use protocol::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, Stage};
-use protocol::model::{AgentSessionId, ModelName};
+use protocol::model::{AgentConversationId, ModelName};
 use serde_json::json;
 use tokio::sync::mpsc;
 
@@ -112,7 +112,7 @@ async fn read(shared: &running::Shared, cwd: &Path) -> Result<ModelCatalog, Agen
     let created = rpc.ask("session/new", json!({ "cwd": cwd, "mcpServers": [] })).await?;
     let parsed = acp::parse_session_response(&created)
         .ok_or_else(|| AgentError::Failed("Antigravity returned no session ID".into()))?;
-    let session_id = AgentSessionId::from(parsed.session_id);
+    let session_id = AgentConversationId::from(parsed.session_id);
     shared.state.lock().session_id = Some(session_id.clone());
 
     let model_opt = parsed

@@ -1,14 +1,17 @@
 //! A change of settings, which a running agent has to take before the hub saves it.
 
+use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, LiveChanges, Settings, Takes};
+use protocol::client::chat_controls::ChatControlState;
 use protocol::event::EventBody;
-use protocol::model::{ModelName, Session, Title};
-use protocol::worker::sessions::{ControlOutcome, Execution};
+use protocol::model::{ModelName, Title};
+use protocol::worker::executions::{ControlOutcome, Execution};
 
 use super::super::ControlError;
 use super::bench::{Bench, idle};
 use super::controlling::answer;
 use crate::store::operations::{Operation, Pending, Previous, Saved};
+use crate::store::tests::chat_meta;
 
 fn takes_changes(mut execution: Execution) -> Execution {
     let claims = execution.run.as_mut().unwrap().capabilities.as_mut().unwrap();
@@ -48,20 +51,17 @@ impl Bench {
             None => tokio::spawn(configuring),
         }
     }
-
-    fn session(&self) -> Session {
-        self.store.get_session(&"s".into()).unwrap().session
-    }
 }
 
-fn choices(session: &Session) -> (Option<&str>, &str, &Effort, protocol::capability::approvals::ApprovalMode) {
-    (session.title.as_deref(), session.model.as_str(), &session.effort, session.mode)
+fn choices(chat: &ChatControlState) -> (&str, &Effort, ApprovalMode) {
+    (chat.agent.selection.model.as_str(), &chat.agent.selection.effort, chat.agent.mode)
 }
 
 #[tokio::test]
 async fn a_change_the_running_agent_refuses_leaves_the_whole_chat_as_it_was() {
     let mut bench = between_turns().await;
-    let (before, log) = (bench.session(), bench.bodies());
+    let (before, log) = (bench.controls(), bench.bodies());
+    let meta = chat_meta(&bench.store, &before.id);
     let op = Operation::new([1; 32], [2; 32]);
     for outcome in [
         ControlOutcome::Refused("model not found".into()),
@@ -71,13 +71,15 @@ async fn a_change_the_running_agent_refuses_leaves_the_whole_chat_as_it_was() {
         let first = matches!(outcome, ControlOutcome::Refused(_));
         let changing = bench.configures(first.then_some(op), everything());
         let asked = bench.asked().await;
-        assert_eq!(choices(&bench.session()), choices(&before), "nothing is saved before the agent agrees");
+        assert_eq!(choices(&bench.controls()), choices(&before), "nothing is saved before the agent agrees");
+        assert_eq!(chat_meta(&bench.store, &before.id), meta);
         bench.completes(asked, outcome);
         let refused = answer(changing).await.unwrap_err();
         assert!(!first || refused.to_string() == "model not found", "{refused}");
         bench.settled().await;
-        assert_eq!(bench.session(), before);
-        assert_eq!(bench.saved().mode, before.mode);
+        assert_eq!(bench.controls(), before);
+        assert_eq!(chat_meta(&bench.store, &before.id), meta);
+        assert_eq!(bench.saved().mode, before.agent.mode);
         assert_eq!(bench.bodies(), log);
     }
     let receipt = bench.store.previous(op).unwrap();
@@ -92,24 +94,26 @@ async fn a_change_the_agent_takes_is_saved_with_the_title_and_the_receipt() {
     let asked = bench.asked().await;
     bench.completes(asked, ControlOutcome::Done);
     answer(changing).await.unwrap();
-    let (session, change) = (bench.session(), everything());
+    let (chat, change) = (bench.controls(), everything());
     let mode = change.mode.unwrap();
-    assert_eq!(choices(&session), (Some("Renamed"), "haiku", &Effort::Low, mode));
+    assert_eq!(chat_meta(&bench.store, &chat.id).title.as_deref(), Some("Renamed"));
+    assert_eq!(choices(&chat), ("haiku", &Effort::Low, mode));
     assert_eq!(bench.saved().mode, mode);
     assert_eq!(bench.bodies(), log, "the agent says it changed mode");
-    assert!(matches!(bench.store.previous(op).unwrap(), Previous::Same(Saved::Session(_))));
+    assert!(matches!(bench.store.previous(op).unwrap(), Previous::Same(Saved::Chat(_))));
 }
 
 #[tokio::test]
 async fn with_no_agent_running_each_change_is_saved_at_once_and_only_a_new_mode_is_logged() {
     let bench = Bench::new().await;
-    let before = bench.session();
+    let before = bench.controls();
     let low = Settings { effort: Some(Effort::Low), ..Settings::default() };
     for change in [planning(), planning(), low] {
         answer(bench.configures(None, change)).await.unwrap();
     }
-    let (session, mode) = (bench.session(), planning().mode.unwrap());
-    assert_eq!(choices(&session), (Some("Renamed"), before.model.as_str(), &Effort::Low, mode));
+    let (chat, mode) = (bench.controls(), planning().mode.unwrap());
+    assert_eq!(chat_meta(&bench.store, &chat.id).title.as_deref(), Some("Renamed"));
+    assert_eq!(choices(&chat), (before.agent.selection.model.as_str(), &Effort::Low, mode));
     assert_eq!(bench.bodies(), [EventBody::AgentMode { mode, from: None }]);
 }
 
@@ -117,11 +121,11 @@ async fn with_no_agent_running_each_change_is_saved_at_once_and_only_a_new_mode_
 async fn a_mode_chosen_with_the_agent_out_of_reach_is_saved_and_told_to_it_later_and_put_back_if_it_refuses() {
     for takes in [true, false] {
         let mut bench = between_turns().await;
-        let was = bench.session().mode;
+        let was = bench.controls().agent.mode;
         bench.disconnect().await;
         answer(bench.configures(None, planning())).await.unwrap();
         let mode = planning().mode.unwrap();
-        assert_eq!(bench.session().mode, mode);
+        assert_eq!(bench.controls().agent.mode, mode);
         assert!(matches!(bench.bodies().last(), Some(EventBody::AgentMode { mode: logged, .. }) if *logged == mode));
 
         let mut bench = bench.restart_the_hub().await;
@@ -137,7 +141,7 @@ async fn a_mode_chosen_with_the_agent_out_of_reach_is_saved_and_told_to_it_later
         };
         bench.completes(asked, outcome);
         bench.settled().await;
-        assert_eq!(bench.session().mode, if takes { mode } else { was });
+        assert_eq!(bench.controls().agent.mode, if takes { mode } else { was });
         let warned = matches!(bench.bodies().last(), Some(EventBody::Notice { .. }));
         assert_eq!(warned, !takes);
         bench.send_to_worker("b").await;

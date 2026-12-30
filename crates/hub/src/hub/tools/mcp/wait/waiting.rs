@@ -10,7 +10,7 @@ use crate::hub::tools::mcp::values::time as iso;
 
 /// `tasks/get`.
 pub(in super::super) async fn get(caller: &Caller<'_>, task_id: &str) -> Result<Value, RpcError> {
-    let asked = caller.hub.wait_of(&caller.session.id, task_id.into()).await;
+    let asked = caller.hub.wait_of(&caller.chat.chat_id, task_id.into()).await;
     let WaitAnswer { wait, pull_request } = asked.map_err(|e| not_said(&e))?;
     // A wait is of pull requests, so the hub answering with another kind hasn't said how it stands.
     let FollowOf::PullRequests(followed) = &wait.of else {
@@ -21,7 +21,7 @@ pub(in super::super) async fn get(caller: &Caller<'_>, task_id: &str) -> Result<
 
 /// `tasks/cancel`: ends the wait, unless it has ended already.
 pub(in super::super) async fn cancel(caller: &Caller<'_>, task_id: &str) -> Result<Value, RpcError> {
-    caller.hub.cancel_wait(&caller.session.id, task_id.into()).await.map_err(|e| not_said(&e))?;
+    caller.hub.cancel_wait(&caller.chat.chat_id, task_id.into()).await.map_err(|e| not_said(&e))?;
     Ok(json!({ "resultType": "complete" }))
 }
 

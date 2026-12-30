@@ -6,15 +6,13 @@
 
 use client_core::Connection;
 use protocol::event::EventBody;
-use protocol::model::{Seq, SessionId, SessionStatus};
+use protocol::model::{ChatId, Seq};
 
 use crate::carrying_on::{count, restart};
-use crate::support::{
-    Gate, TestDaemon, assistant_text, hub_logged, read_all, signal, wait_for_approval, wait_for_turn_end, wait_until,
-};
+use crate::support::{Gate, TestDaemon, assistant_text, hub_logged, signal, wait_for_approval, wait_until};
 
-fn user_prompts(client: &Connection, id: &SessionId) -> usize {
-    count(&read_all(client, id), |b| matches!(b, EventBody::UserPrompt { .. }))
+fn user_prompts(daemon: &TestDaemon, id: &ChatId) -> usize {
+    count(&daemon.events(id), |b| matches!(b, EventBody::UserPrompt { .. }))
 }
 
 fn quick_to_find_one_gone() -> TestDaemon {
@@ -31,35 +29,42 @@ fn next_hub(daemon: &mut TestDaemon) -> Connection {
 }
 
 /// The chat goes on as any other: its agent takes `alpha` once, then what's queued, and then compacts.
-fn assert_the_chat_goes_on(client: &Connection, chat: &SessionId, alpha: Seq) {
+fn assert_the_chat_goes_on(daemon: &TestDaemon, client: &Connection, chat: &ChatId, alpha: Seq) {
     let taken = |b: &EventBody| matches!(b, EventBody::PromptTaken { prompt } if *prompt == alpha);
-    wait_until("the agent to take the prompt", || count(&read_all(client, chat), taken) > 0);
-    let idle = || test_hub::listed_session(client, chat).status == SessionStatus::Idle;
+    wait_until("the agent to take the prompt", || count(&daemon.events(chat), taken) > 0);
+    let idle =
+        || test_hub::listed_chat(client, chat).activity.status == protocol::client::chat_controls::ChatStatus::Idle;
     wait_until("the chat to be idle", idle);
-    let events = read_all(client, chat);
+    let events = daemon.events(chat);
     assert_eq!(count(&events, taken), 1, "the agent took the prompt once: {events:#?}");
     let dropped = |b: &EventBody| matches!(b, EventBody::PromptDropped { prompt } if *prompt == alpha);
     assert_eq!(count(&events, dropped), 0, "and it wasn't dropped");
     assert_eq!(assistant_text(&events).matches("alpha").count(), 1, "and said what it asked once");
 
-    let before = user_prompts(client, chat);
-    client.session_queue(chat, "q1".into(), "say:queued").unwrap();
-    wait_until("the queue to send its prompt", || user_prompts(client, chat) > before);
-    wait_until("the queued prompt to be taken", || assistant_text(&read_all(client, chat)).ends_with("queued"));
+    let before = user_prompts(daemon, chat);
+    client.chat_queue(chat, "q1".into(), "say:queued").unwrap();
+    wait_until("the queue to send its prompt", || user_prompts(daemon, chat) > before);
+    wait_until("the queued prompt to be taken", || assistant_text(&daemon.events(chat)).ends_with("queued"));
     wait_until("the chat to be idle again", idle);
-    client.session_compact(chat, None).expect("compacting works");
+    client
+        .send(|api: protocol::client::prompts::PromptsClient| {
+            api.compact(chat.clone(), client_core::new_message_id(), None)
+        })
+        .wait()
+        .unwrap()
+        .expect("compacting works");
 }
 
 #[test]
 fn a_prompt_waiting_for_the_worker_reaches_a_busy_agent_once_though_the_hub_was_killed() {
     let mut daemon = quick_to_find_one_gone();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let tool = Gate::new(&daemon, "tool");
-    client.session_prompt(&session.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
-    wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
+    client.chat_prompt(&chat.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
+    wait_until("the agent to start its tool", || assistant_text(&daemon.events(&chat.id)) == "before");
     let worker = crate::cut_off::cut_off(&daemon);
-    let alpha = client.session_prompt(&session.id, "say:alpha", None).unwrap();
+    let alpha = client.chat_prompt(&chat.id, "say:alpha", None).unwrap();
     drop(client);
 
     daemon.kill_hub();
@@ -67,25 +72,24 @@ fn a_prompt_waiting_for_the_worker_reaches_a_busy_agent_once_though_the_hub_was_
     let client = next_hub(&mut daemon);
 
     tool.open();
-    assert_the_chat_goes_on(&client, &session.id, alpha);
+    assert_the_chat_goes_on(&daemon, &client, &chat.id, alpha);
 }
 
 #[test]
 fn a_prompt_waiting_for_the_worker_reaches_an_idle_agent_once_though_the_hub_restarted_cleanly() {
     let mut daemon = quick_to_find_one_gone();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:first");
     let worker = crate::cut_off::cut_off(&daemon);
-    let alpha = client.session_prompt(&session.id, "say:alpha", None).unwrap();
+    let alpha = client.chat_prompt(&chat.id, "say:alpha", None).unwrap();
     drop(client);
 
     restart(&mut daemon);
     signal(worker, libc::SIGCONT);
     let client = next_hub(&mut daemon);
 
-    assert_the_chat_goes_on(&client, &session.id, alpha);
+    assert_the_chat_goes_on(&daemon, &client, &chat.id, alpha);
 }
 
 /// Answered while the worker is cut off, so the next hub finds the answer in the log and the agent still waiting on it.
@@ -93,18 +97,18 @@ fn a_prompt_waiting_for_the_worker_reaches_an_idle_agent_once_though_the_hub_res
 fn an_answer_kept_for_the_worker_reaches_the_agent_though_the_hub_restarted_cleanly() {
     let mut daemon = quick_to_find_one_gone();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace_planning(&client);
-    client.session_prompt(&session.id, "tool:echo x > x.txt", None).unwrap();
-    let approval = wait_for_approval(&client, &session.id);
+    let (workspace, chat) = daemon.workspace_planning(&client);
+    client.chat_prompt(&chat.id, "tool:echo x > x.txt", None).unwrap();
+    let approval = wait_for_approval(&client, &chat.id);
     let worker = crate::cut_off::cut_off(&daemon);
-    client.session_decide(&session.id, &approval, protocol::fixtures::allow_once()).unwrap();
+    crate::support::answer_approval(&client, &chat.id, &approval, protocol::fixtures::allow_once()).unwrap();
     drop(client);
 
     restart(&mut daemon);
     signal(worker, libc::SIGCONT);
     let client = next_hub(&mut daemon);
 
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
     let written = std::path::PathBuf::from(workspace.path.unwrap()).join("x.txt");
     assert!(written.exists(), "the agent was given the answer, and ran what was allowed");
     assert_eq!(count(&events, |b| matches!(b, EventBody::ApprovalResolved { .. })), 1, "{events:#?}");
@@ -115,11 +119,11 @@ fn an_answer_kept_for_the_worker_reaches_the_agent_though_the_hub_restarted_clea
 fn a_prompt_the_agent_was_handed_and_hasnt_read_isnt_handed_over_again_when_the_hub_was_killed() {
     let mut daemon = quick_to_find_one_gone();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let tool = Gate::new(&daemon, "tool");
-    client.session_prompt(&session.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
-    wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
-    let steered = client.session_prompt(&session.id, "say:steered", None).unwrap();
+    client.chat_prompt(&chat.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
+    wait_until("the agent to start its tool", || assistant_text(&daemon.events(&chat.id)) == "before");
+    let steered = client.chat_prompt(&chat.id, "say:steered", None).unwrap();
     tool.wait_for_a_prompt();
     drop(client);
 
@@ -127,7 +131,7 @@ fn a_prompt_the_agent_was_handed_and_hasnt_read_isnt_handed_over_again_when_the_
     let client = next_hub(&mut daemon);
 
     tool.open();
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
     let taken = |b: &EventBody| matches!(b, EventBody::PromptTaken { prompt } if *prompt == steered);
     assert_eq!(count(&events, taken), 1, "the agent took it once: {events:#?}");
     assert_eq!(assistant_text(&events).matches("steered").count(), 1, "and said what it asked once");

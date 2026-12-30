@@ -3,9 +3,10 @@ use protocol::capability::Control;
 use protocol::capability::settings::{Effort, Settings, Speed};
 use protocol::model::{AgentKind, ModelName, Seq};
 use protocol::prompt::ModelSelection;
+use protocol::worker::executions::Intent;
 use serde_json::{Value, json};
 
-use super::script::{end, launched, open, prompt, prompted, record, requests, until};
+use super::script::{chunk, end, launched, open, prompt, prompted, record, requests, until};
 use crate::antigravity::state::Ending;
 use crate::antigravity::tests::harness::Harness;
 use crate::testing::{Asking as _, waits};
@@ -33,10 +34,10 @@ async fn a_prompt_that_cant_join_the_turn_is_blocked_after_the_foreground_that_s
     let (mut h, agent) = open(&json!([])).await;
     agent.hand_off(&prompt("a")).await.unwrap();
     record(&h, 0);
-    until(&mut h, "a accepted in ?").await;
+    until(&mut h, "a accepted").await;
 
     let mut separate = prompt("queued");
-    separate.prompt.separate_turn = true;
+    separate.intent = Intent::SeparateTurn;
     agent.hand_off(&separate).await.unwrap();
     assert_eq!(until(&mut h, "queued blocked").await, ["queued blocked"]);
     let other = ModelSelection { effort: Effort::Low, ..launched() };
@@ -46,7 +47,7 @@ async fn a_prompt_that_cant_join_the_turn_is_blocked_after_the_foreground_that_s
     // Where the reader leaves a turn whose last prompt was answered, while its end is recorded.
     agent.shared.state.lock().ending = Ending::Recording;
     agent.hand_off(&prompt("late")).await.unwrap();
-    assert_eq!(until(&mut h, "late blocked").await, ["running ?, not ready", "late blocked"]);
+    assert_eq!(until(&mut h, "late blocked").await, ["during working, not ready", "late blocked"]);
     assert_eq!(prompted(&h).len(), 1);
     agent.stop().await;
 }
@@ -58,7 +59,9 @@ async fn a_prompt_is_blocked_while_the_conversation_is_compacted() {
 
     agent.hand_off(&prompt("a")).await.unwrap();
 
-    assert_eq!(until(&mut h, "a blocked").await, ["running ?, not ready", "a blocked"]);
+    assert_eq!(until(&mut h, "a blocked").await, ["idle, not ready", "a blocked"]);
+    record(&h, 0);
+    assert_eq!(until(&mut h, "begin working, not ready").await, ["begin working, not ready"]);
     agent.stop().await;
 }
 
@@ -67,7 +70,7 @@ async fn an_idle_agent_is_set_to_what_the_prompt_asks_for_before_its_sent() {
     let efforts = offering(&["low", "high"]);
     let rules = json!([
         {"on": "session/set_config_option", "actions": [efforts]},
-        {"on": "session/prompt", "actions": [end()]},
+        {"on": "session/prompt", "actions": [chunk(1, "Done."), end()]},
     ]);
     let (mut h, agent) = open(&rules).await;
     let launching = set(&h).len();
@@ -75,8 +78,17 @@ async fn an_idle_agent_is_set_to_what_the_prompt_asks_for_before_its_sent() {
 
     agent.hand_off(&with("a", other)).await.unwrap();
 
-    let said = until(&mut h, "a accepted in ?").await;
-    assert_eq!(said[said.len() - 2..], ["running ?, ready, gemini-4-xenon at Low", "a accepted in ?"]);
+    let said = until(&mut h, "idle, ready, gemini-4-xenon at Low").await;
+    assert_eq!(
+        said,
+        [
+            "begin working, ready, gemini-4-xenon at Low",
+            "during working, not ready, gemini-4-xenon at Low",
+            "a accepted",
+            "turn ended: Success on gemini-4-xenon",
+            "idle, ready, gemini-4-xenon at Low"
+        ]
+    );
     assert_eq!(set(&h)[launching..], ["gemini-4-xenon", "low"]);
     agent.stop().await;
 }
@@ -119,7 +131,7 @@ async fn a_change_of_mode_nobody_waits_for_still_ends_with_a_process() {
 
     agent.hand_off(&prompt("a")).await.unwrap();
 
-    until(&mut h, "a accepted in ?").await;
+    until(&mut h, "a accepted").await;
     assert_ne!(agent.pid(), first);
     agent.stop().await;
 }

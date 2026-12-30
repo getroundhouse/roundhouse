@@ -1,11 +1,12 @@
-use protocol::model::{Level, ProposalId, ReferenceAsk, SessionId, TerminalId, WorkspaceId};
+use protocol::model::{ChatId, Level, ProposalId, ReferenceAsk, TerminalId, WorkspaceId};
 
-/// A `protocol::model::Level` the hub knows, so nothing followed is from a newer client.
+/// A subject a subscription keeps current.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Followed {
     Hub,
+    Directory,
     Workspace(WorkspaceId),
-    Session(SessionId),
+    Chat(ChatId),
     Terminal(TerminalId),
     Reference(ReferenceAsk),
     Proposal(ProposalId),
@@ -18,7 +19,7 @@ impl TryFrom<&Level> for Followed {
         Ok(match level {
             Level::Hub => Followed::Hub,
             Level::Workspace { id } => Followed::Workspace(id.clone()),
-            Level::Session { id } => Followed::Session(id.clone()),
+            Level::Chat { id } => Followed::Chat(id.clone()),
             Level::Terminal { id } => Followed::Terminal(id.clone()),
             Level::Reference { reference } => Followed::Reference(reference.clone()),
             Level::Proposal { id } => Followed::Proposal(id.clone()),

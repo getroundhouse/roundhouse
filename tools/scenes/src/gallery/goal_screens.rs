@@ -1,14 +1,14 @@
 use look::Region;
 use protocol::fixtures::observed;
-use protocol::model::SessionStatus;
-use protocol::prompt::Prompt;
+use protocol::model::QueuedPrompt;
+use protocol::prompt::{Prompt, PromptFrom};
 use spec_screens::{chats, goal_chats};
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::frame::{Frame, Part};
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
-use super::worlds::{chat_servers, chat_world, conversation, queued, streaming};
+use super::worlds::{chat_servers, chat_world, conversation, streaming};
 
 const FRAME: Frame = Frame::Around(Part::Region(Region::Goal), &[Part::Region(Region::Composer)]);
 const CHAT: Frame = Frame::Transcript(&[Part::Region(Region::Composer)]);
@@ -60,51 +60,60 @@ fn active() -> TestHub {
 
 fn blocked() -> TestHub {
     let (events, goal) = goal_chats::blocked_goal();
-    with_goal(chat_world(SessionStatus::Idle, events), goal)
+    with_goal(chat_world(Turn::Idle, events), goal)
 }
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn before_reply() -> TestHub {
     let (_, mut goal) = goal_chats::blocked_goal();
     goal.blocked_at = None;
-    let hub = chat_world(SessionStatus::Running, chats::streaming());
-    hub.working_for(&hub.last_session_id().unwrap(), 72_400);
+    let hub = chat_world(Turn::Working, chats::streaming());
+    hub.working_for(&hub.last_chat_id().unwrap(), 72_400);
     with_goal(hub, goal)
 }
 
 fn review() -> TestHub {
     let (events, goal) = goal_chats::goal_to_review();
-    with_goal(chat_world(SessionStatus::Idle, events), goal)
+    with_goal(chat_world(Turn::Idle, events), goal)
 }
 
 fn history() -> TestHub {
-    let hub = chat_world(SessionStatus::Idle, goal_chats::resolved_goal());
+    let hub = chat_world(Turn::Idle, goal_chats::resolved_goal());
     chat_servers::on_codex(&hub);
     hub
 }
 
 fn met() -> TestHub {
     let (events, goal) = goal_chats::met_goal();
-    with_goal(chat_world(SessionStatus::Idle, events), goal)
+    with_goal(chat_world(Turn::Idle, events), goal)
 }
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn with_goal(hub: TestHub, goal: protocol::capability::turns::Goal) -> TestHub {
     chat_servers::on_codex(&hub);
-    let chat = hub.last_session_id().unwrap();
+    let chat = hub.last_chat_id().unwrap();
     hub.observe(observed::goal(chat, Some(goal)));
     hub
 }
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn with_queue() -> TestHub {
-    let hub = with_goal(queued(), goal_chats::goal());
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |s| {
-        s.queued.truncate(2);
-        s.queued[0].prompt = Prompt::new("Check the contrast of the selected workspace.");
-        s.queued[1].prompt = Prompt::new("Find the slowest test in the desktop suite.");
-    });
+    let hub = active();
+    let chat = hub.last_chat_id().unwrap();
+    let queued = [
+        ("queued-1", "Check the contrast of the selected workspace."),
+        ("queued-2", "Find the slowest test in the desktop suite."),
+    ]
+    .into_iter()
+    .map(|(id, text)| QueuedPrompt {
+        client_msg_id: id.into(),
+        revision: 0,
+        prompt: Prompt::new(text),
+        from: PromptFrom::Person,
+        compaction: None,
+    })
+    .collect();
+    hub.set_queue(&chat, queued, false);
     hub
 }
 
@@ -113,7 +122,7 @@ fn with_steps() -> TestHub {
     let hub = active();
     let mut steps = chats::steps_active();
     steps.note = None;
-    hub.say_todos(&hub.last_session_id().unwrap(), steps);
+    hub.say_todos(&hub.last_chat_id().unwrap(), steps);
     hub
 }
 
@@ -122,7 +131,7 @@ fn both() -> TestHub {
     let hub = with_queue();
     let mut steps = chats::steps_active();
     steps.note = None;
-    hub.say_todos(&hub.last_session_id().unwrap(), steps);
+    hub.say_todos(&hub.last_chat_id().unwrap(), steps);
     hub
 }
 

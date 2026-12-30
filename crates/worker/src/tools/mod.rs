@@ -29,7 +29,7 @@ use calls::key_of;
 pub use computer::ComputerHelper;
 pub(crate) use computer::{Computers, Lease};
 #[cfg(any(test, feature = "testing"))]
-pub use http::TestToolsV7;
+pub use http::TestToolsV8;
 use protocol::mcp::call_of;
 pub(crate) use server::{Addresses, Caller, Given, ServeError, Tools};
 use server::{BROWSER_PATH, COMPUTER_PATH, PATH};

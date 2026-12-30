@@ -12,7 +12,7 @@ fn the_hub_hears_the_app_isnt_in_use_while_its_off_screen(cx: &mut TestAppContex
     let asked = hub.asked();
     let mut phone = Phone::open_on(cx, &hub);
     let told = || asked.last("client_in_use")?.get("in_use")?.as_bool();
-    phone.wait("the hub", |phone| phone.hub_shown().is_some_and(|key| phone.is_connected_to(&key)));
+    phone.wait("the hub", |phone| phone.is_connected());
     let on_screen = told();
 
     phone.take_off_screen();

@@ -1,18 +1,19 @@
+use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use client_core::marking::Mark;
 use client_core::moving::doing;
+use client_core::{Hub, ListWatch};
 use gpui_kit::assets::IconName;
-use gpui_kit::{App, Window};
-use protocol::model::Workspace;
+use gpui_kit::{App, Task, WeakEntity, Window};
+use protocol::client::chat_lists::{ChatList, ChatRow, WorkspaceRow};
 
 use crate::mark_row;
 
 pub type Choose = Rc<dyn Fn(&mut Window, &mut App)>;
 
 pub struct WorkspaceMenu {
-    /// `None` when no chat has a reply, as `client_core::marking` says.
-    pub marking: Option<(Mark, Choose)>,
     pub pin: Option<(bool, Choose)>,
     pub rename: Choose,
     pub retitle: Choose,
@@ -25,19 +26,52 @@ pub struct WorkspaceMenu {
 }
 
 impl WorkspaceMenu {
+    /// Opening the menu reads just this workspace. Keep the replies offered for marking fixed until it closes.
+    pub fn of<V: 'static>(
+        self,
+        workspace: &WorkspaceRow,
+        hub: Option<Hub>,
+        owner: WeakEntity<V>,
+        marking: impl Fn(&[ChatRow], &App) -> Option<(Mark, Choose)> + 'static,
+    ) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static {
+        let id = workspace.id.clone();
+        let rows = Rc::new(self.rows(workspace));
+        let marking = Rc::new(marking);
+        move |menu, window, cx| {
+            let reach = look::Reach::of(window);
+            let Some(hub) = &hub else { return rows(menu, reach, None) };
+            let list = hub.chat_list(&id);
+            match list.fresh() {
+                Ok(Some(value)) => rows(menu, reach, marking(&value.chats, cx)),
+                Err(_) => rows(menu, reach, None),
+                Ok(None) => {
+                    let (rows, marking) = (rows.clone(), marking.clone());
+                    let reading = read_for_menu(list, &menu.open(), &owner, cx);
+                    menu.loading("Loading…", reading, window, cx, move |menu, value, cx| {
+                        let mark = value.and_then(|list| marking(&list.chats, cx));
+                        rows(menu, reach, mark)
+                    })
+                }
+            }
+        }
+    }
+
     /// Archiving goes apart and last, as a row that removes something does. A new title needs one to replace, which the
     /// first prompt gives.
-    pub fn of(self, workspace: &Workspace) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static {
+    fn rows(
+        self,
+        workspace: &WorkspaceRow,
+    ) -> impl Fn(look::Menu, look::Reach, Option<(Mark, Choose)>) -> look::Menu + 'static {
         let id = workspace.id.clone();
-        let WorkspaceMenu { marking, pin, rename, retitle, archive, retitling, archiving } = self;
+        let WorkspaceMenu { pin, rename, retitle, archive, retitling, archiving } = self;
         let going = doing(workspace.status).is_some();
         let cant_retitle = going || retitling || workspace.title.is_none();
         let cant_archive = going || archiving;
-        let shared = marking_and_renaming(marking, rename);
-        move |menu, window, cx| {
+        move |menu, reach, marking| {
             let (retitle, archive) = (retitle.clone(), archive.clone());
             let regenerate = look::menu_row("Regenerate title").icon(IconName::PencilSparkles).off(cant_retitle);
-            let menu = shared(menu, window, cx).row(regenerate.on_choose(move |window, cx| retitle(window, cx)));
+            let menu = first_rows(menu, marking.as_ref(), &rename)
+                .row(regenerate.on_choose(move |window, cx| retitle(window, cx)));
             let menu = if let Some((pinned, toggle)) = &pin {
                 let toggle = toggle.clone();
                 let (words, icon) =
@@ -46,7 +80,7 @@ impl WorkspaceMenu {
             } else {
                 menu
             };
-            let menu = match look::Reach::of(window) {
+            let menu = match reach {
                 look::Reach::Desk => {
                     let id = id.clone();
                     let copy = look::menu_row("Copy link").icon(IconName::Link).copies();
@@ -65,15 +99,42 @@ pub fn marking_and_renaming(
     marking: Option<(Mark, Choose)>,
     rename: Choose,
 ) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static {
-    move |menu, _, _| {
-        let menu = match &marking {
-            Some((mark, does)) => {
-                let does = does.clone();
-                menu.row(mark_row(*mark).on_choose(move |window, cx| does(window, cx)))
+    move |menu, _, _| first_rows(menu, marking.as_ref(), &rename)
+}
+
+fn first_rows(menu: look::Menu, marking: Option<&(Mark, Choose)>, rename: &Choose) -> look::Menu {
+    let menu = match marking {
+        Some((mark, does)) => {
+            let does = does.clone();
+            menu.row(mark_row(*mark).on_choose(move |window, cx| does(window, cx)))
+        }
+        None => menu,
+    };
+    let rename = rename.clone();
+    menu.row(look::menu_row("Rename…").icon(IconName::Pencil).on_choose(move |window, cx| rename(window, cx)))
+}
+
+fn read_for_menu<V: 'static>(
+    list: ListWatch<ChatList>,
+    opened: &look::OpenMenu,
+    owner: &WeakEntity<V>,
+    cx: &mut App,
+) -> Task<Option<Arc<ChatList>>> {
+    let (send, receive) = flume::bounded(1);
+    let reading = cx.spawn(async move |_| {
+        while let Ok(value) = list.fresh() {
+            if let Some(value) = value {
+                let _ = send.try_send(value);
+                break;
             }
-            None => menu,
-        };
-        let rename = rename.clone();
-        menu.row(look::menu_row("Rename…").icon(IconName::Pencil).on_choose(move |window, cx| rename(window, cx)))
-    }
+            if list.changed().recv_async().await.is_err() {
+                break;
+            }
+        }
+    });
+    let _ = owner.update(cx, |_, cx| {
+        let reading = Cell::new(Some(reading));
+        opened.on_close(cx, move |_, _| drop(reading.take()));
+    });
+    cx.spawn(async move |_| receive.recv_async().await.ok())
 }

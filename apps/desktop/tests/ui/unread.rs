@@ -3,48 +3,41 @@
 use client_core::Connection;
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
-use protocol::client::sessions::{SessionMarkRead, SessionMarkUnread};
-use protocol::model::{CommitId, GitDiff, Seq, SessionId, SessionStatus, WorkspaceId};
-use test_hub::{Asked, TestHub};
+use protocol::client::chats::{MarkRead, MarkUnread};
+use protocol::model::{ChatId, CommitId, GitDiff, Seq, WorkspaceId};
+use test_hub::{Asked, TestHub, Turn};
 
-use crate::support::{TestDaemon, Ui, one_chat, open_on_the_chat};
+use crate::support::{TestDaemon, Ui, finished_reply, one_chat, open_on_the_chat};
 
 fn row_unread(ui: &Ui, workspace: &WorkspaceId) -> bool {
-    ui.cx.read_entity(&ui.view, |view, cx| !view.unread_chats(workspace, cx).is_empty())
+    ui.cx.read_entity(&ui.view, |view, cx| view.has_unread(workspace, cx))
 }
 
-fn tab_unread(ui: &Ui, chat: &SessionId) -> bool {
+fn tab_unread(ui: &Ui, chat: &ChatId) -> bool {
     let pane = ui.pane().unwrap();
-    ui.cx.read_entity(&pane, |p, _| p.sessions().iter().any(|s| &s.id == chat && p.shows_unread(s)))
+    ui.cx.read_entity(&pane, |p, _| p.chats().iter().any(|s| &s.id == chat && p.shows_unread(s)))
 }
 
-fn reply(hub: &TestHub, chat: &SessionId, seq: u64) {
-    hub.update_session(chat, |s| {
-        s.reply_seq = Seq::new(seq);
-        s.last_seq = Seq::new(seq);
-    });
-}
-
-fn last_mark_read(asked: &Asked) -> Option<(SessionId, Seq)> {
-    let (mark,): (SessionMarkRead,) = asked.last_input("ReadMarks.mark_read")?;
+fn last_mark_read(asked: &Asked) -> Option<(ChatId, Seq)> {
+    let (mark,): (MarkRead,) = asked.last_input("Chats.mark_read")?;
     Some((mark.id, mark.through_seq))
 }
 
-fn last_mark_unread(asked: &Asked) -> Option<SessionId> {
-    let (mark,): (SessionMarkUnread,) = asked.last_input("ReadMarks.mark_unread")?;
+fn last_mark_unread(asked: &Asked) -> Option<ChatId> {
+    let (mark,): (MarkUnread,) = asked.last_input("Chats.mark_unread")?;
     Some(mark.id)
 }
 
-fn read_at_the_hub(client: &Connection, chat: &SessionId) -> bool {
-    let session = test_hub::listed_session(client, chat);
-    session.has_reply() && !session.unread()
+fn read_at_the_hub(client: &Connection, chat: &ChatId) -> bool {
+    let chat = test_hub::chat_meta(client, chat);
+    chat.reading.reply_seq > Seq::default() && !chat.unread()
 }
 
-fn unread_at_the_hub(client: &Connection, chat: &SessionId) -> bool {
-    test_hub::listed_session(client, chat).unread()
+fn unread_at_the_hub(client: &Connection, chat: &ChatId) -> bool {
+    test_hub::chat_meta(client, chat).unread()
 }
 
-fn open_with_a_workspace<'a>(cx: &'a mut TestAppContext, daemon: &TestDaemon) -> (Ui<'a>, WorkspaceId, SessionId) {
+fn open_with_a_workspace<'a>(cx: &'a mut TestAppContext, daemon: &TestDaemon) -> (Ui<'a>, WorkspaceId, ChatId) {
     test_hub::add_checkout(&daemon.client(), &daemon.repo());
     let mut ui = Ui::open(cx, daemon);
     ui.bring_to_front();
@@ -55,7 +48,7 @@ fn open_with_a_workspace<'a>(cx: &'a mut TestAppContext, daemon: &TestDaemon) ->
 }
 
 /// The menu offers what the app has of the chat, so it's opened once the app has it read.
-fn mark_unread_from_its_tab(ui: &mut Ui, workspace: &WorkspaceId, chat: &SessionId) {
+fn mark_unread_from_its_tab(ui: &mut Ui, workspace: &WorkspaceId, chat: &ChatId) {
     ui.wait("the app to have it read", |ui| !tab_unread(ui, chat));
     ui.right_click(SharedString::from(format!("chat-{chat}")));
     ui.click(ElementId::Integer(0));
@@ -96,7 +89,7 @@ impl Away {
         None
     }
 
-    fn come_back(self, ui: &mut Ui, workspace: &WorkspaceId, chat: &SessionId) {
+    fn come_back(self, ui: &mut Ui, workspace: &WorkspaceId, chat: &ChatId) {
         match self {
             Away::InAnotherApp => ui.bring_to_front(),
             Away::InSettings => ui.press("escape"),
@@ -112,15 +105,15 @@ impl Away {
 
 #[gpui_kit::test]
 fn a_reply_in_the_chat_showing_is_read_as_it_comes(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let asked = hub.asked();
     let workspace = hub.workspaces()[0].id.clone();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.bring_to_front();
 
-    reply(&hub, &chat, 2);
+    let first = finished_reply(&hub, &chat, "say:hello");
 
-    ui.wait("the hub to be told it's read", |_| last_mark_read(&asked) == Some((chat.clone(), Seq::new(2))));
+    ui.wait("the hub to be told it's read", |_| last_mark_read(&asked) == Some((chat.clone(), first)));
     ui.wait("the app to have it read", |ui| !row_unread(ui, &workspace) && !tab_unread(ui, &chat));
 }
 
@@ -130,9 +123,9 @@ fn a_reply_while_its_chat_isnt_in_front_is_unread_until_you_come_back_to_it(cx: 
     let asked = hub.asked();
     let repo = hub.project("signals");
     let other = hub.workspace(&repo, "points");
-    hub.chat(&other, SessionStatus::Idle, Vec::new());
+    hub.chat(&other, Turn::Idle, Vec::new());
     let workspace = hub.workspace(&repo, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let patch =
         "diff --git a/a.txt b/a.txt\nnew file mode 100644\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+one\n+two\n";
     hub.set_diff(&workspace, GitDiff { base_commit: CommitId::from("base"), patch: patch.into(), truncated: false });
@@ -140,27 +133,23 @@ fn a_reply_while_its_chat_isnt_in_front_is_unread_until_you_come_back_to_it(cx: 
     ui.bring_to_front();
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&workspace) && ui.transcript().is_some());
 
-    for (step, away) in
-        [Away::InAnotherApp, Away::InSettings, Away::OnHome, Away::InTheFileTab, Away::InAnotherWorkspace]
-            .into_iter()
-            .enumerate()
-    {
-        let seq = (step as u64 + 1) * 2;
-        let marks_before = asked.count("ReadMarks.mark_read");
+    for away in [Away::InAnotherApp, Away::InSettings, Away::OnHome, Away::InTheFileTab, Away::InAnotherWorkspace] {
+        let marks_before = asked.count("Chats.mark_read");
         let instead = away.go(&mut ui, &other);
 
-        reply(&hub, &chat, seq);
+        let seq = finished_reply(&hub, &chat, "say:hello");
 
-        // Another workspace shows its own tabs, so only the row can say so.
-        let said = |ui: &mut Ui| row_unread(ui, &workspace) && (instead.is_some() || tab_unread(ui, &chat));
-        ui.wait(&format!("{away:?}: its tab and row to say so"), said);
-        assert_eq!(asked.count("ReadMarks.mark_read"), marks_before, "{away:?}: not read while away");
+        ui.wait(&format!("{away:?}: its row to show the unread reply"), |ui| row_unread(ui, &workspace));
+        if matches!(away, Away::InAnotherApp | Away::InTheFileTab) {
+            ui.wait("its visible tab to show the unread reply", |ui| tab_unread(ui, &chat));
+        }
+        assert_eq!(asked.count("Chats.mark_read"), marks_before, "{away:?}: not read while away");
         if let Some(showing) = &instead {
             assert!(!row_unread(&ui, showing), "{away:?}: the workspace showing has nothing unread");
         }
         away.come_back(&mut ui, &workspace, &chat);
         ui.wait(&format!("{away:?}: the hub to be told it's read"), |_| {
-            last_mark_read(&asked) == Some((chat.clone(), Seq::new(seq)))
+            last_mark_read(&asked) == Some((chat.clone(), seq))
         });
         let gone = |ui: &mut Ui| !tab_unread(ui, &chat) && !row_unread(ui, &workspace);
         ui.wait(&format!("{away:?}: the marks to go"), gone);
@@ -283,60 +272,53 @@ fn the_sidebars_menu_marks_a_workspace_without_showing_it_as_it_offered_when_it_
     let asked = hub.asked();
     let repo = hub.project("signals");
     let elsewhere = hub.workspace(&repo, "ledger");
-    let chat = hub.chat(&elsewhere, SessionStatus::Idle, Vec::new());
-    let other = hub.chat(&elsewhere, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&elsewhere, Turn::Idle, Vec::new());
+    let other = hub.chat(&elsewhere, Turn::Idle, Vec::new());
     let showing = hub.workspace(&repo, "points");
-    hub.chat(&showing, SessionStatus::Idle, Vec::new());
+    hub.chat(&showing, Turn::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
     ui.bring_to_front();
     ui.wait("the other workspace", |ui| ui.view().selected() == Some(&showing));
-    reply(&hub, &chat, 2);
+    let first = finished_reply(&hub, &chat, "say:hello");
     ui.wait("its row to say so", |ui| row_unread(ui, &elsewhere));
     let menu = SharedString::from(format!("workspace-{elsewhere}"));
 
     ui.right_click(menu.clone());
-    reply(&hub, &chat, 4);
-    ui.wait("Mark as read: the second reply", |ui| {
-        ui.view().records().session(&chat).is_some_and(|s| s.reply_seq == Seq::new(4))
-    });
-    ui.click(ElementId::Integer(0));
+    ui.wait("the menu to offer the first reply", |ui| !ui.labelled("Mark as read").is_empty());
+    let second = finished_reply(&hub, &chat, "say:again");
+    ui.click_menu_item("Mark as read");
 
-    ui.wait("Mark as read: only the first reply to be read", |_| {
-        last_mark_read(&asked) == Some((chat.clone(), Seq::new(2)))
-    });
-    ui.wait("Mark as read: the app to have the first reply read", |ui| {
-        ui.view().records().session(&chat).is_some_and(|s| s.read_seq == Seq::new(2))
-    });
+    ui.wait("Mark as read: only the first reply to be read", |_| last_mark_read(&asked) == Some((chat.clone(), first)));
+    ui.wait("Mark as read: the first reply to be read at the hub", |_| hub.meta(&chat).reading.read_seq == first);
 
     ui.right_click(menu.clone());
-    ui.click(ElementId::Integer(0));
+    ui.wait("the menu to offer the second reply", |ui| !ui.labelled("Mark as read").is_empty());
+    ui.click_menu_item("Mark as read");
 
     ui.wait("Mark as read again: the hub to be told it's read", |_| {
-        last_mark_read(&asked) == Some((chat.clone(), Seq::new(4)))
+        last_mark_read(&asked) == Some((chat.clone(), second))
     });
     ui.wait("Mark as read again: the mark to go", |ui| !row_unread(ui, &elsewhere));
     assert_ne!(ui.view().selected(), Some(&elsewhere), "Mark as read again: it doesn't show the workspace");
 
-    let reads_before = asked.count("ReadMarks.mark_read");
+    let reads_before = asked.count("Chats.mark_read");
     ui.right_click(menu);
-    reply(&hub, &other, 2);
+    ui.wait("the menu to offer the read chat", |ui| !ui.labelled("Mark as unread").is_empty());
+    finished_reply(&hub, &other, "say:hello");
     ui.wait("Mark as unread: the other chat to be unread", |ui| row_unread(ui, &elsewhere));
-    ui.click(ElementId::Integer(0));
+    ui.click_menu_item("Mark as unread");
 
     ui.wait("Mark as unread: the read chat to be unread again", |_| last_mark_unread(&asked) == Some(chat.clone()));
-    assert_eq!(asked.count("ReadMarks.mark_read"), reads_before, "Mark as unread: the reply nobody has seen was read");
+    assert_eq!(asked.count("Chats.mark_read"), reads_before, "Mark as unread: the reply nobody has seen was read");
 }
 
 #[gpui_kit::test]
 fn the_key_marks_the_workspace_showing_unread_and_read_again(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let asked = hub.asked();
     let workspace = hub.workspaces()[0].id.clone();
-    hub.update_session(&chat, |s| {
-        s.reply_seq = Seq::new(2);
-        s.read_seq = Seq::new(2);
-        s.last_seq = Seq::new(2);
-    });
+    let first = finished_reply(&hub, &chat, "say:hello");
+    hub.read_reply(&chat);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.bring_to_front();
     assert!(!row_unread(&ui, &workspace));
@@ -344,10 +326,10 @@ fn the_key_marks_the_workspace_showing_unread_and_read_again(cx: &mut TestAppCon
     ui.press("secondary-shift-u");
 
     ui.wait("the hub to be told it's unread", |_| last_mark_unread(&asked) == Some(chat.clone()));
-    ui.wait("it to be unread", |ui| row_unread(ui, &workspace));
+    ui.wait("it to be unread", |ui| row_unread(ui, &workspace) && tab_unread(ui, &chat));
 
     ui.press("secondary-shift-u");
 
-    ui.wait("the hub to be told it's read again", |_| last_mark_read(&asked) == Some((chat.clone(), Seq::new(2))));
+    ui.wait("the hub to be told it's read again", |_| last_mark_read(&asked) == Some((chat.clone(), first)));
     ui.wait("it to be read again", |ui| !row_unread(ui, &workspace));
 }

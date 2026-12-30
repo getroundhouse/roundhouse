@@ -11,7 +11,7 @@ use protocol::capability::calls::CallOutput;
 use protocol::capability::conversation::Start;
 use protocol::capability::settings::{Effort, Settings};
 use protocol::capability::{Control, Report, laws};
-use protocol::event::{AgentRunState, ContentBlock, EventBody, ExitReason, SessionEvent, TurnOutcome};
+use protocol::event::{AgentRunState, ChatEvent, ContentBlock, EventBody, ExitReason, TurnOutcome};
 use protocol::fixtures;
 use protocol::model::{AgentKind, ApprovalId, ModelName, RunId, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
@@ -87,7 +87,7 @@ pub(super) async fn spawn_real_agy(
     };
     let spec = AgentSpec {
         cli_source: protocol::model::CliSource::Managed,
-        session_id: "real-probe".into(),
+        chat_id: "real-probe".into(),
         run: RUN,
         agent: AgentKind::Antigravity,
         cwd: work.display().to_string(),
@@ -197,11 +197,11 @@ async fn real_agy_parallel_background_commands_stay_in_one_turn_and_obey_laws() 
     let readme_path = room.path().join("work").join("README.md").display().to_string();
     let server = scripted_gemini(move |req| parallel_bg_script(&readme_path, req)).await;
     let (agent, mut rx) = spawn_real_agy(room.path(), &server, super::super::claims::full_access()).await;
-    let (mut events, mut next_seq) = (Vec::<SessionEvent>::new(), 1_u64);
+    let (mut events, mut next_seq) = (Vec::<ChatEvent>::new(), 1_u64);
     let mut record = |run: Option<RunId>, body: EventBody| {
         let seq = Seq::new(next_seq);
         next_seq += 1;
-        events.push(SessionEvent { run, ..fixtures::event(seq, body) });
+        events.push(ChatEvent { run, ..fixtures::event(seq, body) });
         seq
     };
     loop {

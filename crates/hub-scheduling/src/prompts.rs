@@ -1,8 +1,8 @@
 use protocol::attachment::Attachment;
-use protocol::client::chat_view::Timing;
-use protocol::model::{AttachmentId, ClientDevice, ClientMessageId, QueueOrigin, QueuedCompaction, Seq};
-use protocol::prompt::{Prompt, PromptFrom};
-use protocol::worker::sessions::{Intent, PromptFailure};
+use protocol::client::prompts::Timing;
+use protocol::model::{AttachmentId, ClientMessageId, DeviceId, QueueOrigin, QueuedCompaction, Seq};
+use protocol::prompt::{ModelSelection, Prompt, PromptFrom};
+use protocol::worker::executions::{Intent, PromptFailure};
 use serde::{Deserialize, Serialize};
 
 /// What someone asks the hub to deliver. Asking again with the same ID changes nothing.
@@ -16,7 +16,7 @@ pub struct Submission {
     /// For a prompt that asks the agent to compact its conversation. It takes a separate turn.
     pub compaction: Option<QueuedCompaction>,
     /// The client it came from, which has to have the conversation for one said out loud.
-    pub device: Option<ClientDevice>,
+    pub device: Option<DeviceId>,
 }
 
 impl Submission {
@@ -28,10 +28,13 @@ impl Submission {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PromptRecord {
     pub id: ClientMessageId,
+    pub revision: u64,
     /// Always with its selection.
     pub prompt: Prompt<Attachment>,
     /// Who last wrote it.
     pub from: PromptFrom,
+    /// The authenticated device that wrote the text, when known.
+    pub device: Option<DeviceId>,
     /// Who first sent it, and so whose files it carries. An edit leaves it.
     pub origin: QueueOrigin,
     pub compaction: Option<QueuedCompaction>,
@@ -39,6 +42,33 @@ pub struct PromptRecord {
     pub disposition: Disposition,
     /// Its `UserPrompt` in the chat's log. `None` while it can still be edited.
     pub logged: Option<Seq>,
+}
+
+/// The dispatcher needs the whole prompt. A reader can explain the same decision from its scheduling fields.
+pub trait Scheduled {
+    fn plan(&self) -> PromptPlan<'_>;
+}
+
+pub struct PromptPlan<'a> {
+    pub id: &'a ClientMessageId,
+    pub disposition: &'a Disposition,
+    pub intent: Intent,
+    pub selection: Option<&'a ModelSelection>,
+    pub has_files: bool,
+    pub compaction: bool,
+}
+
+impl Scheduled for PromptRecord {
+    fn plan(&self) -> PromptPlan<'_> {
+        PromptPlan {
+            id: &self.id,
+            disposition: &self.disposition,
+            intent: self.intent,
+            selection: self.prompt.selection.as_deref(),
+            has_files: !self.prompt.files.is_empty(),
+            compaction: self.compaction.is_some(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -65,7 +95,7 @@ pub enum Ending {
 pub fn origin_of(from: &PromptFrom) -> QueueOrigin {
     match from {
         PromptFrom::Person | PromptFrom::FreshContext => QueueOrigin::Person,
-        PromptFrom::Session { .. } => QueueOrigin::Chat,
+        PromptFrom::Chat { .. } => QueueOrigin::Chat,
         PromptFrom::ProposalResponse { .. } | PromptFrom::QuestionReply { .. } | PromptFrom::Follow { .. } => {
             QueueOrigin::Hub
         }

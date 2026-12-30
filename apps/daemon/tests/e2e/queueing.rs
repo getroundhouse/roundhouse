@@ -4,55 +4,57 @@
 #![cfg(test)]
 
 use client_core::Connection;
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{ClientMessageId, Seq, SessionId, SessionStatus};
+use protocol::client::chat_controls::{ChatStatus, Suspension};
+use protocol::client::prompts::PromptsClient;
+use protocol::event::{ChatEvent, EventBody};
+use protocol::model::{ChatId, ClientMessageId, Seq};
 use protocol::prompt::PromptFrom;
 
 use crate::support::calls::wait_for_tool;
-use crate::support::{TestDaemon, assistant_text, wait_for_turn_end};
+use crate::support::{TestDaemon, assistant_text};
 
-fn sent_at(events: &[SessionEvent], id: &str) -> Option<Seq> {
+fn sent_at(events: &[ChatEvent], id: &str) -> Option<Seq> {
     events.iter().find_map(|e| match &e.body {
         EventBody::UserPrompt { client_msg_id: Some(sent), .. } if sent.as_str() == id => Some(e.seq),
         _ => None,
     })
 }
 
-fn queue(client: &Connection, session_id: &SessionId, id: &str, text: &str) {
-    client.session_queue(session_id, ClientMessageId::from(id), text).unwrap();
+fn queue(client: &Connection, chat_id: &ChatId, id: &str, text: &str) {
+    client.chat_queue(chat_id, ClientMessageId::from(id), text).unwrap();
 }
 
 #[test]
 fn a_queue_whose_agent_went_away_mid_turn_is_held_and_sending_from_it_resumes_the_conversation() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "hang", None).unwrap();
-    wait_for_tool(&client, &session.id);
-    queue(&client, &session.id, "q1", "say:first in line");
-    queue(&client, &session.id, "q2", "say:sent from the queue");
+    let (_, chat) = daemon.workspace(&client);
+    client.chat_prompt(&chat.id, "hang", None).unwrap();
+    wait_for_tool(&daemon, &chat.id);
+    queue(&client, &chat.id, "q1", "say:first in line");
+    queue(&client, &chat.id, "q2", "say:sent from the queue");
 
     daemon.kill_hub_and_workers();
     daemon.start_hub();
     let client = daemon.client();
-    let found = test_hub::listed_session(&client, &session.id);
-    assert_eq!(found.status, SessionStatus::Interrupted);
-    assert!(found.queue_held);
+    let found = test_hub::listed_chat(&client, &chat.id);
+    assert_eq!(found.activity.status, ChatStatus::Failed);
+    assert_eq!(found.delivery.suspended, Some(Suspension::Interrupted));
 
-    // A hub that was going to send the queue itself would have sent the first before this reached the session, since it
-    // decides as it takes the session on.
-    client.session_send_queued(&session.id, "q2".into()).unwrap();
+    // A hub that was going to send the queue itself would have sent the first before this reached the chat, since it
+    // decides as it takes the chat on.
+    client.chat_send_queued(&chat.id, "q2".into()).unwrap();
     // The turn that went away never ended.
-    let events = wait_for_turn_end(&client, &session.id, 2);
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 2);
     assert!(sent_at(&events, "q2").unwrap() < sent_at(&events, "q1").unwrap(), "held until the person sent from it");
     assert_eq!(assistant_text(&events), "sent from the queuefirst in line");
-    let sent = test_hub::listed_session(&client, &session.id);
-    assert!(!sent.queue_held && sent.queued.is_empty());
+    let sent = test_hub::listed_chat(&client, &chat.id);
+    assert!(sent.delivery.suspended.is_none() && !sent.delivery.has_pending);
+    assert!(test_hub::queue(&client, &chat.id).rows.is_empty());
 }
 
 #[test]
 fn an_agent_steers_a_working_chat_and_changes_the_queue_across_workspaces() {
-    use protocol::capability::settings::Settings;
     use protocol::link::Link;
     use protocol::model::AgentKind;
     use serde_json::{Value, json};
@@ -63,14 +65,14 @@ fn an_agent_steers_a_working_chat_and_changes_the_queue_across_workspaces() {
     let client = daemon.client();
     let (home, caller) = daemon.workspace(&client);
     let other = test_hub::create_workspace(&client, &home.project_id).unwrap();
-    let target = client.session_create(&other.id, AgentKind::Claude, Settings::default(), None).unwrap().id;
-    let chat = Link::Session(target.clone()).to_string();
+    let target = test_hub::create_chat(&client, &other.id, AgentKind::Claude);
+    let chat = Link::Chat(target.clone()).to_string();
     let gate = Gate::new(&daemon, "work");
-    client.session_prompt(&target, &format!("hang-until:{gate}"), None).unwrap();
-    wait_for_tool(&client, &target);
+    client.chat_prompt(&target, &format!("hang-until:{gate}"), None).unwrap();
+    wait_for_tool(&daemon, &target);
     queue(&client, &target, "q1", "say:original");
     let call = |tool: &str, args: Value, turn| {
-        let replies = calls::run(&client, &caller.id, &format!("mcp:{tool} {args}"), turn);
+        let replies = calls::run(&daemon, &client, &caller.id, &format!("mcp:{tool} {args}"), turn);
         let [(text, false)] = replies.as_slice() else { panic!("expected a successful call, got {replies:?}") };
         serde_json::from_str::<Value>(text).unwrap()
     };
@@ -80,28 +82,33 @@ fn an_agent_steers_a_working_chat_and_changes_the_queue_across_workspaces() {
     let later = call("prompt_chat", json!({"chat":chat,"text":"say:never","deliver":"queue"}), 2);
     assert_eq!(later["delivery"], "queued");
     call("change_chat_queue", json!({"chat":chat,"queued_prompt_id":"q1","action":"edit","text":"say:revised"}), 3);
-    let waiting = test_hub::listed_session(&client, &target).queued;
+    let waiting = test_hub::queue(&client, &target).rows;
     assert_eq!(waiting.len(), 2);
-    assert_eq!(waiting[0].prompt.text, "say:revised");
-    assert_eq!(waiting[0].from, PromptFrom::Session { session: caller.id.clone() });
-    assert_eq!(waiting[1].from, PromptFrom::Session { session: caller.id.clone() });
+    let revised = client
+        .snapshot(|api: PromptsClient| {
+            api.read_queued(target.clone(), waiting[0].client_msg_id.clone(), waiting[0].revision).snapshot()
+        })
+        .unwrap();
+    assert_eq!(revised.prompt.text, "say:revised");
+    assert_eq!(waiting[0].from, PromptFrom::Chat { chat: caller.id.clone() });
+    assert_eq!(waiting[1].from, PromptFrom::Chat { chat: caller.id.clone() });
     call(
         "change_chat_queue",
         json!({"chat":later["chat"],"queued_prompt_id":later["queued_prompt_id"],"action":"remove"}),
         4,
     );
     call("change_chat_queue", json!({"chat":chat,"queued_prompt_id":"q1","action":"send_now"}), 5);
-    assert!(test_hub::listed_session(&client, &target).queued.is_empty());
+    assert!(test_hub::queue(&client, &target).rows.is_empty());
     gate.open();
-    let events = wait_for_turn_end(&client, &target, 1);
+    let events = daemon.wait_for_turn_end(&client, &target, 1);
     assert!(events.iter().any(|event| matches!(&event.body,
-        EventBody::UserPrompt {prompt,from:PromptFrom::Session{ session },..}
-            if *session==caller.id && prompt.text=="say:steered"
+        EventBody::UserPrompt {prompt,from:PromptFrom::Chat{ chat },..}
+            if *chat==caller.id && prompt.text=="say:steered"
     )));
     let revised = sent_at(&events, "q1").unwrap();
     assert!(events.iter().any(|event| event.seq == revised
         && matches!(&event.body,
-            EventBody::UserPrompt {from:PromptFrom::Session{ session },..} if *session==caller.id
+            EventBody::UserPrompt {from:PromptFrom::Chat{ chat },..} if *chat==caller.id
         )));
     assert!(!assistant_text(&events).contains("never"));
 }

@@ -14,8 +14,9 @@ use url::Url;
 use super::git_app::label_of;
 use super::open_settings;
 use super::tool_servers::{KEY_WAY, NONE_WAY, SIGN_IN_CHOSEN, choose, fill_in, more, named, row, type_in};
-use crate::support::{SentBack, Ui, direct_source_six, files_holding, redirect_of, wait_until};
+use crate::support::{SentBack, Ui, direct_source, files_holding, redirect_of, wait_until};
 
+pub(super) const NO_SIGN_IN: &str = "This server has no sign-in. Choose None to connect without signing in.";
 pub(super) const WORKS: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::Works };
 pub(super) const NEEDS_SIGN_IN: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsSignIn };
 
@@ -34,7 +35,7 @@ pub(super) fn to_servers(ui: &mut Ui<'_>) {
 
 /// Opens the app on the MCP servers page of Settings, once the hub's records have arrived, so Add server is on.
 pub(super) fn in_servers<'a>(cx: &'a mut TestAppContext, hub: &TestHub) -> Ui<'a> {
-    let mut ui = Ui::open_on_six(cx, hub);
+    let mut ui = Ui::open_on(cx, hub);
     to_servers(&mut ui);
     ui
 }
@@ -113,6 +114,12 @@ pub(super) fn refused(ui: &mut Ui<'_>) -> String {
     label_of(ui, "mcp-refused")
 }
 
+pub(super) fn declined(ui: &mut Ui<'_>) {
+    ui.wait("the warning", |ui| ui.has("mcp-sign-in-details"));
+    ui.click("mcp-sign-in-details");
+    assert_eq!(label_of(ui, "mcp-sign-in-reason"), client_core::mcp_oauth::DECLINED);
+}
+
 pub(super) fn auth_of(ui: &Ui<'_>, name: &str) -> Option<ToolServerAuth> {
     named(ui, name).map(|server| server.auth)
 }
@@ -121,7 +128,7 @@ pub(super) fn auth_of(ui: &Ui<'_>, name: &str) -> Option<ToolServerAuth> {
 fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_window_shows(cx: &mut TestAppContext) {
     let (hub, serving) = (project_hub(), TestHub::start_tool_server(ToolServerScript::default()));
     hub.project("other");
-    let (client_dir, source) = direct_source_six(&hub);
+    let (client_dir, source) = direct_source(&hub);
     let mut ui = Ui::open_on_source(cx, source);
     to_servers(&mut ui);
     fill_in(&mut ui, "Linear", serving.server().as_str());
@@ -157,6 +164,7 @@ fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_wi
     ui.click_label("More for Linear");
     ui.click_menu_item("Back to setup");
     until_stopped(&other);
+    ui.click("oauth-back");
     ui.click("mcp-cancel");
     let answered = back.follow();
 
@@ -201,10 +209,12 @@ fn a_chat_cannot_replace_another_projects_sign_in_to_add_the_same_service(cx: &m
     assert_ne!(redirect_of(&other), redirect_of(&page));
     assert_eq!(sent_back_to(&serving, &page).follow().status, 200);
     ui.wait("the first account to be saved", |_| the_hubs(&hub).len() == 2);
+    assert_eq!(the_hubs(&hub), ["Linear", "Linear"]);
+    assert_eq!(hub.asked().count("McpOAuth.cancel"), 0);
     assert!(ui.has("mcp-end-sign-in"));
     ui.click("mcp-end-sign-in");
     until_stopped(&other);
-    assert_eq!(hub.asked().count("tool_sign_in_start"), 2);
+    assert_eq!(hub.asked().count("McpOAuth.begin"), 2);
 }
 
 #[gpui_kit::test]
@@ -222,7 +232,7 @@ fn a_sign_in_thats_refused_says_so_and_can_be_changed_and_tried_again(cx: &mut T
     ui.click("catalog-edit");
     type_in(&mut ui, "mcp-url", "mcp.linear.app/mcp");
     ui.press("enter");
-    assert_eq!(refused(&mut ui), "Couldn't sign in: an MCP server's URL starts with http:// or https://");
+    assert_eq!(refused(&mut ui), "Check the server name and URL, then try again.");
     type_in(&mut ui, "mcp-url", serving.server().as_str());
     ui.click("mcp-panel-go");
     let page = page_opened(&mut ui, None);
@@ -239,10 +249,8 @@ fn a_sign_in_thats_refused_says_so_and_can_be_changed_and_tried_again(cx: &mut T
     ui.click("mcp-cancel");
     ui.click("settings-page-project-repo-1");
     ui.click("settings-page-mcp");
-    ui.wait("the warning in the first project", |ui| ui.has("mcp-sign-in-details"));
+    declined(&mut ui);
     assert!(!ui.has("mcp-panel") && ui.on("mcp-add"));
-    ui.click("mcp-sign-in-details");
-    assert_eq!(label_of(&mut ui, "mcp-sign-in-reason"), "Couldn't sign in: the sign-in was refused");
     assert_eq!(the_hubs(&hub), Vec::<String>::new());
     until_stopped(&page);
     serving.change(|script| script.person = ToolServerPerson::Approves);
@@ -257,25 +265,14 @@ fn a_new_server_with_no_sign_in_says_so_in_the_panel_it_was_typed_in_and_is_adde
     let registered =
         TestHub::start_tool_server(ToolServerScript { client_documents: false, ..ToolServerScript::default() });
     let (hub, open) = (project_hub(), open_to_anyone());
-    let only_registered = format!(
-        "Roundhouse can't sign in to this server. {}, where it's signed in to, takes only apps registered with it. It \
-         may take a key.",
-        registered.issuer_host()
-    );
-    let no_sign_in = "This server has no sign-in. Anyone who can reach it can use it. To add it, choose None, or Key if \
-                      it gave you one.";
     let mut ui = in_servers(cx, &hub);
-    let refused_as_it_was_typed = |ui: &mut Ui<'_>, name: &str, serving: &ToolServerStandIn, why: &str| {
-        fill_in(ui, name, serving.server().as_str());
-        ui.click("mcp-panel-go");
-        assert_eq!(refused(ui), why);
-        assert_eq!(label_of(ui, "mcp-way-sign-in"), SIGN_IN_CHOSEN, "it doesn't move by itself");
-        assert!(ui.on("mcp-panel-go"), "what was typed is there");
-        assert_eq!(ui.cx.opened_url(), None);
-        assert!(named(ui, name).is_none(), "nothing is added");
-    };
-
-    refused_as_it_was_typed(&mut ui, "Docs", &open, no_sign_in);
+    fill_in(&mut ui, "Docs", open.server().as_str());
+    ui.click("mcp-panel-go");
+    assert_eq!(refused(&mut ui), NO_SIGN_IN);
+    assert_eq!(label_of(&mut ui, "mcp-way-sign-in"), SIGN_IN_CHOSEN, "it doesn't move by itself");
+    assert!(ui.on("mcp-panel-go"), "what was typed is there");
+    assert_eq!(ui.cx.opened_url(), None);
+    assert!(named(&ui, "Docs").is_none(), "nothing is added");
 
     choose(&mut ui, NONE_WAY);
     assert!(!ui.has("mcp-refused"));
@@ -284,7 +281,13 @@ fn a_new_server_with_no_sign_in_says_so_in_the_panel_it_was_typed_in_and_is_adde
     let docs = named(&ui, "Docs").unwrap();
     assert_eq!((docs.url.as_str(), docs.auth), (open.server().as_str(), ToolServerAuth::Neither));
 
-    refused_as_it_was_typed(&mut ui, "Runbooks", &registered, &only_registered);
+    fill_in(&mut ui, "Runbooks", registered.server().as_str());
+    ui.click("mcp-panel-go");
+    ui.wait("the registered client prompt", |ui| ui.has("oauth-client"));
+    assert!(ui.off("oauth-confirm"));
+    assert_eq!(ui.cx.opened_url(), None);
+    assert!(named(&ui, "Runbooks").is_none());
+    ui.click("oauth-back");
 
     choose(&mut ui, KEY_WAY);
     ui.paste_text("a-made-up-key");
@@ -297,28 +300,24 @@ fn a_new_server_with_no_sign_in_says_so_in_the_panel_it_was_typed_in_and_is_adde
 }
 
 #[gpui_kit::test]
-fn a_saved_server_without_a_sign_in_offers_edit_instead_of_retry(cx: &mut TestAppContext) {
+fn a_saved_server_that_cannot_sign_in_offers_review_or_edit_instead_of_retry(cx: &mut TestAppContext) {
     let registered =
         TestHub::start_tool_server(ToolServerScript { client_documents: false, ..ToolServerScript::default() });
     let open = open_to_anyone();
-    let only_registered = format!(
-        "Roundhouse can't sign in to this server. {}, where it's signed in to, takes only apps registered with it.",
-        registered.issuer_host()
-    );
     let (registered_url, open_url) = (registered.server(), open.server());
     let cases = [
-        (registered_url.as_str(), only_registered.as_str()),
-        (open_url.as_str(), "This server has no sign-in. Anyone who can reach it can use it."),
+        (registered_url.as_str(), "Check the client and permissions before signing in again.", "mcp-review"),
+        (open_url.as_str(), NO_SIGN_IN, "mcp-edit"),
     ];
-    for (url, why) in cases {
+    for (url, why, action) in cases {
         let hub = project_hub();
         let linear = ToolServer {
             url: ToolServerUrl::stored(url.to_string()),
             ..protocol::fixtures::tool_server_needing_sign_in("t-1")
         };
         let id = linear.id.clone();
-        hub.tool_servers().add(&linear);
-        let mut ui = Ui::open_on_six(cx, &hub);
+        hub.tool_servers().add_to(&linear, &hub.projects()[0].id);
+        let mut ui = Ui::open_on(cx, &hub);
         open_settings(&mut ui);
         ui.click("settings-page-project-repo-1");
         ui.click("settings-page-mcp");
@@ -330,7 +329,7 @@ fn a_saved_server_without_a_sign_in_offers_edit_instead_of_retry(cx: &mut TestAp
         ui.click("mcp-sign-in-details");
         assert_eq!(label_of(&mut ui, "mcp-sign-in-reason"), why);
         assert!(!ui.has("mcp-refused") && !ui.has("mcp-way-sign-in") && !ui.has("mcp-try-again"));
-        assert!(ui.on("mcp-edit"));
+        assert!(ui.on(action));
         ui.click("mcp-dismiss");
         assert!(!ui.has("mcp-sign-in-details"));
     }
@@ -344,17 +343,19 @@ fn back_to_setup_stops_the_listener_and_restores_the_form(cx: &mut TestAppContex
     let mut ui = in_servers(cx, &hub);
     fill_in(&mut ui, "Linear", serving.server().as_str());
     ui.click("mcp-panel-go");
-    page_opened(&mut ui, None);
-    let redirect = asked.last("tool_sign_in_start").unwrap()["redirect"].as_str().unwrap().to_string();
+    let redirect = redirect_of(&page_opened(&mut ui, None));
     let parsed = Url::parse(&redirect).unwrap();
     let at = (parsed.host_str().unwrap().to_string(), parsed.port().unwrap());
 
     ui.click_label("More for Linear");
     ui.click_menu_item("Back to setup");
+    assert!(ui.on("oauth-confirm"));
+    ui.click("oauth-back");
     assert!(ui.on("mcp-panel-go") && !ui.has("mcp-open-page"));
     ui.click("mcp-cancel");
+    assert!(!ui.has("mcp-panel"));
     wait_until("the listener to stop", || std::net::TcpStream::connect(&at).is_err());
-    ui.wait("the hub to be told to cancel", |_| asked.count("tool_sign_in_cancel") == 1);
+    ui.wait("the hub to be told to cancel", |_| asked.count("McpOAuth.cancel") == 1);
     assert!(ui.on("mcp-add"));
 }
 
@@ -379,9 +380,7 @@ fn a_server_that_needs_it_is_signed_in_to_again_from_its_menu_and_a_failure_is_t
 
     let page = page_opened(&mut ui, None);
     sent_back_to(&serving, &page).follow();
-    ui.wait("the warning", |ui| ui.has("mcp-sign-in-details"));
-    ui.click("mcp-sign-in-details");
-    assert_eq!(label_of(&mut ui, "mcp-sign-in-reason"), "Couldn't sign in: the sign-in was refused");
+    declined(&mut ui);
     serving.change(|script| script.person = ToolServerPerson::Approves);
     ui.click("mcp-try-again");
     let again = page_opened(&mut ui, Some(&page));

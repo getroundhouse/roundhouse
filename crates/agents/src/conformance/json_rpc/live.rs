@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use parking_lot::Mutex;
 use protocol::capability::conversation::Start;
 use protocol::event::EventBody;
-use protocol::model::{AgentSessionId, RunId};
+use protocol::model::{AgentConversationId, RunId};
 use tokio::sync::mpsc;
 
 use super::agent::{JsonRpcAgent, spec};
@@ -104,7 +104,7 @@ struct RealCli {
     env: Vec<(String, String)>,
     scenario: &'static Scenario,
     against: Against,
-    conversation: Arc<Mutex<Option<AgentSessionId>>>,
+    conversation: Arc<Mutex<Option<AgentConversationId>>>,
     tap: Tap,
 }
 
@@ -127,8 +127,8 @@ impl Launcher for RealCli {
         let conversation = self.conversation.clone();
         tokio::spawn(async move {
             while let Some(item) = receiver.recv().await {
-                if let AgentOutput::Event { body: EventBody::AgentInit { agent_session_id, .. }, .. } = &item {
-                    (*conversation.lock()).clone_from(agent_session_id);
+                if let AgentOutput::Event { body: EventBody::AgentInit { agent_conversation_id, .. }, .. } = &item {
+                    (*conversation.lock()).clone_from(agent_conversation_id);
                 }
                 if output.send(item).await.is_err() {
                     break;

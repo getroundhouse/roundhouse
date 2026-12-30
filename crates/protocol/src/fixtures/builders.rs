@@ -1,60 +1,13 @@
 use crate::capability::Capabilities;
 use crate::capability::approvals::{AfterDenial, ApprovalMode, Asks, Decision, Remember, Request};
 use crate::capability::asking::{Choose, PlanContext, Question, QuestionOption, TypedAnswer};
-use crate::capability::settings::Effort;
-use crate::event::{About, EventBody, FailureKind, RequestFailure, SessionEvent, TurnOutcome};
+use crate::event::{About, ChatEvent, EventBody, FailureKind, RequestFailure, TurnOutcome};
 use crate::model::{
-    Account, AccountDefault, AccountId, AgentKind, AgentSessionId, ApprovalId, BranchName, ChildStatus, ChildWorktree,
-    Draft, GithubAccount, GithubApp, GithubAppId, GithubLoginKind, GithubSignIn, GithubSignInStatus, GithubUserId,
-    GithubUserNumber, HeldGithubLogin, Interaction, InteractionMode, MadeBy, ModelName, Place, Rev, Seq, Session,
-    SessionStatus, SetupStatus, StartedBy, Subagent, SubagentId, SubagentStatus, TitleSource, Workspace,
-    WorkspaceStatus,
+    Account, AccountDefault, AccountId, AgentConversationId, AgentKind, ApprovalId, BranchName, ChildStatus,
+    ChildWorktree, GithubAccount, GithubApp, GithubAppId, GithubLoginKind, GithubSignIn, GithubSignInStatus,
+    GithubUserId, GithubUserNumber, HeldGithubLogin, InteractionMode, MadeBy, Place, Rev, Seq, SetupStatus, StartedBy,
+    Subagent, SubagentId, SubagentStatus, TitleSource, Workspace, WorkspaceStatus,
 };
-
-/// A session in the workspace `w`, idle with nothing in its log. Its agent is Claude, running Opus with full access at
-/// extra-high effort, as a chat that names none of them does.
-pub fn session(id: &str) -> Session {
-    Session {
-        speed: crate::capability::settings::Speed::Standard,
-        composer: None,
-        id: id.into(),
-        workspace_id: "w".into(),
-        agent: AgentKind::Claude,
-        agent_capabilities: None,
-        model: ModelName::named("opus"),
-        mode: super::full_access(),
-        effort: Effort::Xhigh,
-        status: SessionStatus::Idle,
-        last_seq: Seq::default(),
-        created_at_ms: 0,
-        started_by: StartedBy::Person,
-        updated_at_ms: 0,
-        title: None,
-        closed_at_ms: None,
-        reply_seq: Seq::default(),
-        reply_outcome: None,
-        turn_started_at_ms: None,
-        user_active_at_ms: None,
-        read_seq: Seq::default(),
-        background_tasks: Vec::new(),
-        follows: Vec::new(),
-        account: None,
-        account_source: None,
-        queued: Vec::new(),
-        queue_held: false,
-        placed_automatically: false,
-        needs_an_account: false,
-        interaction: Interaction::Typing,
-        draft: Draft::default(),
-        decision_draft: None,
-        open_approvals: Vec::new(),
-        untaken: None,
-        agent_opened: None,
-        rev: Rev::default(),
-        title_source: TitleSource::default(),
-        retry: None,
-    }
-}
 
 /// Ready, in the repository `r`, on a branch named for its ID. Its worker runs on this machine and hasn't said where
 /// the worktree is.
@@ -91,7 +44,7 @@ pub fn child_worktree(id: &str) -> ChildWorktree {
         workspace_id: "w".into(),
         path: format!("/ws/.children/w/{id}"),
         branch: BranchName::from(format!("w/{id}")),
-        session_id: "s".into(),
+        chat_id: "s".into(),
         made_by: MadeBy::Agent,
         created_at_ms: 0,
         status: ChildStatus::Ready,
@@ -148,11 +101,11 @@ pub fn github_sign_in(id: &str) -> GithubSignIn {
     }
 }
 
-pub fn event(seq: Seq, body: EventBody) -> SessionEvent {
-    SessionEvent {
+pub fn event(seq: Seq, body: EventBody) -> ChatEvent {
+    ChatEvent {
         timing: None,
         answered_by: None,
-        session_id: "s".into(),
+        chat_id: "s".into(),
         seq,
         ts_ms: 0,
         run: None,
@@ -164,11 +117,11 @@ pub fn event(seq: Seq, body: EventBody) -> SessionEvent {
     }
 }
 
-pub fn conversation_opened(id: AgentSessionId) -> EventBody {
+pub fn conversation_opened(id: AgentConversationId) -> EventBody {
     EventBody::AgentInit {
         launch_only: true,
         recovered: false,
-        agent_session_id: Some(id),
+        agent_conversation_id: Some(id),
         model: None,
         cwd: None,
         mode: None,
@@ -180,7 +133,7 @@ pub fn turn_init(mode: Option<ApprovalMode>) -> EventBody {
     EventBody::AgentInit {
         launch_only: false,
         recovered: false,
-        agent_session_id: None,
+        agent_conversation_id: None,
         model: None,
         cwd: None,
         mode,
@@ -232,7 +185,7 @@ pub fn subagent_started(call: &str, in_background: bool) -> EventBody {
 
 pub fn subagent(call: &str) -> Subagent {
     Subagent {
-        session_id: "s".into(),
+        chat_id: "s".into(),
         id: call.into(),
         call: call.into(),
         kind: None,

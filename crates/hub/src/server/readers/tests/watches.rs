@@ -153,17 +153,17 @@ async fn continuous_writing_shares_deliveries_with_history() {
     let events: Vec<_> = (1..=INITIAL_ITEMS).map(|n| (i64::from(n), text(&n.to_string(), "earlier"))).collect();
     hub.store().seed_events(&document().chat, &events).unwrap();
     let run = RunId::new(1);
-    let chat = the_chat(&hub).await;
+    let transcript = hub.transcript(&document().chat).await.unwrap();
     let client = hub.updates.clients.connection();
     let (service, _revoke) = revocable_service(hub, &client);
-    writes(&chat, writing(run, "now"));
+    writes(&transcript, writing(run, "now"));
     let (opening, mut source) = open(&service, Window::LATEST, None).await;
     assert_eq!(opening.writing.unwrap().tail, writing(run, "now"));
 
     let mut saved = 0;
     for n in 0..INITIAL_ITEMS {
         let tail = writing(run, &format!("now {n}"));
-        writes(&chat, tail.clone());
+        writes(&transcript, tail.clone());
         let delta = next(&mut source).await;
         let (count, current, complete) = match delta.change {
             Change::Writing(current) => {
@@ -281,21 +281,22 @@ async fn a_reader_away_from_the_end_hears_status_but_skips_other_writing_and_hid
     let hub = hub_in(dir.path());
     hub.store().seed_events(&document().chat, &[(1, text("first", "first"))]).unwrap();
     let run = RunId::new(1);
+    let transcript = hub.transcript(&document().chat).await.unwrap();
     let chat = the_chat(&hub).await;
     let client = hub.updates.clients.connection();
     let (service, _revoke) = revocable_service(hub, &client);
     let (_, mut source) = open(&service, anchor(1), None).await;
     assert!(matches!(next(&mut source).await.change, Change::Replace { .. }));
 
-    writes(&chat, writing(run, "away"));
+    writes(&transcript, writing(run, "away"));
     let hidden = logs(&chat, within("child", text("child", "elsewhere"))).await;
     let change = tokio::time::timeout(WAIT, source.next()).await.unwrap().unwrap();
     assert!(matches!(change,Delivery::Progress(seq) if seq == hidden.seq.get()));
 
     let retrying = Retrying { run: Some(run), attempt: 2, of: None, status: None, delay_ms: None };
-    writes(&chat, Tail { retrying: Some(retrying), ..writing(run, "away") });
+    writes(&transcript, Tail { retrying: Some(retrying), ..writing(run, "away") });
     let Change::Writing(Some(writing)) = next(&mut source).await.change else { panic!() };
     assert_eq!(writing.tail, Tail { retrying: Some(retrying), ..Tail::default() });
-    writes(&chat, Tail::default());
+    writes(&transcript, Tail::default());
     assert_eq!(next(&mut source).await.change, Change::Writing(None));
 }

@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use protocol::worker::reads::MessageKind;
 
 use super::loading::Loaded;
@@ -11,7 +11,7 @@ use super::loading::Loaded;
 /// One message as a search reads it, from here or straight from the log.
 #[derive(Clone, Copy)]
 pub(super) struct Entry<'a> {
-    pub chat: &'a SessionId,
+    pub chat: &'a ChatId,
     /// Stands for the chat for as long as the corpus lasts, whether or not it could hold the message.
     pub chat_slot: usize,
     pub seq: Seq,
@@ -36,8 +36,8 @@ pub(super) struct Corpus {
     /// Index rows this build doesn't read as messages, so no search reads them twice.
     unreadable: HashSet<i64>,
     records: Vec<Record>,
-    chats: Vec<SessionId>,
-    slots: HashMap<SessionId, usize>,
+    chats: Vec<ChatId>,
+    slots: HashMap<ChatId, usize>,
     text: String,
     /// Offsets are 32 bits. A message that would end past this isn't kept, and each search reads it from the log.
     most_text: u32,
@@ -128,7 +128,7 @@ impl Corpus {
         Some(entry)
     }
 
-    fn slot(&mut self, chat: &SessionId) -> usize {
+    fn slot(&mut self, chat: &ChatId) -> usize {
         if let Some(slot) = self.slots.get(chat) {
             return *slot;
         }

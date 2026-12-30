@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use client_core::session_log::Position;
+use client_core::transcript_log::Position;
 use client_ui::CardLocation;
 use client_ui::goals::{Action, Bar, Blocked, above_composer};
 use gpui_kit::component::v_flex;

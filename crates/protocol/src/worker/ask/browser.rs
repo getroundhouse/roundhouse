@@ -4,7 +4,7 @@ use crate::attachment::MediaType;
 use crate::model::AskKey;
 
 /// A call to one of the `browser` server's tools, which the hub answers in the tab of the chat that called, in the
-/// session of the workspace the worker is for. Nothing in it names a workspace or a session, so a worker can't reach
+/// chat of the workspace the worker is for. Nothing in it names a workspace or a chat, so a worker can't reach
 /// another workspace's. A call that changes something carries a `key`, and asked again with it, the hub answers with
 /// what the first did rather than doing it again.
 #[rrpc::message]

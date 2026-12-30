@@ -13,12 +13,12 @@ use protocol::model::Seq;
 
 use super::links::{append, verify_replay};
 use crate::store::OneValue;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 #[test]
 fn settlements_move_only_prompts_and_replay_keeps_the_same_order_and_identity() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let order = || {
         store
             .reader
@@ -54,7 +54,7 @@ fn settlements_move_only_prompts_and_replay_keeps_the_same_order_and_identity() 
 #[test]
 fn a_prompt_nobody_answered_for_stays_where_it_was_sent_and_says_so() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     for body in [
         user_prompt("first"),
         taken(Seq::FIRST),
@@ -77,7 +77,7 @@ fn a_prompt_nobody_answered_for_stays_where_it_was_sent_and_says_so() {
 #[test]
 fn diagnostics_keeps_the_recording_history_when_the_conversation_moves_prompts() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let doc = Document { chat: "s".into(), child: None };
     let mut claims = Capabilities::default();
     claims.account.credential_requests = Some(CredentialRequests::default());

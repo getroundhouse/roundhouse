@@ -65,7 +65,7 @@ impl ChatView {
     }
 
     fn dictated_within(&self) -> dictation_ui::Within {
-        let chat = self.session().map(ToString::to_string);
+        let chat = self.chat().map(ToString::to_string);
         dictation_ui::Within { workspace: Some(self.workspace.id.to_string()), chat, said_out_loud: false }
     }
 
@@ -109,7 +109,7 @@ impl ChatView {
 
     pub(super) fn dictation_follows_the_composer(&mut self, cx: &mut Context<Self>) {
         let question = self.shown.as_ref().is_some_and(|shown| shown.transcript.read(cx).question().is_some());
-        let shows = self.shown.is_some() && !question && !self.read.behind_drawer && !self.over.in_front();
+        let shows = self.draft_ready() && !question && !self.read.behind_drawer && !self.over.in_front();
         self.composer.dictation.update(cx, |field, cx| field.set_enabled(shows, cx));
     }
 
@@ -118,7 +118,7 @@ impl ChatView {
     }
 
     fn microphone_does(&self, cx: &App) -> Option<Microphone> {
-        if self.shown.is_none() || !dictating::runs_here(cx) {
+        if !self.draft_ready() || !dictating::runs_here(cx) {
             return None;
         }
         match settings::get(cx).dictation {

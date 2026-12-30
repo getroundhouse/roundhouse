@@ -107,7 +107,7 @@ fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
     hub.keep_alive(hub.hub().hold_request());
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, protocol::model::SessionStatus::Running, Vec::new());
+    hub.chat(&workspace, test_hub::Turn::Working, Vec::new());
     let asked = hub.asked();
     let mut ui = Ui::open_on(cx, &hub);
 

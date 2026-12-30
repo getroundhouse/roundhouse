@@ -10,7 +10,7 @@ use protocol::model::{
 use super::keepers::Unkept;
 use super::kept::Table;
 pub(crate) use super::kind::{Form, Kind};
-pub(crate) use super::subjects::{GoesWith, SessionKey, WaitKey};
+pub(crate) use super::subjects::{ChatKey, GoesWith, WaitKey};
 use super::tables::Tables;
 use crate::hub::accounts::say_the_same;
 
@@ -241,118 +241,118 @@ impl Kind for AccountLimits {
     }
 }
 
-pub(crate) struct SessionContext;
+pub(crate) struct ChatContext;
 
-impl Kind for SessionContext {
-    type Of = SessionKey;
+impl Kind for ChatContext {
+    type Of = ChatKey;
     type Value = ContextUsage;
 
     const FORM: Form = Form { table: "session_context", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
-    fn observation(of: &SessionKey, context: Observed<ContextUsage>, rev: Rev) -> Option<Observation> {
-        Some(Observation::SessionContext { session_id: of.session_id.clone(), context, rev })
+    fn observation(of: &ChatKey, context: Observed<ContextUsage>, rev: Rev) -> Option<Observation> {
+        Some(Observation::ChatContext { chat_id: of.chat_id.clone(), context, rev })
     }
 
-    fn key(of: &SessionKey) -> Option<ObservationKey> {
-        Some(ObservationKey::SessionContext { session_id: of.session_id.clone() })
+    fn key(of: &ChatKey) -> Option<ObservationKey> {
+        Some(ObservationKey::ChatContext { chat_id: of.chat_id.clone() })
     }
 
     fn table(tables: &mut Tables) -> &mut Table<Self> {
-        &mut tables.session_context
+        &mut tables.chat_context
     }
 }
 
-pub(crate) struct SessionGoal;
+pub(crate) struct ChatGoal;
 
-impl Kind for SessionGoal {
-    type Of = SessionKey;
+impl Kind for ChatGoal {
+    type Of = ChatKey;
     type Value = Option<protocol::capability::turns::Goal>;
 
     const FORM: Form = Form { table: "session_goal", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
     fn observation(
-        of: &SessionKey,
+        of: &ChatKey,
         goal: Observed<Option<protocol::capability::turns::Goal>>,
         rev: Rev,
     ) -> Option<Observation> {
-        Some(Observation::SessionGoal { session_id: of.session_id.clone(), goal, rev })
+        Some(Observation::ChatGoal { chat_id: of.chat_id.clone(), goal, rev })
     }
 
-    fn key(of: &SessionKey) -> Option<ObservationKey> {
-        Some(ObservationKey::SessionGoal { session_id: of.session_id.clone() })
+    fn key(of: &ChatKey) -> Option<ObservationKey> {
+        Some(ObservationKey::ChatGoal { chat_id: of.chat_id.clone() })
     }
 
     fn table(tables: &mut Tables) -> &mut Table<Self> {
-        &mut tables.session_goal
+        &mut tables.chat_goal
     }
 }
 
-pub(crate) struct SessionTodos;
+pub(crate) struct ChatTodos;
 
-impl Kind for SessionTodos {
-    type Of = SessionKey;
+impl Kind for ChatTodos {
+    type Of = ChatKey;
     type Value = TodoList;
 
     const FORM: Form = Form { table: "session_todos", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
-    fn observation(of: &SessionKey, todos: Observed<TodoList>, rev: Rev) -> Option<Observation> {
-        Some(Observation::SessionTodos { session_id: of.session_id.clone(), todos, rev })
+    fn observation(of: &ChatKey, todos: Observed<TodoList>, rev: Rev) -> Option<Observation> {
+        Some(Observation::ChatTodos { chat_id: of.chat_id.clone(), todos, rev })
     }
 
-    fn key(of: &SessionKey) -> Option<ObservationKey> {
-        Some(ObservationKey::SessionTodos { session_id: of.session_id.clone() })
+    fn key(of: &ChatKey) -> Option<ObservationKey> {
+        Some(ObservationKey::ChatTodos { chat_id: of.chat_id.clone() })
     }
 
     fn table(tables: &mut Tables) -> &mut Table<Self> {
-        &mut tables.session_todos
+        &mut tables.chat_todos
     }
 }
 
 /// Gone as its run ends and as another starts.
-pub(crate) struct SessionToolServers;
+pub(crate) struct ChatToolServers;
 
-impl Kind for SessionToolServers {
-    type Of = SessionKey;
+impl Kind for ChatToolServers {
+    type Of = ChatKey;
     type Value = Vec<ToolServerState>;
 
     const FORM: Form = Form { table: "session_tool_servers", version: 1 };
     const UNKEPT: Unkept = Unkept::Gone;
 
-    fn observation(of: &SessionKey, servers: Observed<Self::Value>, rev: Rev) -> Option<Observation> {
-        Some(Observation::SessionToolServers { session_id: of.session_id.clone(), servers, rev })
+    fn observation(of: &ChatKey, servers: Observed<Self::Value>, rev: Rev) -> Option<Observation> {
+        Some(Observation::ChatToolServers { chat_id: of.chat_id.clone(), servers, rev })
     }
 
-    fn key(of: &SessionKey) -> Option<ObservationKey> {
-        Some(ObservationKey::SessionToolServers { session_id: of.session_id.clone() })
+    fn key(of: &ChatKey) -> Option<ObservationKey> {
+        Some(ObservationKey::ChatToolServers { chat_id: of.chat_id.clone() })
     }
 
     fn table(tables: &mut Tables) -> &mut Table<Self> {
-        &mut tables.session_tool_servers
+        &mut tables.chat_tool_servers
     }
 }
 
-pub(crate) struct SessionCache;
+pub(crate) struct ChatCache;
 
-impl Kind for SessionCache {
-    type Of = SessionKey;
+impl Kind for ChatCache {
+    type Of = ChatKey;
     type Value = ConversationCache;
 
     const FORM: Form = Form { table: "session_cache", version: 1 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
-    fn observation(of: &SessionKey, cache: Observed<ConversationCache>, rev: Rev) -> Option<Observation> {
-        Some(Observation::SessionCache { session_id: of.session_id.clone(), cache, rev })
+    fn observation(of: &ChatKey, cache: Observed<ConversationCache>, rev: Rev) -> Option<Observation> {
+        Some(Observation::ChatCache { chat_id: of.chat_id.clone(), cache, rev })
     }
 
-    fn key(of: &SessionKey) -> Option<ObservationKey> {
-        Some(ObservationKey::SessionCache { session_id: of.session_id.clone() })
+    fn key(of: &ChatKey) -> Option<ObservationKey> {
+        Some(ObservationKey::ChatCache { chat_id: of.chat_id.clone() })
     }
 
     fn table(tables: &mut Tables) -> &mut Table<Self> {
-        &mut tables.session_cache
+        &mut tables.chat_cache
     }
 }
 
@@ -366,11 +366,11 @@ impl Kind for WaitRead {
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
     fn observation(of: &WaitKey, read: Observed<Self::Value>, rev: Rev) -> Option<Observation> {
-        Some(Observation::WaitRead { session_id: of.session_id.clone(), wait: of.wait.clone(), read, rev })
+        Some(Observation::WaitRead { chat_id: of.chat_id.clone(), wait: of.wait.clone(), read, rev })
     }
 
     fn key(of: &WaitKey) -> Option<ObservationKey> {
-        Some(ObservationKey::WaitRead { session_id: of.session_id.clone(), wait: of.wait.clone() })
+        Some(ObservationKey::WaitRead { chat_id: of.chat_id.clone(), wait: of.wait.clone() })
     }
 
     fn table(tables: &mut Tables) -> &mut Table<Self> {

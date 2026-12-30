@@ -6,10 +6,10 @@ use protocol::client::reader::Matches;
 use protocol::event::EventBody;
 use protocol::fixtures::events::{command, taken, text, typed_result, user_prompt};
 use protocol::fixtures::{self, command_output};
-use protocol::model::{RunId, Seq, SessionId};
+use protocol::model::{ChatId, RunId, Seq};
 
 use super::super::seeding::RAW;
-use crate::store::tests::{open_in, store_with_session};
+use crate::store::tests::{open_in, store_with_chat};
 use crate::store::{OneValue, Places, StoreError};
 
 fn result(output: &str) -> EventBody {
@@ -19,8 +19,8 @@ fn result(output: &str) -> EventBody {
 #[test]
 fn a_fold_and_a_passage_across_chunks_need_only_the_short_body_and_the_requested_bytes() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let start = "a".repeat(95);
     let output = format!("{start}🌱{}🌱tailtoken", "b".repeat(65535 - 99));
     let mut body = result(&output);
@@ -74,8 +74,8 @@ fn a_fold_and_a_passage_across_chunks_need_only_the_short_body_and_the_requested
 #[test]
 fn a_chunk_failure_rolls_back_the_append_and_missing_output_fails_full_reads() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let body = result(&"a".repeat(131_073));
     let count =
         || store.reader.lock().query_row("SELECT count(*) FROM command_output", [], OneValue::read::<usize>).unwrap();
@@ -104,8 +104,8 @@ fn a_chunk_failure_rolls_back_the_append_and_missing_output_fails_full_reads() {
 #[test]
 fn recent_work_applies_the_original_size_limit_before_counting_the_last_256_events() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let id = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let id = ChatId::from("s");
     let fits = 512 * 1024 - serde_json::to_vec(&result("")).unwrap().len();
     let mut batch = vec![
         (1, user_prompt("run")),
@@ -130,8 +130,8 @@ proptest! {
     #[test]
     fn replacing_seeded_output_preserves_the_event_and_removes_old_chunks(n in 1..=17000usize, suffix in ".{0,32}") {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
-        let id = SessionId::from("s");
+        let store = store_with_chat(dir.path());
+        let id = ChatId::from("s");
         let seq = Seq::new(1);
         store.seed_events(&id, &[(1, result(&"a".repeat(65537)))]).unwrap();
         for output in [format!("{}{suffix}", "🌱\n\"".repeat(n)), "a".repeat(4096)] {
@@ -152,14 +152,14 @@ fn migration_preserves_mixed_blocks_and_the_original_json_budget() {
     use crate::store::schema::BEFORE_REPOSITORIES;
 
     let dir = tempfile::tempdir().unwrap();
-    let id = SessionId::from("s");
+    let id = ChatId::from("s");
     let mut body = text("m", "progress");
     let EventBody::Assistant { blocks, .. } = &mut body else { unreachable!() };
     for (call, length) in [("a", 4096), ("b", 4097), ("c", 70000)] {
         blocks.push(fixtures::typed_result(call, command_output(&"x".repeat(length), Some(0), Ended::Exited), false));
     }
     let original = serde_json::to_string_pretty(&body).unwrap();
-    let mode = serde_json::to_string(&crate::store::tests::idle_session(1).session.mode).unwrap();
+    let mode = serde_json::to_string(&protocol::fixtures::full_access()).unwrap();
     let rows = format!(
         "INSERT INTO sessions (id,workspace_id,agent,model,mode,effort,status,created_at_ms,updated_at_ms,last_seq)
             VALUES ('s','w','claude','sonnet','{mode}','high','idle',0,0,2);

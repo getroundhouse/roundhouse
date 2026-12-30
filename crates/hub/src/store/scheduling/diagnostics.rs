@@ -8,9 +8,9 @@ use super::Schedule;
 
 impl Store {
     pub(crate) fn log_diagnostic(&self, chat: &mut Schedule, run: RunId, fact: Report) -> Result<(), StoreError> {
-        chat.change(self, |tx, session, now, _| {
+        chat.change(self, |tx, chat, now, _| {
             let body = EventBody::Diagnostic { fact: Box::new(fact) };
-            insert_scheduled(tx, session, now, Some(run), &body, None).map(drop)
+            insert_scheduled(tx, chat, now, Some(run), &body, None).map(drop)
         })
     }
 }

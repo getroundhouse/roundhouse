@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicI64, AtomicU16, AtomicUsize, Ordering};
 
-use protocol::model::{PORTS_PER_WORKSPACE, ProjectId, SessionId, TerminalId, WorkspaceId};
+use protocol::model::{ChatId, PORTS_PER_WORKSPACE, ProjectId, TerminalId, WorkspaceId};
 
 use crate::builder::{RECORD_GAP_MS, START_MS};
 
@@ -35,14 +35,14 @@ impl Chosen {
         (WorkspaceId::from(format!("ws-{}", before + 1)), FIRST_PORT + PORTS_PER_WORKSPACE * before)
     }
 
-    pub(crate) fn chat(&self) -> SessionId {
-        SessionId::from(format!("chat-{}", self.chats.fetch_add(1, Ordering::Relaxed) + 1))
+    pub(crate) fn chat(&self) -> ChatId {
+        ChatId::from(format!("chat-{}", self.chats.fetch_add(1, Ordering::Relaxed) + 1))
     }
 
     /// The chat [`Chosen::chat`] chose last.
-    pub(crate) fn last_chat(&self) -> Option<SessionId> {
+    pub(crate) fn last_chat(&self) -> Option<ChatId> {
         let chats = self.chats.load(Ordering::Relaxed);
-        (chats > 0).then(|| SessionId::from(format!("chat-{chats}")))
+        (chats > 0).then(|| ChatId::from(format!("chat-{chats}")))
     }
 
     pub(crate) fn terminal(&self) -> TerminalId {

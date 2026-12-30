@@ -11,7 +11,7 @@ fn an_initialization_that_said_its_run_s_claims_still_reads() {
     let read: EventBody = serde_json::from_value(stored).unwrap();
 
     assert_eq!(read.claims(), None);
-    let EventBody::AgentInit { agent_session_id: Some(id), model: Some(model), launch_only, .. } = &read else {
+    let EventBody::AgentInit { agent_conversation_id: Some(id), model: Some(model), launch_only, .. } = &read else {
         panic!("{read:?}")
     };
     assert!(!launch_only, "older workers implied a turn");

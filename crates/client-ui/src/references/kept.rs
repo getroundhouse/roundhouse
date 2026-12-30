@@ -5,7 +5,7 @@ use client_core::{ChipKey, ChipView, RecordsFeed};
 use gpui_kit::{App, ElementId};
 use parking_lot::Mutex;
 use protocol::link::Link;
-use protocol::model::{Observed, PullRequestNumber, ReferenceAsk, ReferenceSaid, WorkspaceId};
+use protocol::model::{ChatId, Observed, PullRequestNumber, ReferenceAsk, ReferenceSaid, WorkspaceId};
 
 use super::book::Book;
 use super::roundhouse::Resolved;
@@ -139,7 +139,9 @@ impl<W: Waiter> Links<W> {
 
     /// Tells what drew each that changed once the update this is called in is done, since what drew it may be in it.
     pub fn records_changed(&self, records: &Snapshot, cx: &mut App) {
-        let earlier = self.0.heard_from.lock().replace(records.clone());
+        let mut heard = records.clone();
+        heard.release_directory();
+        let earlier = self.0.heard_from.lock().replace(heard);
         let since = earlier.as_ref().map(|earlier| records.changes_since(earlier));
         let changed = |ask: &ReferenceAsk| since.as_ref().is_none_or(|since| since.reference_said(ask));
         let mut known = self.0.known.lock();
@@ -149,7 +151,18 @@ impl<W: Waiter> Links<W> {
                 drawers.push(drawer);
             }
         }
+        let targets = known
+            .local
+            .shown
+            .iter()
+            .any(|link| matches!(link, Link::Proposal(_)))
+            .then(|| chats(&known.local.shown, records));
         drop(known);
+        if let Some(targets) = targets
+            && let Some(view) = &*self.0.chips.lock()
+        {
+            view.show_chats(targets);
+        }
         if drawers.is_empty() {
             return;
         }
@@ -181,8 +194,8 @@ impl<W: Waiter> Links<W> {
             (again, hides)
         };
         // Apart from the book's lock, as hearing from the hub takes them the other way round.
-        if hides && let Some(view) = &*self.0.chips.lock() {
-            view.show(Vec::new());
+        if hides {
+            self.0.chips.lock().take();
         }
         again
     }
@@ -199,23 +212,38 @@ impl<W: Waiter> Links<W> {
                 return;
             }
             let mut shown: Vec<_> = known.github.shown.iter().cloned().map(ChipKey::Github).collect();
-            shown.extend(known.local.shown.iter().filter_map(|link| {
+            let links = known.local.shown.clone();
+            drop(known);
+            shown.extend(links.iter().filter_map(|link| {
                 if let Link::Proposal(id) = link { Some(ChipKey::Proposal(id.clone())) } else { None }
             }));
-            drop(known);
             let mut chips = references.0.chips.lock();
-            if chips.is_none() && !shown.is_empty() {
-                *chips = references.0.records.lock().as_ref().map(|records| records.chips().view());
+            if shown.is_empty() && !links.iter().any(|link| matches!(link, Link::Chat(_))) {
+                chips.take();
+                return;
             }
-            if let Some(view) = &*chips {
-                view.show(shown);
-            }
+            let records = references.0.records.lock();
+            let Some(feed) = records.as_ref() else { return };
+            let view = chips.get_or_insert_with(|| feed.chips().view());
+            view.show(shown);
+            view.show_chats(chats(&links, &feed.snapshot()));
         });
     }
 
     fn snapshot(&self) -> Option<Snapshot> {
         self.0.records.lock().as_ref().map(RecordsFeed::snapshot)
     }
+}
+
+fn chats(links: &[Link], records: &Snapshot) -> Vec<ChatId> {
+    links
+        .iter()
+        .filter_map(|link| match link {
+            Link::Chat(id) => Some(id.clone()),
+            Link::Proposal(id) => Some(records.proposal_listing(id)?.summary.as_ref()?.chat_id.clone()),
+            Link::Workspace(_) | Link::Project(_) => None,
+        })
+        .collect()
 }
 
 /// One of a kind this build doesn't know is `None` too, as [`ReferenceSaid::Unknown`] says, and what's drawn keeps what

@@ -6,9 +6,9 @@ use protocol::event::{
 };
 use protocol::fixtures::events::user_prompt;
 use protocol::fixtures::{conversation_opened, request_failed, turn_ended};
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 
-use super::super::super::tests::store_with_session;
+use super::super::super::tests::store_with_chat;
 use super::super::again_on;
 use super::earlier::refused;
 
@@ -43,8 +43,8 @@ fn picks_up_by_itself() -> Vec<EventBody> {
 /// Each failure the agent reported, by its place in the log.
 fn agains(bodies: Vec<EventBody>) -> Vec<(u64, Option<Again>)> {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let chat = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let chat = ChatId::from("s");
     let mut said = Vec::new();
     for (mut body, seq) in bodies.into_iter().zip(1u64..) {
         if let EventBody::RequestFailed { subagent: None, failure, again, .. } = &mut body {

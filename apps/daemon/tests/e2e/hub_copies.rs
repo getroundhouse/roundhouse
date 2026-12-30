@@ -11,8 +11,6 @@ use protocol::paths::{DaemonFiles, Paths};
 #[cfg(target_os = "macos")]
 use crate::finding_a_hub::command_line;
 use crate::support::TestDaemon;
-#[cfg(target_os = "macos")]
-use crate::support::wait_for_turn_end;
 use crate::worker_launching::Local;
 
 /// Every update leaves a copy behind, so a client that starts a hub removes those nothing runs from, once they're old
@@ -74,9 +72,8 @@ fn a_build_that_ships_a_bundle_runs_its_hub_and_its_workers_from_its_copy_of_the
     let hub = command_line(client.hub_status().unwrap().pid);
     assert!(hub.starts_with(&format!("{} hub", copy.program().display())), "{hub}");
 
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:from a bundle", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:from a bundle");
     let worker = command_line(daemon.worker_pid());
     // A hub names the program its workers run from with every link in its path followed.
     let program = std::fs::canonicalize(copy.worker()).unwrap();

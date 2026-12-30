@@ -4,16 +4,21 @@
 use std::path::Path;
 
 #[cfg(test)]
-use protocol::model::{Seq, Session};
+use protocol::model::Seq;
 
 mod accounts;
 mod approvals;
 mod archive_after_turn;
 mod attachments;
+mod background;
 mod backup;
 mod builds;
+mod chat_lists;
+mod chat_meta;
+mod control_state;
+mod prompt_queue;
+pub(crate) use chat_lists::Index as WorkspaceIndexReader;
 mod children;
-mod claims;
 pub(crate) mod columns;
 mod comments;
 mod computer_grants;
@@ -62,8 +67,6 @@ mod run_logins;
 mod same_again;
 pub(crate) mod scheduling;
 pub use scheduling::Submitted;
-#[cfg(any(test, feature = "testing"))]
-pub use scheduling::execution_of;
 pub(crate) use scheduling::{Committed, FromWorker, InTheWay, Report, RunLaunch, Schedule};
 mod schema;
 mod search;
@@ -73,10 +76,12 @@ pub(crate) use schema::{
     BEFORE_GITHUB_SET_UP, BEFORE_GITHUB_USERS_OBSERVED, BEFORE_REACH_OBSERVED, BEFORE_SESSION_CACHE_OBSERVED,
     BEFORE_SESSION_CONTEXT_OBSERVED,
 };
+mod chats;
 #[cfg(any(test, feature = "testing"))]
 mod seeding;
+#[cfg(any(test, feature = "testing"))]
+pub use scheduling::ChatSeed;
 mod sent;
-mod sessions;
 mod sidebar;
 mod started_by;
 mod starts;
@@ -98,6 +103,7 @@ pub use accounts::Launched;
 pub(crate) use archive_after_turn::ArchiveAfterTurn;
 pub use attachments::AddedBy;
 pub use backup::copy;
+pub(crate) use chats::{Chat, ChatLogin, Creation, DiagnosticChat, NewChat, PromptTarget};
 pub use comments::Commented;
 pub use error::{BackupError, StoreError};
 pub(crate) use events::{AgentLog, FindView, Loaded, ReaderError};
@@ -111,21 +117,20 @@ pub(crate) use instances::{WorkerAdmission, WorkerScope};
 pub(crate) use logins::{Connected, Connecting, Held, IdFrom};
 pub use made::{Made, MadeByRequest};
 pub use proposals::{AnswerToKeep, NewRevision, Revising, Withdrawing};
-pub use reading::Reading;
 pub(crate) use repos::{AddedProject, Renaming, checked_name};
 pub use repos::{RepoToLink, RepoToRead};
 pub(crate) use run_logins::{LaunchLogin, Placed};
-pub(crate) use sessions::SessionLogin;
 pub use starts::{FilesLetGo, PendingStart, StartRecorded};
 pub(crate) use still_there::Record;
-pub(crate) use titles::TitleTarget;
+pub(crate) use titles::{Renamed, TitleTarget};
 pub use titles::{Retitle, Retitled};
 pub(crate) use tool_servers::{AddingToolServer, Binding, EditingToolServer, InProjects, KnownBy, OAuthClient};
+pub(crate) use workspaces::PollWorkspace;
 pub use workspaces::{Ended, Move, WorkspacePlacement};
 
 mod database;
 use columns::{At, ByColumn, Column, Columns, OneValue, columns};
-pub use database::{Appended, Store, StoredSession, now_ms};
+pub use database::{Appended, Store, now_ms};
 pub(crate) use database::{Scan, later_ms};
 use database::{
     current_rev, json_at, json_from, lock, maybe_text_at, place_column, place_of, required_json_at, rev_of, seq_column,

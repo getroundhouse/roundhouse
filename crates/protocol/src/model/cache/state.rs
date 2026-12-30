@@ -24,6 +24,11 @@ pub enum CacheTtl {
 }
 
 impl CacheTtl {
+    pub(crate) fn warns_at_ms(self, expires: i64) -> Option<i64> {
+        let warn_ms = (self.ms()? / WARN_WITH_TTL_DIVIDED_BY).max(WARN_AT_LEAST_MS);
+        Some(expires.saturating_sub(warn_ms))
+    }
+
     pub fn ms(self) -> Option<i64> {
         match self {
             CacheTtl::FiveMinutes => Some(5 * 60 * 1000),
@@ -56,15 +61,20 @@ pub struct CacheRequest {
     pub first_for_prompt: bool,
 }
 
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct PromptCache {
     /// When the agent's newest request was sent, by the hub's clock.
+    #[n(1)]
     pub used_at_ms: i64,
+    #[n(2)]
     pub ttl: CacheTtl,
     #[serde(default)]
+    #[n(3)]
     pub model: Option<ModelName>,
     /// What the request read from it and wrote to it.
     #[serde(default)]
+    #[n(4)]
     pub tokens: u64,
 }
 
@@ -81,9 +91,7 @@ impl PromptCache {
     }
 
     pub fn warns_at_ms(&self) -> Option<i64> {
-        let ttl = self.ttl.ms()?;
-        let warn_ms = (ttl / WARN_WITH_TTL_DIVIDED_BY).max(WARN_AT_LEAST_MS);
-        Some(self.used_at_ms.saturating_add(ttl).saturating_sub(warn_ms))
+        self.ttl.warns_at_ms(self.expires_at_ms()?)
     }
 
     /// A client passes the time by its own clock, so how long is left is all it works out about the cache, and the rest

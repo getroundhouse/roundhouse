@@ -5,8 +5,7 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::event::EventBody;
 use protocol::frame;
 use protocol::model::{
-    FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, QueuedCompaction, QueuedPrompt,
-    RevisionNumber, SetupStatus,
+    FollowNews, FollowUntil, PromptDrop, PullRequestNumber, QueueRemovalReason, RevisionNumber, SetupStatus,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use serde::Serialize;
@@ -26,50 +25,6 @@ fn log_form() -> Value {
     json!({"id": "a1", "name": "build.log", "media_type": "text/plain", "size_bytes": 3})
 }
 
-/// A session's stored row holds its queue in this form.
-fn older_prompt(id: &str, prompt: Prompt<Attachment>, from: PromptFrom) -> QueuedPrompt {
-    QueuedPrompt { client_msg_id: id.into(), prompt, from, intent: None, compaction: None }
-}
-
-#[test]
-fn a_queued_prompt_keeps_its_intent_when_the_person_edits_another_chats_message() {
-    use protocol::model::{QueueDelivery, QueueIntent};
-
-    let form = json!({
-        "client_msg_id": "m", "text": "edited", "intent": {"origin": "chat", "delivery": "queue"}
-    });
-    let prompt = QueuedPrompt {
-        intent: Some(QueueIntent::chat(QueueDelivery::Queue)),
-        ..older_prompt("m", Prompt::new("edited"), PromptFrom::Person)
-    };
-    keeps_its_json_form(&form, &prompt);
-}
-
-#[test]
-fn a_queued_prompt_on_its_session_s_record_keeps_its_form() {
-    let with_files = json!({"client_msg_id": "m", "text": "why?", "attachments": [log_form()]});
-    keeps_its_json_form(&with_files, &older_prompt("m", Prompt::carrying("why?", vec![log()]), PromptFrom::Person));
-
-    let bare = json!({"client_msg_id": "m", "text": "go"});
-    keeps_its_json_form(&bare, &older_prompt("m", Prompt::new("go"), PromptFrom::Person));
-
-    let answering = json!({"client_msg_id": "m", "text": "I chose B", "from": {"from": "proposal_response", "proposal": "p", "revision": 1}});
-    let from = PromptFrom::ProposalResponse { by: None, proposal: "p".into(), revision: RevisionNumber::FIRST };
-    keeps_its_json_form(&answering, &older_prompt("m", Prompt::new("I chose B"), from));
-
-    let compacting = json!({"client_msg_id": "m", "text": "/compact The API", "compaction": {"keeping": "The API"}});
-    keeps_its_json_form(
-        &compacting,
-        &QueuedPrompt {
-            intent: None,
-            client_msg_id: "m".into(),
-            prompt: Prompt::new("/compact The API"),
-            from: PromptFrom::Person,
-            compaction: Some(QueuedCompaction { keeping: Some("The API".into()) }),
-        },
-    );
-}
-
 #[test]
 fn a_recorded_prompt_keeps_its_form() {
     let recorded = json!({"type": "user_prompt", "client_msg_id": "m", "text": "", "attachments": [log_form()]});
@@ -79,6 +34,13 @@ fn a_recorded_prompt_keeps_its_form() {
         from: PromptFrom::Person,
     };
     keeps_its_json_form(&recorded, &body);
+
+    let mut earlier = recorded;
+    earlier["separate_turn"] = json!(true);
+    assert_eq!(serde_json::from_value::<EventBody>(earlier).unwrap(), body);
+
+    let queued: Prompt<Attachment> = serde_json::from_value(json!({"text": "hi", "separate_turn": true})).unwrap();
+    keeps_its_json_form(&json!({"text": "hi"}), &queued);
 
     let bare = json!({"type": "user_prompt", "client_msg_id": null, "text": "hi"});
     keeps_its_json_form(
@@ -190,7 +152,7 @@ fn the_news_of_a_starts_follow_keeps_its_form() {
             FollowNews::PromptTaken {
                 chat_follow_id: None,
                 workspace: "w-lisbon".into(),
-                session: "s-lisbon".into(),
+                chat: "s-lisbon".into(),
                 setup: SetupStatus::Failed { code: Some(1) },
             },
             json!({"happened": "prompt_taken", "workspace": "w-lisbon", "session": "s-lisbon",
@@ -200,7 +162,7 @@ fn the_news_of_a_starts_follow_keeps_its_form() {
             FollowNews::PromptDropped {
                 chat_follow_id: None,
                 workspace: "w-lisbon".into(),
-                session: None,
+                chat: None,
                 why: PromptDrop::Archived,
             },
             json!({"happened": "prompt_dropped", "workspace": "w-lisbon", "why": "archived"}),
@@ -209,7 +171,7 @@ fn the_news_of_a_starts_follow_keeps_its_form() {
             FollowNews::SettingsRefused {
                 chat_follow_id: None,
                 workspace: "w-lisbon".into(),
-                session: "s-lisbon".into(),
+                chat: "s-lisbon".into(),
                 why: "claude doesn't offer gpt-9 in this project".into(),
             },
             json!({"happened": "settings_refused", "workspace": "w-lisbon", "session": "s-lisbon",
@@ -256,7 +218,7 @@ fn why_a_start_dropped_its_prompt_keeps_its_form() {
         let dropped = FollowNews::PromptDropped {
             chat_follow_id: None,
             workspace: "w-lisbon".into(),
-            session: Some("s-lisbon".into()),
+            chat: Some("s-lisbon".into()),
             why,
         };
         let form = json!({"happened": "prompt_dropped", "workspace": "w-lisbon", "session": "s-lisbon", "why": name});
@@ -264,15 +226,13 @@ fn why_a_start_dropped_its_prompt_keeps_its_form() {
     }
 }
 
-/// As the hub queues the prompt that tells the news, and records it as it's sent. News a newer hub told, of a kind or
-/// with a value this build doesn't know, still reads as news of its follow, in both.
+/// As the hub records a prompt that tells the news. News a newer hub told, of a kind or
+/// with a value this build doesn't know, still reads as news of its follow.
 #[test]
 fn a_prompt_telling_the_news_of_a_follow_keeps_its_form() {
     let gone = json!({"from": "follow", "follow": "f", "news": {"happened": "gone", "pull_request": 7}});
     let from = || PromptFrom::Follow { follow: "f".into(), news: FollowNews::Gone { pull_request: seven() } };
     let text = "#7 is gone from GitHub, which ended roundhouse://follow/f";
-    let queued = json!({"client_msg_id": "m", "text": text, "from": gone});
-    keeps_its_json_form(&queued, &older_prompt("m", Prompt::new(text), from()));
     let recorded = json!({"type": "user_prompt", "client_msg_id": "m", "text": text, "from": gone});
     keeps_its_json_form(
         &recorded,
@@ -290,36 +250,30 @@ fn a_prompt_telling_the_news_of_a_follow_keeps_its_form() {
             FollowNews::PromptDropped {
                 chat_follow_id: None,
                 workspace: "w-lisbon".into(),
-                session: Some("s-lisbon".into()),
+                chat: Some("s-lisbon".into()),
                 why: PromptDrop::Unknown,
             },
         ),
     ];
     for (news, reads_as) in newer {
         let newer = json!({"from": "follow", "follow": "f", "news": news});
-        let queued: QueuedPrompt =
-            serde_json::from_value(json!({"client_msg_id": "m", "text": text, "from": newer})).unwrap();
         let recorded: EventBody =
             serde_json::from_value(json!({"type": "user_prompt", "client_msg_id": "m", "text": text, "from": newer}))
                 .unwrap();
 
         let told = PromptFrom::Follow { follow: "f".into(), news: reads_as };
-        assert_eq!(queued.from, told, "{news} reads, queued");
         let EventBody::UserPrompt { from, .. } = recorded else { panic!("a prompt") };
         assert_eq!(from, told, "{news} reads, recorded");
     }
 }
 
-/// As the hub queues the prompt another chat's agent wrote, under the ID of the follow of the start it was written
-/// for, then records it as it's sent.
+/// As the hub records a prompt from another chat with the ID of the follow that started it.
 #[test]
 fn a_prompt_another_chat_sent_keeps_its_form() {
     let sent_by = json!({"from": "session", "session": "s-split"});
-    let from = || PromptFrom::Session { session: "s-split".into() };
+    let from = || PromptFrom::Chat { chat: "s-split".into() };
     let text = "Move the JSON parser";
 
-    let queued = json!({"client_msg_id": "start:f-1", "text": text, "from": sent_by});
-    keeps_its_json_form(&queued, &older_prompt("start:f-1", Prompt::new(text), from()));
     let recorded = json!({"type": "user_prompt", "client_msg_id": "start:f-1", "text": text, "from": sent_by});
     keeps_its_json_form(
         &recorded,

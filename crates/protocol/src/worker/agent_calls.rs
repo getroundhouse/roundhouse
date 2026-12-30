@@ -13,7 +13,7 @@ use super::{
 };
 use crate::client::ApiError;
 use crate::mcp;
-use crate::model::{RunId, SessionId};
+use crate::model::{ChatId, RunId};
 
 /// The hub answers most calls in seconds, even when it reads GitHub.
 pub const ANSWER_WITHIN: Duration = Duration::from_mins(1);
@@ -29,17 +29,17 @@ pub trait AgentCalls {
     /// A retry with the same key joins the call or gets its result. Never retry `run_on_computer` across a
     /// disconnect. The next hub may have no record of a command that ran.
     #[rpc(timeout = FORWARD_WITHIN)]
-    fn forward_mcp(chat: SessionId, run: RunId, request: ForwardMcp) -> Command<Result<mcp::Response, ApiError>>;
+    fn forward_mcp(chat: ChatId, run: RunId, request: ForwardMcp) -> Command<Result<mcp::Response, ApiError>>;
 
     /// Never send a call that [changes](super::BrowserTool::changes) something again once its answer is lost, since
     /// the page can have moved on.
     #[rpc(timeout = BROWSER_WITHIN)]
-    fn use_browser(chat: SessionId, run: RunId, request: UseBrowser) -> Command<Result<BrowserAnswer, ApiError>>;
+    fn use_browser(chat: ChatId, run: RunId, request: UseBrowser) -> Command<Result<BrowserAnswer, ApiError>>;
 
     /// Safe to send again. The hub renews one refused token once.
     #[rpc(timeout = ANSWER_WITHIN)]
     fn renew_tool_server(
-        chat: SessionId,
+        chat: ChatId,
         run: RunId,
         request: RenewToolServer,
     ) -> Command<Result<ProxiedServer, ApiError>>;
@@ -47,7 +47,7 @@ pub trait AgentCalls {
     /// Safe to send again.
     #[rpc(timeout = ANSWER_WITHIN)]
     fn ask_for_tool_access(
-        chat: SessionId,
+        chat: ChatId,
         run: RunId,
         request: AskForToolAccess,
     ) -> Command<Result<ToolAccess, ApiError>>;
@@ -55,7 +55,7 @@ pub trait AgentCalls {
     /// Safe to send again. `Conflict`, `NotFound` and `Unauthorized` are about the account. With any other error, the
     /// account may still work.
     #[rpc(timeout = ANSWER_WITHIN)]
-    fn renew_agent_login(chat: SessionId, request: RenewAgentLogin) -> Command<Result<RenewedLogin, ApiError>>;
+    fn renew_agent_login(chat: ChatId, request: RenewAgentLogin) -> Command<Result<RenewedLogin, ApiError>>;
 }
 
 impl ForwardMcp {
@@ -85,6 +85,7 @@ mod tests {
 
     fn calling(tool: &str) -> ForwardMcp {
         ForwardMcp {
+            turn: None,
             key: "k-1".into(),
             headers: Headers {
                 version: Said::Value(mcp::VERSION.into()),
@@ -131,13 +132,14 @@ mod tests {
 
         // An older client names the tool only in the body.
         let in_body = |tool: &str| ForwardMcp {
+            turn: None,
             headers: said(),
             body: String::from_utf8(body("tools/call", &json!({"name": tool, "arguments": {}}))).unwrap(),
             ..calling(tool)
         };
         for named in [calling, in_body] {
             assert_eq!(named("get_project").answer_within(), ANSWER_WITHIN);
-            for change in [CONFIGURE_PROJECT, CONFIGURE_HUB, "update_project"] {
+            for change in [CONFIGURE_PROJECT, CONFIGURE_HUB] {
                 assert_eq!(named(change).answer_within(), ANSWER_WITHIN + REVIEW_WITHIN);
             }
         }
@@ -145,7 +147,7 @@ mod tests {
 
     #[test]
     fn every_call_is_attempted_once() {
-        let spec = crate::worker::v7::WorkerToHub::spec();
+        let spec = crate::worker::v8::WorkerToHub::spec();
         for (name, within) in [
             ("AgentCalls.forward_mcp", FORWARD_WITHIN),
             ("AgentCalls.use_browser", BROWSER_WITHIN),

@@ -10,7 +10,7 @@ use crate::client_to_hub::RPC_TIMEOUT;
 use crate::find::NeedleError;
 use crate::find::transcript::TranscriptQuery;
 use crate::model::{
-    ClientMessageId, CompactionLine, Place, PromptFrom, PromptLine, Seq, SessionId, SettledAt, WorkspaceId,
+    ChatId, ClientMessageId, CompactionLine, Place, PromptFrom, PromptLine, Seq, SettledAt, WorkspaceId,
 };
 
 /// Both lists are in recording order at one log boundary. A prompt keeps its original sequence
@@ -19,7 +19,7 @@ use crate::model::{
 #[derive(Debug, PartialEq, Eq)]
 pub struct Outline {
     #[n(1)]
-    pub session: SessionId,
+    pub chat: ChatId,
     #[n(2)]
     pub through: Seq,
     #[n(3)]
@@ -58,11 +58,6 @@ pub enum OutlineChange {
         #[n(2)]
         client_msg_id: ClientMessageId,
     },
-    #[n(5)]
-    TurnEnded {
-        #[n(1)]
-        seq: Seq,
-    },
 }
 
 #[rrpc::message]
@@ -92,11 +87,11 @@ impl Outline {
             || self.compactions.first().is_some_and(|line| line.seq == seq)
     }
 
-    pub fn validate(&self, session: &SessionId, cursor: Option<OutlineCursor>) -> rrpc::Result<()> {
+    pub fn validate(&self, chat: &ChatId, cursor: Option<OutlineCursor>) -> rrpc::Result<()> {
         let from = cursor.map_or(Seq::FIRST, |c| c.from);
         let on_page = |seq: Seq| seq >= from && self.next.is_none_or(|next| seq < next);
         let placed = |seq: Seq, place: Place| place >= Place::FIRST && place.get() <= seq.get() && seq <= self.through;
-        let valid = &self.session == session
+        let valid = &self.chat == chat
             && cursor.is_none_or(|c| c.through == self.through)
             && self.next.is_none_or(|next| next > from && next <= self.through)
             && (cursor.is_none() || self.starts_at(from))
@@ -191,9 +186,14 @@ pub enum PreviewOutcome {
 
 #[rrpc::service]
 pub trait Transcripts {
+    /// Includes questions, proposals, prompt cache readings and tool calls that started chats or workspaces,
+    /// even outside the loaded window.
+    #[subscription]
+    fn related(chat: ChatId) -> Live<super::related_records::Snapshot, super::related_records::Update>;
+
     /// Watch from the first page. Read the remaining pages as snapshots before applying changes.
     #[subscription]
-    fn outline(session: SessionId, cursor: Option<OutlineCursor>) -> Live<OutlineOutcome, Vec<OutlineChange>>;
+    fn outline(chat: ChatId, cursor: Option<OutlineCursor>) -> Live<OutlineOutcome, Vec<OutlineChange>>;
 
     /// One reply holds every workspace or the search fails.
     #[rpc(timeout = SEARCH_TIMEOUT)]
@@ -222,7 +222,7 @@ pub trait Transcripts {
     /// The original request, including one made by a subagent, or None if no request occupies this sequence.
     /// Goes at client protocol 8. An app from before [`Waiting`](super::window::Waiting) asks for each one that way.
     #[rpc(timeout = RPC_TIMEOUT)]
-    fn approval(session: SessionId, seq: Seq) -> Query<Option<Item>>;
+    fn approval(chat: ChatId, seq: Seq) -> Query<Option<Item>>;
 
     /// One finite snapshot. The transport pages its counts after the database read ends.
     #[subscription]
@@ -250,9 +250,9 @@ mod tests {
         let update = PromptLine::new(Seq::new(5), "Gone", 0)
             .placed(Place::new(3))
             .written_by(PromptFrom::Follow { follow: "f".into(), news });
-        let session = SessionId::from("chat");
+        let chat = ChatId::from("chat");
         let outline = Outline {
-            session: session.clone(),
+            chat: chat.clone(),
             through: at.seq,
             prompts: vec![prompt, update],
             compactions: Vec::new(),
@@ -260,19 +260,19 @@ mod tests {
         };
         let mut read: Outline = rrpc::decode(&rrpc::encode(&outline).unwrap()).unwrap();
         assert_eq!(read, outline);
-        read.validate(&session, None).unwrap();
+        read.validate(&chat, None).unwrap();
         assert_eq!(read.validate(&"other".into(), None), Err(rrpc::Error::Malformed));
         let mut cursor = OutlineCursor { from: read.prompts[0].seq(), through: read.through };
-        read.validate(&session, Some(cursor)).unwrap();
+        read.validate(&chat, Some(cursor)).unwrap();
         read.next = Some(cursor.from);
-        assert_eq!(read.validate(&session, Some(cursor)), Err(rrpc::Error::Malformed));
+        assert_eq!(read.validate(&chat, Some(cursor)), Err(rrpc::Error::Malformed));
         read.next = None;
         cursor.from = Seq::FIRST;
-        assert_eq!(read.validate(&session, Some(cursor)), Err(rrpc::Error::Malformed));
+        assert_eq!(read.validate(&chat, Some(cursor)), Err(rrpc::Error::Malformed));
         cursor.from = read.prompts[0].seq();
         cursor.through = Seq::new(7);
-        assert_eq!(read.validate(&session, Some(cursor)), Err(rrpc::Error::Malformed));
+        assert_eq!(read.validate(&chat, Some(cursor)), Err(rrpc::Error::Malformed));
         read.through = Seq::new(5);
-        assert_eq!(read.validate(&session, None), Err(rrpc::Error::Malformed));
+        assert_eq!(read.validate(&chat, None), Err(rrpc::Error::Malformed));
     }
 }

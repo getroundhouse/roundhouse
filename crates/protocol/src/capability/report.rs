@@ -173,10 +173,10 @@ pub enum Progress {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Keeper {
-    /// An event in the session's log.
+    /// An event in the chat's log.
     Log,
-    /// The hub keeps the newest for the session, as an observation or on its record, and announces when it changes.
-    Session,
+    /// The hub keeps the newest for the chat, as an observation or on its record, and announces when it changes.
+    Chat,
     /// The hub keeps the newest on the account's record, since agents in any workspace can run under the account.
     Account,
     /// Kept nowhere, since what it shows is recorded once it's done.
@@ -269,7 +269,7 @@ impl Report {
             | Report::ToolServers { .. }
             | Report::ToolServerDetails { .. }
             | Report::Context { .. }
-            | Report::Cache { .. } => Keeper::Session,
+            | Report::Cache { .. } => Keeper::Chat,
             Report::AccountLimits { .. } | Report::Credits(_) => Keeper::Account,
             Report::ThinkingProgress { .. }
             | Report::CallProgress { .. }

@@ -3,13 +3,12 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
-use protocol::client::sessions::SessionRename;
-use protocol::client::titles::{ChatsClient, RenameOutcome};
+use protocol::client::chats::{ChatRename, ChatsClient};
 use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
 use protocol::event::titles::ChatTitleCheck;
-use protocol::model::{AttachmentId, Seq, Session, SessionId, TitleSource, Workspace};
+use protocol::model::{AttachmentId, ChatId, Seq, TitleSource, Workspace};
 use protocol::prompt::Prompt;
 use protocol::worker::one_off::{CheckTitle, TitleReply};
 use test_worker::WorkerAnswer;
@@ -19,18 +18,18 @@ use crate::hub::Hub;
 use crate::hub::stand_in_workers::{
     Asked, TIMEOUT, a_chat, first_prompt, first_reply, hub_with_stand_in_workers, sends, titling,
 };
-use crate::store::AddedBy;
+use crate::store::{AddedBy, Chat};
 
 /// Until a test says how its worker answers a call for a title, the answer is empty, so it isn't taken for one.
 pub(super) struct Named {
     pub(super) hub: Arc<Hub>,
     pub(super) asked: Arc<Asked>,
     pub(super) made: Workspace,
-    pub(super) chat: Session,
+    pub(super) chat: Chat,
 }
 
 impl Hub {
-    pub(in crate::hub) fn title_events(&self, id: &SessionId) -> Vec<(Seq, ChatTitleCheck)> {
+    pub(in crate::hub) fn title_events(&self, id: &ChatId) -> Vec<(Seq, ChatTitleCheck)> {
         self.store
             .read_events(id, Seq::FIRST, u32::MAX, u64::MAX, false)
             .unwrap()
@@ -83,30 +82,29 @@ impl Named {
         self.calls().into_iter().filter(|c| first_prompt(c).is_none()).collect()
     }
 
-    pub(super) async fn prompt(&self, chat: &SessionId, prompt: Prompt<AttachmentId>) {
+    pub(super) async fn prompt(&self, chat: &ChatId, prompt: Prompt<AttachmentId>) {
         sends(&self.hub, chat, prompt).await;
     }
 
-    pub(super) async fn another_chat(&self) -> Session {
-        let unchanged = protocol::capability::settings::Settings::default();
+    pub(super) async fn another_chat(&self) -> Chat {
         let agent = protocol::model::AgentKind::Claude;
-        self.hub.session_create(self.made.id.clone(), agent, unchanged, None).await.unwrap()
+        crate::hub::stand_in_workers::create_chat(&self.hub, &self.made.id, agent).await
     }
 
     /// An image is only a PNG's signature, which is all the hub looks at.
     pub(super) async fn add(&self, name: &str, media_type: MediaType) -> Attachment {
         let data = if media_type == MediaType::Png { png() } else { b"error at line 42".to_vec() };
-        let (kept_for, id) = (FileFor::Session(self.chat.id.clone()), AttachmentId::from(name.replace('.', "-")));
+        let (kept_for, id) = (FileFor::Chat(self.chat.id.clone()), AttachmentId::from(name.replace('.', "-")));
         let data = AttachmentBytes::new(data);
         self.hub.file_add(kept_for, id, name.into(), media_type, data, AddedBy::Client).await.unwrap()
     }
 
-    pub(super) fn workspace(&self) -> Workspace {
-        self.hub.store.get_workspace(&self.made.id).unwrap()
+    pub(super) fn chat(&self, id: &ChatId) -> crate::store::Chat {
+        self.hub.store.chat(id).unwrap()
     }
 
-    pub(super) fn session(&self, id: &SessionId) -> Session {
-        self.hub.store.get_session(id).unwrap().session
+    pub(super) fn workspace(&self) -> Workspace {
+        self.hub.store.get_workspace(&self.made.id).unwrap()
     }
 
     pub(super) fn calls(&self) -> Vec<CheckTitle> {
@@ -124,8 +122,8 @@ impl Named {
         waiting::task::until(TIMEOUT, made, || self.calls().len() >= count).await;
     }
 
-    pub(super) async fn generated(&self, id: &SessionId) {
-        let titled = || self.session(id).title_source == TitleSource::Generated;
+    pub(super) async fn generated(&self, id: &ChatId) {
+        let titled = || self.chat(id).title_source == TitleSource::Generated;
         waiting::task::until(TIMEOUT, "timed out waiting for the chat's generated title", titled).await;
     }
 }
@@ -141,13 +139,13 @@ impl Named {
         let client = self.hub.seven_for_test("desktop", tokio::runtime::Handle::current());
         let request = WorkspaceRename { id: self.made.id.clone(), title: text.into() };
         let outcome = WorkspacesClient::new(client).rename(request).await.unwrap();
-        assert_eq!(outcome, RenameOutcome::Renamed);
+        assert_eq!(outcome, Ok(()));
     }
 
     pub(super) async fn rename_chat(&self, text: &str) {
         let client = self.hub.seven_for_test("desktop", tokio::runtime::Handle::current());
-        let request = SessionRename { id: self.chat.id.clone(), title: text.into() };
+        let request = ChatRename { id: self.chat.id.clone(), title: text.into() };
         let outcome = ChatsClient::new(client).rename(request).await.unwrap();
-        assert_eq!(outcome, RenameOutcome::Renamed);
+        assert_eq!(outcome, Ok(()));
     }
 }

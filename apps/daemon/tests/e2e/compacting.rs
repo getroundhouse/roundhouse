@@ -1,21 +1,25 @@
 #![cfg(test)]
 
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody};
-use protocol::model::SessionStatus;
 
-use crate::support::{TestDaemon, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, wait_until};
 
 #[test]
 fn a_compaction_asked_for_is_recorded_and_answered_and_its_turn_says_it_was_only_that() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:hello");
 
-    client.session_compact(&session.id, Some("Keep the greeting")).unwrap();
+    client
+        .send(|api: protocol::client::prompts::PromptsClient| {
+            api.compact(chat.id.clone(), client_core::new_message_id(), Some("Keep the greeting".into()))
+        })
+        .wait()
+        .unwrap()
+        .unwrap();
 
-    let events = wait_for_turn_end(&client, &session.id, 2);
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 2);
     let asked = events
         .iter()
         .find(|e| matches!(&e.body, EventBody::CompactionAsked { keeping: Some(k), .. } if k == "Keep the greeting"))
@@ -42,5 +46,7 @@ fn a_compaction_asked_for_is_recorded_and_answered_and_its_turn_says_it_was_only
         .collect();
     let kinds: Vec<_> = events.iter().map(|e| e.body.kind()).collect();
     assert_eq!(ends, [false, true], "{kinds:?}");
-    wait_until("the agent to be idle", || test_hub::listed_session(&client, &session.id).status == SessionStatus::Idle);
+    wait_until("the agent to be idle", || {
+        test_hub::listed_chat(&client, &chat.id).activity.status == protocol::client::chat_controls::ChatStatus::Idle
+    });
 }

@@ -99,8 +99,8 @@ impl Drop for Joined {
 }
 
 impl ClientLink {
-    pub(in crate::hub) fn device(&self) -> &DeviceId {
-        &self.device.id
+    pub(crate) fn device(&self) -> &ClientDevice {
+        &self.device
     }
 
     /// Replaces the device's offer, from this link or an earlier one.

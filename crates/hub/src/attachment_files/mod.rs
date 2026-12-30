@@ -2,7 +2,7 @@
 //! into a path, so nothing a client or worker sends can name a file anywhere else.
 
 #[cfg(test)]
-use protocol::model::{AttachmentId, SessionId};
+use protocol::model::{AttachmentId, ChatId};
 
 #[cfg(test)]
 mod tests;

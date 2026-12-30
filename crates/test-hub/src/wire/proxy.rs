@@ -193,12 +193,9 @@ fn handle_hub_line(
     }
     let Ok(encoded) = frame::encode(&frame) else { return true };
 
-    let gate = match &frame {
-        HubFrame::Reply { .. } => Some(&rules.held_replies),
-        HubFrame::Notice { notice: protocol::client::HubNotice::Workspace(_), .. } => Some(&rules.held_workspaces),
-        _ => None,
-    };
-    if let Some(ticket) = gate.and_then(HeldList::ticket) {
+    if matches!(frame, HubFrame::Reply { .. })
+        && let Some(ticket) = rules.held_replies.ticket()
+    {
         let out_tx = out_tx.clone();
         tokio::spawn(async move {
             ticket.wait().await;
@@ -293,10 +290,7 @@ fn omit_models(frame: &mut HubFrame) -> bool {
 
 fn frame_subscription(frame: &HubFrame) -> Option<u64> {
     match frame {
-        HubFrame::Event { subscription_id, .. }
-        | HubFrame::Tail { subscription_id, .. }
-        | HubFrame::Delta { subscription_id, .. }
-        | HubFrame::Notice { subscription_id, .. }
+        HubFrame::Notice { subscription_id, .. }
         | HubFrame::Terminal { subscription_id, .. }
         | HubFrame::TerminalPicture { subscription_id, .. }
         | HubFrame::Listed { subscription_id, .. } => Some(*subscription_id),

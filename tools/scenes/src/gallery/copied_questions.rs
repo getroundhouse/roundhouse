@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use gpui_kit::PlatformTextSystem;
-use protocol::model::SessionStatus;
 use spec_screens::question_chats::{MARK, MARKED, PR_STATE, REFRESH, REPLY, TWO_ASKED, TWO_MORE, answered};
+use test_hub::Turn;
 
 use super::capture;
 use super::worlds::chat_world;
@@ -13,7 +13,7 @@ use super::worlds::chat_world;
 #[test]
 fn an_opened_call_s_questions_and_answers_are_copied_with_the_rest() {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_platform_apple::AppleTextSystem::new());
-    let world = || chat_world(SessionStatus::Idle, answered());
+    let world = || chat_world(Turn::Idle, answered());
 
     let copied = capture::copied_whole(world, &[TWO_ASKED], &text_system);
 

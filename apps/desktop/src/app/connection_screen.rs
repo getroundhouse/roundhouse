@@ -1,5 +1,7 @@
 //! Before a page opens, progress and recovery share the whole window. Once a page is open, a retry stays on it.
 
+use client_core::records::Snapshot;
+use client_core::refusals::couldnt_call;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -10,6 +12,7 @@ use look::Typeset as _;
 
 use super::view::{failed, without_a_key};
 use super::{AppView, ConnectionFailure, Linking, UpdateQuestion, corner, window_buttons};
+
 impl AppView {
     pub(super) fn connection_screen(&self, window: &Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         if self.settings_open()
@@ -76,6 +79,22 @@ impl AppView {
             .child(look::WaitingMark)
             .child(status)
             .into_any_element()
+    }
+
+    pub(crate) fn workspace_warning(&self, records: &Snapshot, cx: &gpui_kit::App) -> Option<String> {
+        if let Some(error) = records.directory_error() {
+            return Some(couldnt_call("refresh workspaces", error));
+        }
+        let pane = self.pane_to_draw()?;
+        let pane = pane.read(cx);
+        if !pane.drawn() {
+            return None;
+        }
+        let id = &pane.workspace().id;
+        if let Some(error) = records.workspace_detail_error(id) {
+            return Some(couldnt_call("refresh this workspace", error));
+        }
+        records.terminals_error(id).map(|error| couldnt_call("refresh terminals", error))
     }
 }
 

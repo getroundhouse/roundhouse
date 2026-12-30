@@ -53,7 +53,7 @@ fn a_server_is_asked_with_the_key_its_to_have_and_whats_checked_is_neither_kept_
     assert!(heard.try_iter().all(|took| took.key == ANOTHER));
     assert_eq!(client.call(ToolServerCheck { of: to_edit(None) }).unwrap(), LISTED, "with the one it keeps");
 
-    assert_eq!(calls::run(&client, &chat.id, CALL, 1), [("Found issue 7".to_string(), false)]);
+    assert_eq!(calls::run(&daemon, &client, &chat.id, CALL, 1), [("Found issue 7".to_string(), false)]);
     assert!(heard.try_iter().all(|took| took.key == KEY), "which is what its agents have");
     for checked in [WRONG, ANOTHER] {
         assert_eq!(holding(&daemon.path(""), checked), Vec::<PathBuf>::new());
@@ -85,7 +85,7 @@ fn without_certificates_the_hub_can_check_an_http_server_and_the_worker_can_call
     add(&client, workspace.project_id, url);
 
     let script = format!("{CALL}; mcp:Secure/find_issue {{}}; {CALL}");
-    let replies = calls::run(&client, &chat.id, &script, 1);
+    let replies = calls::run(&daemon, &client, &chat.id, &script, 1);
 
     let [before, (why, failed), after] = &replies[..] else { panic!("{replies:?}") };
     assert_eq!(before, &("Found issue 7".to_string(), false));

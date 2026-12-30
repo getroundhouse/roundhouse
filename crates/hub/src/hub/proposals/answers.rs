@@ -53,8 +53,8 @@ impl Hub {
         response: Response,
         request: ClientRequestId,
     ) -> Result<Proposal, ApiError> {
-        let Proposal { id, session_id, .. } = proposal;
-        let chat = self.scheduled_session(&session_id).await?;
+        let Proposal { id, chat_id, .. } = proposal;
+        let chat = self.scheduler(&chat_id).await?;
         let answered = chat.change(move |store, chat| {
             let message = ClientMessageId::from(new_id());
             let keep = AnswerToKeep { revision, response: &response, request: &request, message, told };
@@ -75,7 +75,7 @@ pub(super) fn told(proposal: &Proposal, response: &Response) -> String {
         format!("your proposal \"{title}\" ({link})")
     };
     if let Some(chat) = response.by() {
-        let sender = protocol::link::Link::Session(chat.clone());
+        let sender = protocol::link::Link::Chat(chat.clone());
         return format!(
             "The agent in {sender} replied to {which}. Read its answers and note with get_proposal for revision {}.",
             proposal.current.number

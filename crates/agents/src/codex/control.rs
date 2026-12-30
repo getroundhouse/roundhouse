@@ -125,13 +125,14 @@ async fn change(shared: &Shared, settings: &protocol::capability::settings::Sett
 async fn compact(shared: &Shared, asked: Seq) -> Result<(), AgentError> {
     let thread = {
         let mut state = shared.state.lock();
-        if state.asking() || state.turn.is_some() || state.compaction.is_some() {
+        if !state.takes_input() || state.turn.is_some() {
             return Err(AgentError::Refused("Codex compacts only between turns".into()));
         }
         let thread = state.thread.clone().ok_or(AgentError::Exited)?;
         state.compaction = Some(AskedCompaction { asked, turn: None, answered: false });
         thread
     };
+    super::execution::report(shared).await;
     match shared.rpc.ask("thread/compact/start", json!({"threadId":thread})).await {
         Ok(_) => Ok(()),
         Err(error) if super::rpc::refused(&error) => {
@@ -176,6 +177,7 @@ async fn interrupt(shared: &Shared) -> Result<(), AgentError> {
         state.cancelling = true;
         (state.thread.clone(), state.turn.clone())
     };
+    super::execution::report(shared).await;
     if let (Some(thread), Some(turn)) = (&thread, &turn)
         && let Err(error) = super::turn::interrupt(shared, thread, turn).await
     {

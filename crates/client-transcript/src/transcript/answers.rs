@@ -1,7 +1,7 @@
 use client_core::Approval;
 use gpui_kit::{AppContext as _, Context, Entity, Focusable as _};
 use protocol::capability::approvals::Decision;
-use protocol::client::agent::SessionDecide;
+use protocol::client::chat_controls::{Answer, ChatControlsClient};
 use protocol::client::reader::Body;
 use protocol::model::{ApprovalId, SubagentId};
 
@@ -94,14 +94,16 @@ impl Transcript {
     }
 
     pub fn answer_approval(&mut self, approval_id: ApprovalId, decision: Decision, cx: &mut Context<Self>) {
-        let id = self.session_id.clone();
+        let id = self.chat_id.clone();
         if self.read_only {
             return;
         }
         let answering_id = approval_id.clone();
-        let answering = self.hub.ask(SessionDecide { id, approval_id, decision });
+        let answering = self
+            .hub
+            .send(|api: ChatControlsClient| api.answer_approval(Answer { id, approval: approval_id, decision }));
         cx.spawn(async move |this, cx| {
-            if let Err(e) = answering.recv().await {
+            if let Err(e) = client_core::refusals::edited(answering.await) {
                 let _ = this.update(cx, |t, cx| {
                     // The question is still waiting, so it can be answered again.
                     if let Some(panel) = t.asking.as_ref().filter(|p| *p.read(cx).approval_id() == answering_id) {

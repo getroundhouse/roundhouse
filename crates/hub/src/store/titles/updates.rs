@@ -3,18 +3,20 @@ use std::collections::HashMap;
 
 use protocol::event::titles::{ChatTitleCheck, Reason, TitleContext};
 use protocol::model::{
-    AgentKind, Seq, Session, SessionId, StartedBy, Title, TitleSource, Workspace, WorkspaceId, WorkspaceStatus,
+    AccountId, AccountSource, AgentKind, ChatId, Seq, StartedBy, Title, TitleSource, Workspace, WorkspaceId,
+    WorkspaceStatus,
 };
 use rusqlite::{Connection, OptionalExtension as _, params};
 use serde::{Serialize, Serializer};
 
 use super::exchanges::{Exchange, exchanges};
 use super::title_rows::Retitle;
-use crate::store::sessions::session_on;
+use crate::store::chats::chat_on;
 use crate::store::started_by::started_by_at;
 use crate::store::workspaces::workspace_on;
 use crate::store::{
-    ByColumn as _, Columns as _, OneValue, Store, StoreError, columns, lock, required_json_at, seq_column, text_of,
+    ByColumn as _, Chat, ChatLogin, Columns as _, OneValue, Store, StoreError, columns, lock, maybe_text_at,
+    required_json_at, seq_column, seq_of, text_at, text_of,
 };
 
 pub(crate) fn check_workspace(workspace: &Workspace) -> Result<(), Reason> {
@@ -70,7 +72,7 @@ pub(crate) struct ChatInput {
 }
 
 impl ChatInput {
-    pub(crate) fn first(chat: &Session, prompt: String) -> Self {
+    pub(crate) fn first(chat: &Chat, prompt: String) -> Self {
         Self {
             before: Previous { title: None, source: chat.title_source },
             prior_summary_seq: None,
@@ -95,7 +97,7 @@ impl ChatInput {
 fn starter(by: &StartedBy) -> &'static str {
     match by {
         StartedBy::Person => "person",
-        StartedBy::Session { .. } => "chat",
+        StartedBy::Chat { .. } => "chat",
         StartedBy::Unknown => "unknown",
     }
 }
@@ -125,7 +127,7 @@ fn enabled(conn: &Connection) -> rusqlite::Result<bool> {
     conn.query_row("SELECT keep_titles_up_to_date FROM hub_settings", [], OneValue::read)
 }
 
-fn task(conn: &Connection, id: &SessionId) -> rusqlite::Result<(TitleContext, Option<Seq>)> {
+fn task(conn: &Connection, id: &ChatId) -> rusqlite::Result<(TitleContext, Option<Seq>)> {
     columns! { struct Saved { context, summary_seq } }
     let c = Saved::at(0);
     let sql = format!("SELECT {} FROM chat_title_context WHERE chat=?", Saved::LIST);
@@ -139,7 +141,7 @@ fn task(conn: &Connection, id: &SessionId) -> rusqlite::Result<(TitleContext, Op
 
 pub(super) fn blocked(
     conn: &Connection,
-    chat: &Session,
+    chat: &Chat,
     agent: AgentKind,
     end: Seq,
 ) -> Result<Option<Reason>, StoreError> {
@@ -152,10 +154,17 @@ pub(super) fn blocked(
     if !chat.is_open() || workspace_on(conn, &chat.workspace_id)?.status != WorkspaceStatus::Ready {
         return Ok(Some(Reason::Unavailable));
     }
-    if chat.agent != agent {
+    columns! { struct Current { agent, reply_seq } }
+    let c = Current::at(0);
+    let query =
+        format!("SELECT {} FROM chats JOIN chat_execution ON chat_id = chats.id WHERE chats.id = ?", Current::LIST);
+    let (current, reply) = conn.query_row(&query, [chat.id.as_str()], |row| {
+        Ok((text_at::<AgentKind>(row, c.agent)?, seq_of(row, c.reply_seq)?))
+    })?;
+    if current != agent {
         return Ok(Some(Reason::AgentChanged));
     }
-    if chat.reply_seq != end {
+    if reply != end {
         return Ok(Some(Reason::NewTurn));
     }
     let newer: Option<String> = conn
@@ -181,16 +190,35 @@ pub(super) fn blocked(
     Ok(applied.then_some(Reason::InputsChanged))
 }
 
+pub(crate) struct TitleAuthor {
+    pub agent: AgentKind,
+    pub source: TitleSource,
+    pub login: Option<ChatLogin>,
+}
+
 impl Store {
+    pub(crate) fn title_author(&self, id: &ChatId) -> Result<TitleAuthor, StoreError> {
+        columns! { struct Author { agent, title_source, account_source, account_id } }
+        let c = Author::at(0);
+        let query =
+            format!("SELECT {} FROM chats JOIN chat_execution ON chat_id = chats.id WHERE chats.id = ?", Author::LIST);
+        Ok(lock(&self.reader).query_row(&query, [id.as_str()], |row| {
+            let source = maybe_text_at(row, c.account_source)?;
+            let account = row.at::<Option<String>>(c.account_id)?.map(AccountId::from);
+            let login = (source != Some(AccountSource::Unknown)).then(|| ChatLogin::of(source, account.as_ref()));
+            Ok(TitleAuthor { agent: text_at(row, c.agent)?, source: text_at(row, c.title_source)?, login })
+        })?)
+    }
+
     pub(crate) fn chat_title_input(
         &self,
-        id: &SessionId,
+        id: &ChatId,
         agent: AgentKind,
         end: Seq,
     ) -> Result<Result<ChatInput, Reason>, StoreError> {
         let conn = lock(&self.reader);
         let tx = conn.unchecked_transaction()?;
-        let chat = session_on(&tx, id)?.session;
+        let chat = chat_on(&tx, id)?;
         if let Some(reason) = blocked(&tx, &chat, agent, end)? {
             return Ok(Err(reason));
         }
@@ -252,7 +280,7 @@ pub(super) fn workspace_input(
     let mut tabs = Vec::new();
     while let Some(row) = rows.next()? {
         let label = format!("c{}", labels.len());
-        labels.insert(SessionId::from(row.at::<String>(c.id)?), label.clone());
+        labels.insert(ChatId::from(row.at::<String>(c.id)?), label.clone());
         if let Some(title) = row.at::<Option<String>>(c.title)? {
             tabs.push((label, Title::stored(title), row.at(c.goal)?, started_by_at(row, c.started_by)?));
         }
@@ -260,9 +288,7 @@ pub(super) fn workspace_input(
     let mut chats = Vec::with_capacity(tabs.len());
     for (label, title, summary, starter) in tabs {
         let started_by = match starter {
-            StartedBy::Session { session_id, .. } => {
-                labels.get(&session_id).cloned().unwrap_or_else(|| "outside".into())
-            }
+            StartedBy::Chat { chat_id, .. } => labels.get(&chat_id).cloned().unwrap_or_else(|| "outside".into()),
             StartedBy::Person => "person".into(),
             StartedBy::Unknown => "unknown".into(),
         };

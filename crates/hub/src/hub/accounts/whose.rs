@@ -1,7 +1,7 @@
 use protocol::client::account_limits::{Heard, OfAccount};
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::limits::Limit;
-use protocol::model::{AccountId, AgentAccount, AgentKind, SessionId, WorkspaceId};
+use protocol::model::{AccountId, AgentAccount, AgentKind, ChatId, WorkspaceId};
 use protocol::worker::AccountFor;
 use protocol::worker::one_off::OneOffsClient;
 use tokio::sync::watch;
@@ -73,14 +73,14 @@ impl Hub {
         Ok(Heard { through, accounts })
     }
 
-    /// Returns what it changed of the session's record, for the session to announce, since only it knows how.
+    /// A worker identifying its machine's login changes the account shown on the chat, without moving the chat.
     pub(crate) async fn launched_under(
         &self,
-        session: &SessionId,
+        chat: &ChatId,
         under: AgentAccount,
         read_at_ms: i64,
     ) -> Result<Launched, ApiError> {
-        let id = session.clone();
+        let id = chat.clone();
         let filed = under.clone();
         let logged_in = under.logged_in;
         let mut launched = self.blocking(move |store| store.reported_login(&id, &filed, read_at_ms)).await?;

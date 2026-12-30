@@ -1,11 +1,11 @@
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, TurnOutcome};
-use protocol::model::{Seq, SessionStatus};
+use protocol::model::Seq;
 use protocol::tail::{Compacting, Tail};
 use spec_screens::chats::{finished, looked_around};
-use test_hub::TestHub;
 use test_hub::events::{
     command, edit, printed, replied, start_turn, text, thought, turn_ending_with, updated, user_prompt,
 };
+use test_hub::{TestHub, Turn};
 
 use super::frame::{CHAT, OUTLINE};
 use super::screens::FOCUS;
@@ -16,44 +16,44 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "compacted",
         frame: CHAT,
-        hub: Some(|| chat_world(SessionStatus::Idle, asked())),
+        hub: Some(|| chat_world(Turn::Idle, asked())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "compacted-keeping",
         frame: CHAT,
-        hub: Some(|| chat_world(SessionStatus::Idle, asked_keeping())),
+        hub: Some(|| chat_world(Turn::Idle, asked_keeping())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "compacted-summary",
         frame: CHAT,
-        hub: Some(|| chat_world(SessionStatus::Idle, asked_last())),
+        hub: Some(|| chat_world(Turn::Idle, asked_last())),
         steps: &[Step::Select(FOCUS), Step::Open(ASKED_LABEL)],
     },
     Screen {
         name: "compacted-by-itself",
         frame: CHAT,
-        hub: Some(|| chat_world(SessionStatus::Idle, by_itself())),
+        hub: Some(|| chat_world(Turn::Idle, by_itself())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen { name: "compacting", frame: CHAT, hub: Some(compacting_world), steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "compaction-failed",
         frame: CHAT,
-        hub: Some(|| chat_world(SessionStatus::Idle, failed())),
+        hub: Some(|| chat_world(Turn::Idle, failed())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "outline-compactions",
         frame: OUTLINE,
-        hub: Some(|| chat_world(SessionStatus::Idle, long_with_compactions())),
+        hub: Some(|| chat_world(Turn::Idle, long_with_compactions())),
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "outline-compactions-list",
         frame: OUTLINE,
-        hub: Some(|| chat_world(SessionStatus::Idle, long_with_compactions())),
+        hub: Some(|| chat_world(Turn::Idle, long_with_compactions())),
         steps: &[
             Step::Select(FOCUS),
             Step::Hover { on: Target::Id(look::Region::Outline.id()), shows: "outline-list" },
@@ -62,7 +62,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "outline-compacted",
         frame: OUTLINE,
-        hub: Some(|| chat_world(SessionStatus::Idle, by_itself())),
+        hub: Some(|| chat_world(Turn::Idle, by_itself())),
         steps: &[Step::Select(FOCUS)],
     },
 ];
@@ -169,8 +169,8 @@ fn by_itself() -> Vec<EventBody> {
 fn compacting_world() -> TestHub {
     let mut events = so_far();
     events.push(EventBody::AgentCompacting { written_chars: Some(16_464) });
-    let hub = chat_world(SessionStatus::Running, events);
-    let chat = hub.last_session_id().unwrap();
+    let hub = chat_world(Turn::Working, events);
+    let chat = hub.last_chat_id().unwrap();
     hub.working_for(&chat, 187_300);
     let compacting = Compacting { written_chars: Some(16_464), ..Compacting::default() };
     hub.set_tail(&chat, Tail { compacting: Some(compacting), ..Tail::default() });

@@ -1,7 +1,6 @@
 use look::Region;
-use protocol::model::SessionStatus;
 use spec_screens::{chats, question_chats};
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::frame::{
     CHAT, COMPOSER, COMPOSER_MENU, Frame, OUTLINE, Part, QUESTION, QUEUE, SIDEBAR, SIDEBAR_MENU, TABS, TABS_MENU,
@@ -85,7 +84,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "background",
-        hub: Some(|| chat_world(SessionStatus::Background, chats::background())),
+        hub: Some(|| chat_world(Turn::Idle, chats::background())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
@@ -125,13 +124,13 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen { name: "prompts-from-a-chat", hub: Some(directed), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "question",
-        hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::question())),
+        hub: Some(|| chat_world(Turn::Working, question_chats::question())),
         frame: QUESTION,
         steps: &[Step::Select(FOCUS)],
     },
     Screen {
         name: "questions",
-        hub: Some(|| chat_world(SessionStatus::WaitingApproval, question_chats::questions())),
+        hub: Some(|| chat_world(Turn::Working, question_chats::questions())),
         frame: QUESTION,
         steps: &[
             Step::Select(FOCUS),
@@ -154,7 +153,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen { name: "queue-held", hub: Some(queue_held), frame: QUEUE, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "outline",
-        hub: Some(|| chat_world(SessionStatus::Idle, long_chats::many_turns())),
+        hub: Some(|| chat_world(Turn::Idle, long_chats::many_turns())),
         frame: OUTLINE,
         steps: &[
             Step::Select(FOCUS),
@@ -165,7 +164,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "outline-list",
-        hub: Some(|| chat_world(SessionStatus::Idle, long_chats::many_turns())),
+        hub: Some(|| chat_world(Turn::Idle, long_chats::many_turns())),
         frame: OUTLINE,
         steps: &[
             Step::Select(FOCUS),
@@ -177,7 +176,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "latest-button",
-        hub: Some(|| chat_world(SessionStatus::Idle, long_chats::many_turns())),
+        hub: Some(|| chat_world(Turn::Idle, long_chats::many_turns())),
         frame: Frame::Around(Part::Region(Region::LatestButton), &[Part::Region(Region::Composer)]),
         steps: &[
             Step::Select(FOCUS),

@@ -6,7 +6,7 @@ use std::time::Duration;
 use browser::Key;
 use process::testing::is_running;
 use process::{Signal, signal_group};
-use protocol::model::{SessionId, WorkspaceId};
+use protocol::model::{ChatId, WorkspaceId};
 use tokio::time::Instant;
 
 use super::stand_in::{stopped, turned_on, with_a_stand_in};
@@ -76,7 +76,7 @@ async fn a_call_on_a_tab_another_call_is_acting_on_waits_for_it_and_fails_saying
     let dir = tempfile::tempdir().unwrap();
     let record = with_a_stand_in(dir.path());
     let sessions = turned_on(dir.path());
-    let (w, a, b) = (WorkspaceId::from("w"), SessionId::from("a"), SessionId::from("b"));
+    let (w, a, b) = (WorkspaceId::from("w"), ChatId::from("a"), ChatId::from("b"));
     let tab = chat_tab(&sessions, "w", "a").await.tab;
     sessions.switch(&w, &b, tab.target()).unwrap();
     let press = BrowserCall::PressKey { key: Key::parse("Enter").unwrap(), given: "Enter".to_string() };

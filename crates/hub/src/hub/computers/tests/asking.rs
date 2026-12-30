@@ -62,17 +62,18 @@ async fn neither_an_agent_nor_an_earlier_client_can_allow_its_request() {
 
     let (ran, (from_client, open)) = tokio::join!(work.run("call-1", &desk, "touch ran"), async {
         let (id, _) = work.waiting().await;
-        let status = work.hub.session_get(work.chat.clone()).await.unwrap().status;
-        assert_eq!(status, protocol::model::SessionStatus::WaitingApproval);
+        let status = work.hub.store.saved_schedule(&work.chat).unwrap().status();
+        assert_eq!(status, protocol::client::chat_controls::ChatStatus::WaitingApproval);
         let resolved = EventBody::ApprovalResolved {
             approval_id: id.clone(),
             decision: Some(Box::new(allows())),
             by_setting: true,
         };
         the_agent_says(&work.hub, &work.asked, &work.chat, [resolved]).await;
-        let from_client = work.hub.session_decide(work.chat.clone(), id.clone(), allows()).await.unwrap_err();
+        let scheduler = work.hub.scheduler(&work.chat).await.unwrap();
+        let from_client = protocol::client::ApiError::from(scheduler.decide(id.clone(), allows()).await.unwrap_err());
         let open = work.requests()[0].2;
-        work.hub.session_decide(work.chat.clone(), id, Answer::Deny.decision()).await.unwrap();
+        scheduler.decide(id, Answer::Deny.decision()).await.unwrap();
         (from_client, open)
     });
 
@@ -117,7 +118,8 @@ async fn a_request_lapses_with_the_turn_that_made_it() {
     });
     let between_turns = work.run("call-2", &desk, "touch ran").await;
 
-    assert_eq!((refused(ran), refused(between_turns)), (Refusal::Expired, Refusal::Expired));
+    assert_eq!(refused(ran), Refusal::Expired);
+    assert_eq!(between_turns.err(), Some(Refusal::ChatUnavailable));
     assert_eq!(work.requests().len(), 1, "nobody is asked between turns");
     assert_eq!(work.requests()[0].2, Some(Settled::Withdrawn));
     assert_eq!(work.answer(&id, Answer::RunOnce).await, Err(Refusal::Expired));
@@ -143,10 +145,12 @@ async fn an_agent_that_has_been_replaced_can_use_nothing() {
 #[tokio::test]
 async fn a_connected_computer_is_listed_once_its_person_allows_the_hub_and_until_it_goes() {
     let work = Working::new().await;
-    let listed = || async {
+    let prompt = work.hub.store.submitted(&work.chat, &"work".into()).unwrap().unwrap().at;
+    let listed = async |prompt| {
         work.hub
-            .computers_offered(&work.chat)
+            .computers_offered(&work.chat, prompt)
             .await
+            .unwrap()
             .into_iter()
             .map(|found| (found.device.id, found.here))
             .collect::<Vec<_>>()
@@ -154,13 +158,14 @@ async fn a_connected_computer_is_listed_once_its_person_allows_the_hub_and_until
 
     let desk = Desk::connected(&work.hub, "studio");
     let _phone = work.hub.seven_for_test("phone", Handle::current());
-    let before = (listed().await, work.run("call-1", &desk, "true").await.err());
+    let before = (listed(prompt).await, work.run("call-1", &desk, "true").await.err());
     desk.advertise().await;
     let still_off = work.run("call-1", &desk, "true").await.err();
     desk.allow(Some("first")).await;
-    let on = listed().await;
+    let on = listed(prompt).await;
+    assert_eq!(listed(None).await, [("studio".into(), false)]);
     desk.disconnect(&work.hub).await;
-    let after = (listed().await, work.run("call-1", &desk, "true").await.err());
+    let after = (listed(prompt).await, work.run("call-1", &desk, "true").await.err());
 
     assert_eq!(before, (vec![], Some(Refusal::AccessOff)));
     assert_eq!(still_off, Some(Refusal::AccessOff));

@@ -9,7 +9,7 @@ use protocol::capability::calls::output::Ended;
 use protocol::client::reader::{Body, Document, Item};
 use protocol::event::diagnostic::Report;
 use protocol::event::titles::{ChatTitleCheck, WorkspaceTitleCheck};
-use protocol::event::{CommandEnd as End, CompactionOutcome, ContentBlock, EventBody, SessionEvent};
+use protocol::event::{ChatEvent, CommandEnd as End, CompactionOutcome, ContentBlock, EventBody};
 use protocol::prompt::PromptFrom;
 
 use super::{Approval, Block, Command, CommandEnd, Compaction, Entry, Fact, Launch, Resolution, Sender, SettingId};
@@ -97,7 +97,7 @@ macro_rules! recorded {
 }
 
 impl Entry {
-    pub fn recorded(event: &SessionEvent) -> Option<Self> {
+    pub fn recorded(event: &ChatEvent) -> Option<Self> {
         let fact = recorded!(&event.body, EventBody,
             EventBody::Assistant { blocks, first_index, .. } => {
                 Fact::Assistant { blocks: markers(blocks.iter().enumerate(), first_index.unwrap_or_default()) }
@@ -180,7 +180,7 @@ fn sender(from: &PromptFrom) -> Sender {
         PromptFrom::QuestionReply { .. } => Sender::QuestionReply,
         PromptFrom::Person => Sender::Person,
         PromptFrom::ProposalResponse { .. } => Sender::ProposalResponse,
-        PromptFrom::Session { .. } => Sender::Session,
+        PromptFrom::Chat { .. } => Sender::Chat,
         PromptFrom::Follow { .. } => Sender::Follow,
         PromptFrom::FreshContext => Sender::FreshContext,
         PromptFrom::Unknown => Sender::Unknown,

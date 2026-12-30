@@ -18,7 +18,7 @@ pub enum ListenOutcome {
 #[rrpc::service]
 pub trait ToolProxy {
     /// Prefer the remembered port on first bind. Later calls return the live listener.
-    #[rpc(timeout = crate::worker::v7::RPC_TIMEOUT)]
+    #[rpc(timeout = crate::worker::v8::RPC_TIMEOUT)]
     fn listen(preferred: Option<NonZeroU16>) -> Command<ListenOutcome>;
 
     /// The files a call to Roundhouse's own tools names, while the hub is still answering that call.

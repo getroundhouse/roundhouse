@@ -2,7 +2,7 @@ use client_core::records::Snapshot;
 use gpui_kit::{ElementId, SharedString};
 use protocol::client::listed::ProposalStanding;
 use protocol::link::Link;
-use protocol::model::{ProjectId, SessionId, WorkspaceId};
+use protocol::model::{ChatId, ProjectId, WorkspaceId};
 
 use crate::{Destination, LinkedProposal, LiveChip};
 
@@ -10,7 +10,7 @@ use crate::{Destination, LinkedProposal, LiveChip};
 pub(super) enum Resolved {
     Project { id: ProjectId, name: String },
     ChatOrWorkspace(LiveChip),
-    Proposal { workspace: WorkspaceId, chat: SessionId, proposal: LinkedProposal, standing: look::ProposalStands },
+    Proposal { workspace: WorkspaceId, chat: ChatId, proposal: LinkedProposal, standing: look::ProposalStands },
     Missing(&'static str),
 }
 
@@ -25,12 +25,16 @@ impl Resolved {
                 });
             }
             Link::Workspace(id) => LiveChip::of_workspace(records, id),
-            Link::Session(id) => LiveChip::of_chat(records, id),
+            Link::Chat(id) if records.chat_missing(id) => None,
+            Link::Chat(id) => return LiveChip::of_chat(records, id).map(Self::ChatOrWorkspace),
             Link::Proposal(id) => {
                 let Some(summary) = records.proposal_listing(id)?.summary.as_ref() else {
                     return Some(Self::Missing("This proposal isn’t on this hub"));
                 };
-                let chat = records.session(&summary.session_id)?;
+                if records.chat_missing(&summary.chat_id) {
+                    return Some(Self::Missing("This link leads nowhere on this hub"));
+                }
+                let chat = records.chat_reference(&summary.chat_id)?;
                 let standing = match summary.standing {
                     ProposalStanding::Waiting => look::ProposalStands::Waiting,
                     ProposalStanding::Withdrawn => look::ProposalStands::Withdrawn,
@@ -61,7 +65,7 @@ impl Resolved {
                     match link {
                         Link::Project(_) => "Project not found",
                         Link::Workspace(_) => "Workspace not found",
-                        Link::Session(_) => "Chat not found",
+                        Link::Chat(_) => "Chat not found",
                         Link::Proposal(_) => "Proposal not found",
                     }
                 } else {

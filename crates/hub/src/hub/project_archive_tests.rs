@@ -26,7 +26,7 @@ async fn archived_projects_keep_history_and_only_an_archived_project_can_be_dele
     assert!(archived.archived_at_ms.is_some());
     assert!(hub.store.list_projects().unwrap().is_empty());
     assert_eq!(hub.store.get_workspace(&w.id).unwrap().status, WorkspaceStatus::Archived);
-    assert!(hub.store.get_session(&chat.id).is_ok());
+    assert!(hub.store.chat(&chat.id).is_ok());
     assert_eq!(hub.workspace_restore(w.id.clone()).await.unwrap_err().code, ErrorCode::Conflict);
 
     let restored = hub.change_project(change(archived.rev, ProjectChange::Restore)).await.unwrap();
@@ -52,7 +52,7 @@ async fn archived_projects_keep_history_and_only_an_archived_project_can_be_dele
     assert_eq!(cached(), (false, false));
     assert!(hub.store.get_project(&id).is_err());
     assert!(hub.store.get_workspace(&w.id).is_err());
-    assert!(hub.store.get_session(&chat.id).is_err());
+    assert!(hub.store.chat(&chat.id).is_err());
 }
 
 fn site(hub: &Hub, id: &str, names: &[&str]) -> Project {

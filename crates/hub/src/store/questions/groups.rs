@@ -1,8 +1,8 @@
 use protocol::capability::asking::QuestionAnswer;
-use protocol::event::{EventBody, SessionEvent};
+use protocol::event::{ChatEvent, EventBody};
 use protocol::model::{
-    ApprovalId, ChatQuestion, ClientMessageId, OpenQuestion, QuestionReply, Rev, RunId, SentQuestionReply, Seq,
-    SessionId, SettledAt, Settlement,
+    ApprovalId, ChatId, ChatQuestion, ClientMessageId, OpenQuestion, QuestionReply, Rev, RunId, SentQuestionReply, Seq,
+    SettledAt, Settlement,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -15,29 +15,33 @@ use super::super::{
     Columns, OneValue, Saved, Store, StoreError, columns, current_rev, json_at, lock, place_of, required_json_at,
     rev_of, seq_column, seq_of, text_at,
 };
-use crate::scheduling::{Ended, SavedSession, Submission, Timing};
+use crate::scheduling::{SavedSchedule, Submission, Timing};
+
+pub(in crate::store) const OPEN_QUESTIONS: &str =
+    "WITH open_questions AS (SELECT * FROM chat_questions WHERE replied IS NULL OR dropped)";
 
 columns! {
-    struct Pending { question_id, asked, place, questions, draft, rev }
+    struct Pending {
+        question_id = "q.question_id", asked = "q.asked", place = "e.place",
+        questions = "json_extract(e.body, '$.questions')", draft = "q.draft", rev = "q.rev"
+    }
 }
 
-pub(in super::super) fn open_questions(conn: &Connection, id: &SessionId) -> Result<Vec<OpenQuestion>, StoreError> {
+pub(in super::super) fn open_questions(conn: &Connection, id: &ChatId) -> Result<Vec<OpenQuestion>, StoreError> {
     pending(conn, id, None)
 }
 
-fn pending(conn: &Connection, id: &SessionId, only: Option<&ApprovalId>) -> Result<Vec<OpenQuestion>, StoreError> {
+fn pending(conn: &Connection, id: &ChatId, only: Option<&ApprovalId>) -> Result<Vec<OpenQuestion>, StoreError> {
     let mut statement = conn.prepare_cached(&format!(
-        "SELECT {} FROM (
-            SELECT q.question_id, q.asked, e.place, json_extract(e.body, '$.questions') AS questions, q.draft, q.rev
-            FROM chat_questions q JOIN events e ON e.session_id = q.session_id AND e.seq = q.asked
-            WHERE q.session_id = ?1 AND (q.replied IS NULL OR q.dropped) AND (?2 IS NULL OR q.question_id = ?2)
-        ) ORDER BY asked",
+        "{OPEN_QUESTIONS} SELECT {} FROM open_questions q
+         JOIN events e ON e.session_id = q.session_id AND e.seq = q.asked
+         WHERE q.session_id = ?1 AND (?2 IS NULL OR q.question_id = ?2) ORDER BY q.asked",
         Pending::LIST
     ))?;
     let c = Pending::at(0);
     let rows = statement.query_map(params![id.as_str(), only.map(ApprovalId::as_str)], |row| {
         Ok(OpenQuestion {
-            session_id: id.clone(),
+            chat_id: id.clone(),
             question_id: text_at(row, c.question_id)?,
             seq: seq_of(row, c.asked)?,
             place: place_of(row, c.place)?,
@@ -49,7 +53,7 @@ fn pending(conn: &Connection, id: &SessionId, only: Option<&ApprovalId>) -> Resu
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-fn group(conn: &Connection, id: &SessionId, question: &ApprovalId) -> Result<OpenQuestion, StoreError> {
+fn group(conn: &Connection, id: &ChatId, question: &ApprovalId) -> Result<OpenQuestion, StoreError> {
     pending(conn, id, Some(question))?
         .pop()
         .ok_or_else(|| StoreError::NotFound { kind: "open question", id: question.to_string() })
@@ -60,8 +64,8 @@ pub(crate) enum QuestionChange {
     Closed { question_id: ApprovalId, rev: Rev },
 }
 
-pub(in super::super) fn record(tx: &Connection, event: &SessionEvent) -> Result<Option<QuestionChange>, StoreError> {
-    let id = &event.session_id;
+pub(in super::super) fn record(tx: &Connection, event: &ChatEvent) -> Result<Option<QuestionChange>, StoreError> {
+    let id = &event.chat_id;
     if let EventBody::QuestionAsked { question_id, questions, .. } = &event.body {
         check_prompt_target(tx, id)?;
         ChatQuestion::check_group(questions).map_err(StoreError::Question)?;
@@ -115,8 +119,8 @@ pub(in super::super) fn record(tx: &Connection, event: &SessionEvent) -> Result<
 
 pub(in super::super) fn show_replies(
     conn: &Connection,
-    id: &SessionId,
-    events: &mut [SessionEvent],
+    id: &ChatId,
+    events: &mut [ChatEvent],
     through: Option<Seq>,
 ) -> Result<(), StoreError> {
     columns! { struct Sent { seq = "e.seq", body = "e.body" } }
@@ -141,7 +145,7 @@ pub(in super::super) fn show_replies(
     Ok(())
 }
 
-fn accepting(tx: &Connection, id: &SessionId, question: &ApprovalId) -> Result<OpenQuestion, StoreError> {
+fn accepting(tx: &Connection, id: &ChatId, question: &ApprovalId) -> Result<OpenQuestion, StoreError> {
     check_prompt_target(tx, id)?;
     let answered = "SELECT EXISTS (SELECT 1 FROM chat_questions q
         JOIN events e ON e.session_id = q.session_id AND e.seq = q.replied
@@ -153,17 +157,17 @@ fn accepting(tx: &Connection, id: &SessionId, question: &ApprovalId) -> Result<O
 }
 
 impl Store {
-    pub(crate) fn open_questions(&self, id: &SessionId) -> Result<Vec<OpenQuestion>, StoreError> {
+    pub(crate) fn open_questions(&self, id: &ChatId) -> Result<Vec<OpenQuestion>, StoreError> {
         open_questions(&lock(&self.reader), id)
     }
 
-    pub(crate) fn open_question(&self, id: &SessionId, question: &ApprovalId) -> Result<OpenQuestion, StoreError> {
+    pub(crate) fn open_question(&self, id: &ChatId, question: &ApprovalId) -> Result<OpenQuestion, StoreError> {
         group(&lock(&self.reader), id, question)
     }
 
     pub(crate) fn draft_question(
         &self,
-        id: &SessionId,
+        id: &ChatId,
         question: &ApprovalId,
         draft: &[QuestionAnswer],
         typed_at_ms: i64,
@@ -249,14 +253,13 @@ impl Store {
 /// Only the chat's own agent asks, while it's running and hears the answer as a prompt.
 fn log_from(
     tx: &Commit<'_>,
-    id: &SessionId,
+    id: &ChatId,
     now: i64,
-    saved: &SavedSession,
+    saved: &SavedSchedule,
     run: RunId,
     body: &EventBody,
 ) -> Result<(), StoreError> {
-    let current = saved.execution.as_ref().and_then(|execution| execution.run.as_ref());
-    let asks = current.filter(|current| current.id == run && saved.ended != Some(Ended::Run)).is_some_and(|current| {
+    let asks = saved.run().filter(|current| current.id == run).is_some_and(|current| {
         current.capabilities.as_ref().is_some_and(|capabilities| capabilities.asking.chat_questions.is_some())
     });
     if !asks {

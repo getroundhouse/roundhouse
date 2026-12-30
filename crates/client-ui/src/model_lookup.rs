@@ -1,11 +1,12 @@
-//! Watches the hub's unified `AgentCatalog` and resolves models synchronously for a new chat or session.
+//! Watches the hub's unified `AgentCatalog` and resolves models synchronously for a new chat or chat.
 
 use std::sync::Arc;
 
 use client_core::{Agents, ClientError, Hub};
 use gpui_kit::{AnyElement, Context, IntoElement as _};
 use protocol::client::agent_catalog::{AgentCatalogClient, Catalog, Resolved};
-use protocol::model::{AgentDescription, AgentKind, ModelListKey, ProviderName, Session};
+use protocol::client::chat_controls::ChatControlState;
+use protocol::model::{AgentDescription, AgentKind, ModelListKey, ProviderName};
 
 use crate::SubscriptionHandle;
 
@@ -75,20 +76,17 @@ impl FollowedModels {
         }
     }
 
-    pub fn status_for_session<T: 'static>(
+    pub fn status_for_chat<T: 'static>(
         &self,
         hub: &Hub,
-        session: &Session,
+        chat: &ChatControlState,
         provider: &ProviderName,
         cx: &mut Context<T>,
     ) -> Option<AnyElement> {
         match self.catalog() {
-            Ok(Some(catalog)) => status_button(
-                hub,
-                &catalog,
-                session.composer_selection().agent,
-                catalog.for_composer(session, provider),
-            ),
+            Ok(Some(catalog)) => {
+                status_button(hub, &catalog, chat.composer_selection().agent, catalog.for_composer(chat, provider))
+            }
             Ok(None) => None,
             Err(message) => Some(self.retry_button(&message, cx)),
         }

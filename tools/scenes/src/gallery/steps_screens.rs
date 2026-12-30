@@ -31,7 +31,7 @@ pub(crate) const SCREENS: &[Screen] = &[
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn steps_active() -> TestHub {
     let hub = streaming();
-    let chat = hub.last_session_id().unwrap();
+    let chat = hub.last_chat_id().unwrap();
     hub.say_todos(&chat, chats::steps_active());
     hub
 }
@@ -39,7 +39,7 @@ fn steps_active() -> TestHub {
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn steps_done() -> TestHub {
     let hub = conversation();
-    let chat = hub.last_session_id().unwrap();
+    let chat = hub.last_chat_id().unwrap();
     hub.say_todos(&chat, chats::steps_done());
     hub
 }
@@ -47,7 +47,7 @@ fn steps_done() -> TestHub {
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn steps_with_queued() -> TestHub {
     let hub = queued();
-    let chat = hub.last_session_id().unwrap();
+    let chat = hub.last_chat_id().unwrap();
     hub.say_todos(&chat, chats::steps_active());
     hub
 }

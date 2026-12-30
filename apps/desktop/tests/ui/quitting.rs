@@ -6,14 +6,13 @@ use desktop::app::Quitting;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, VisualTestContext};
 use protocol::client::ClientRequest;
-use protocol::model::SessionStatus;
-use test_hub::{Asked, SUBMIT, TestHub};
+use test_hub::{Asked, SUBMIT, TestHub, Turn};
 
 use crate::menus::{QUIT, choose};
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
 fn last_draft_text(asked: &Asked) -> Option<String> {
-    asked.last("session_draft")?.get("draft")?.get("text")?.as_str().map(str::to_string)
+    asked.saved_composer().map(|draft| draft.text)
 }
 
 fn last_prompt_text(asked: &Asked) -> Option<String> {
@@ -22,7 +21,7 @@ fn last_prompt_text(asked: &Asked) -> Option<String> {
 
 #[gpui_kit::test]
 fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
-    let (test_hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (test_hub, chat) = one_chat(Turn::Idle, Vec::new());
     let asked = test_hub.asked();
     let mut ui = open_on_the_chat(cx, &test_hub, &chat);
     let hub = ui.view().hub().clone();
@@ -59,7 +58,7 @@ fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn whats_typed_just_before_quitting_is_kept(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     // The first change is kept at once, so once the hub has answered it, the one after it waits for typing to pause.
@@ -124,7 +123,7 @@ fn quitting_asks_first_when_something_would_be_lost(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn quitting_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.input("half a thought");
@@ -145,7 +144,7 @@ fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(
     answer: &mut TestAppContext,
 ) {
     for (cx, in_card) in [(composer, false), (answer, true)] {
-        let (hub, chat) = one_chat(SessionStatus::Idle, vec![crate::chat_questions::ask("branch")]);
+        let (hub, chat) = one_chat(Turn::Idle, vec![crate::chat_questions::ask("branch")]);
         let mut ui = open_on_the_chat(cx, &hub, &chat);
         ui.wait("the open card", |ui| ui.visible("write"));
         if in_card {
@@ -154,9 +153,8 @@ fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(
         ui.input("half");
         ui.view().drafts().flushed().recv().unwrap();
         ui.expire_quit_immediately();
-        hub.wire().hold_forever(|request| {
-            matches!(request, ClientRequest::SessionDraft(_) | ClientRequest::ChatQuestionDraft(_))
-        });
+        hub.wire().hold_seven("ChatDrafts.save_composer");
+        hub.wire().hold_forever(|request| matches!(request, ClientRequest::ChatQuestionDraft(_)));
         ui.input(" a thought");
 
         quit_from_the_menu(&mut ui);
@@ -225,7 +223,7 @@ fn quitting_waits_for_a_call_on_its_way_to_the_hub(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn quitting_asks_about_a_prompt_the_hub_hasnt_taken_in_time(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let _held = hub.wire().hold_seven_requests(SUBMIT);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.expire_quit_immediately();

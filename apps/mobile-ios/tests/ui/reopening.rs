@@ -8,14 +8,46 @@ use client_core::this_device::Preferences;
 use client_dial::PairedHub;
 use gpui_kit::{ElementId, TestAppContext};
 use mobile::{MemoryVault, Vault as _};
-use protocol::model::{HubKey, SessionStatus, Workspace, WorkspaceId};
-use test_hub::TestHub;
+use protocol::model::{HubKey, Workspace, WorkspaceId};
 use test_hub::events::{first_turn, text, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Phone, TIMEOUT, TestDaemon, a_workspace, den, paired, paired_vault};
 
 fn row(workspace: &Workspace) -> ElementId {
     ElementId::Name(format!("workspace-{}", workspace.id).into())
+}
+
+#[gpui_kit::test]
+fn retrying_a_refused_workspace_list_shows_the_directory(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    hub.wire().omit_next_seven("Workspaces.list");
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.wait("the list failure", |phone| phone.has("retry-workspaces"));
+    phone.tap("retry-workspaces");
+    phone.wait("the workspace", |phone| phone.has(row(&workspace)));
+    assert!(!phone.has("retry-workspaces"));
+}
+
+#[gpui_kit::test]
+fn a_failed_detail_is_retried_from_the_chat_and_leaves_the_directory_alone(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = a_workspace(&hub);
+    hub.wire().omit_next_seven("Workspaces.detail");
+    let mut phone = Phone::open_on(cx, &hub);
+    phone.wait("the workspace", |phone| phone.is_connected() && phone.has(row(&workspace)));
+    phone.tap(row(&workspace));
+    phone.wait("the local warning", |phone| phone.has("retry-workspace-detail"));
+
+    phone.tap("back");
+    phone.wait("the directory", |phone| phone.has("return-to-chat"));
+    assert!(!phone.has("retry-workspaces"));
+    phone.tap("return-to-chat");
+    phone.tap("retry-workspace-detail");
+    phone.wait("the replacement detail read", |phone| {
+        hub.asked().count("Workspaces.detail") == 2 && phone.is_connected() && !phone.has("retry-workspace-detail")
+    });
 }
 
 fn kept_in(dir: &Path) -> Preferences {
@@ -78,7 +110,7 @@ fn an_app_left_on_a_workspace_archived_since_opens_on_the_list(cx: &mut TestAppC
 
     let mut phone = Phone::open_on_kept(cx, &hub, &[paired()], preferences, |_| true);
 
-    phone.wait("the list", |phone| phone.is_connected() && phone.has("hub"));
+    phone.wait("the list", |phone| phone.is_connected() && phone.has("workspace-search"));
     assert!(!phone.has("composer"));
 }
 
@@ -95,12 +127,14 @@ fn what_someone_opened_before_the_hub_was_reached_stays_open(cx: &mut TestAppCon
     let mut phone = Phone::open_on_kept(cx, &hub, &[paired()], preferences, reaches);
     phone.tap("hub");
 
+    let held = hub.wire().hold_seven_requests("Workspaces.list");
     reachable.store(true, Ordering::Relaxed);
-    phone.wait("the connection", |phone| phone.is_connected());
+    phone.wait("the connection before the workspace list", |phone| phone.is_connected() && held.held() > 0);
 
     assert!(phone.has("forget"), "the hub's own screen");
     phone.tap("back");
     let made_since = hub.workspace_record(&hub.workspace(&workspace.project_id, "made-since"));
+    held.let_go();
     phone.wait("the list, with one made since", |phone| phone.has(row(&made_since)));
     assert!(!phone.has("composer"), "nor does the records changing open the chat once it's put away");
 }
@@ -135,7 +169,7 @@ fn a_hub_that_caught_up_while_another_showed_opens_where_it_was_left_once_its_sh
     let hub = TestHub::new();
     let project = hub.project("signals");
     let id = hub.workspace(&project, "ledger");
-    hub.chat(&id, SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
+    hub.chat(&id, Turn::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));
     let workspace = hub.workspace_record(&id);
     let mut preferences = Preferences::in_memory();
     preferences.left_on(Some(&paired().hub_key), Some(&workspace.id));
@@ -145,7 +179,7 @@ fn a_hub_that_caught_up_while_another_showed_opens_where_it_was_left_once_its_sh
     phone.choose(&den().hub_name);
     phone.wait("the other hub", |phone| phone.is_connected());
     reachable.store(true, Ordering::Relaxed);
-    phone.wait("the first hub, in the background", |phone| phone.is_connected_to(&paired().hub_key));
+    phone.wait("the first hub's workspaces in the background", |phone| phone.workspaces_loaded_on(&paired().hub_key));
     assert_eq!(phone.chat_title(), None, "the one shown stays as it was");
 
     phone.tap("hubs");

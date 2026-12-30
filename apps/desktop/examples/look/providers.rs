@@ -10,7 +10,7 @@ pub(super) fn connect(hub: HubSource, args: &[String], cx: &gpui_kit::App) -> (H
         return (hub, false);
     }
     let preview = preview();
-    let hub = hub.with_direct(preview.connector());
+    let hub = hub.with_direct(preview.connector_with_seven());
     let mut keep = Some(preview);
     cx.on_app_quit(move |_| {
         drop(keep.take());

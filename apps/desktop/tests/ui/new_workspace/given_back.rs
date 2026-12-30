@@ -164,7 +164,7 @@ fn a_failed_first_prompt_stays_in_its_chat_when_another_workspace_is_chosen(cx: 
     assert_eq!(ui.view().selected(), Some(&first), "a failed submission leaves the selection alone");
     let made = ui.view().records().workspaces().iter().find(|w| w.id != first && w.id != second).unwrap().id.clone();
     ui.click(sidebar_row(&made));
-    ui.cx.executor().advance_clock(look::motion::LIFT);
+    assert_eq!(ui.wait_for_a_new_workspace(2), made);
     ui.wait("the recovery action", |ui| ui.has("first-prompt-recovery"));
     ui.wait("the prompt in the new chat's composer", |ui| ui.composer_text() == "say:held back");
     assert_eq!(ui.attached(), ["file-0.txt"]);

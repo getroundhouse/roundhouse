@@ -35,17 +35,12 @@ pinned! {
         WorkspaceFolderRead(_), WorkspaceFileRead(_), WorkspaceFileReadAt(_), WorkspaceFileOpenAt(_),
         WorkspaceFilePages(_), WorkspaceFileReadRange(_),
     ],
-    "client_calls/session_requests.rs" => [
-        SessionCreate(_), SessionEnsure(_), SessionConfigure(_), SessionSelect(_), SessionClose(_),
-        SessionReopen(_), SessionConversationStart(_),
-        SessionConversationEnd(_),
-        SessionCallOffWait(_), SessionAssignAccount(_), SessionRestartAgent(_), SessionRead(_),
-        SessionDecide(_), SessionCompact(_), SessionGoal(_), SessionReloadToolServer(_), AttachmentAdd(_),
-        AttachmentRead(_), AttachmentReadRange(_), AttachmentRemove(_), SessionDraft(_), SessionDecisionDraft(_),
+    "client_calls/chat_requests.rs" => [
+        AttachmentAdd(_),
+        AttachmentRead(_), AttachmentReadRange(_), AttachmentRemove(_),
         ChatQuestionDraft(_), ChatQuestionAnswer(_), NewWorkspaceDraftKeep(_),
         NewWorkspaceDraftFileAdd(_), NewWorkspaceDraftFileRead(_), NewWorkspaceDraftFileRemove(_),
     ],
-    "client_calls/sending.rs" => [SessionRetryFresh(_)],
     "client_calls/file_diffs.rs" => [WorkspaceFileDiff(_)],
     "client_calls/file_patches.rs" => [WorkspaceFilePatch(_)],
     "client_calls/github_apps.rs" => [
@@ -55,7 +50,6 @@ pinned! {
     "client_calls/tool_server_saves.rs" => [ToolServerSave(_), ToolServerSaveCancel(_)],
     "client_calls/tool_servers.rs" => [ToolServerAdd(_), ToolServerEdit(_), ToolServerRemove(_)],
     "client_calls/tool_sign_ins.rs" => [ToolSignInStart(_), ToolSignInFinish(_), ToolSignInCancel(_)],
-    "replies_heard.rs" => [SessionReplyHeard(_), SessionSpeaking(_)],
     "proposals.rs" => [ProposalAnswer(_), ProposalReply(_), ProposalAnotherRound(_)],
     "references.rs" => [ReferencesRead(_)],
     "subscribe.rs" => [Subscribe(_)],

@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use protocol::client::transcripts::{Outline, OutlineCursor, OutlineOutcome};
-use protocol::model::{CompactionLine, PromptFrom, PromptLine, Seq, SessionId, SettledAt, WorkspaceId};
+use protocol::model::{ChatId, CompactionLine, PromptFrom, PromptLine, Seq, SettledAt, WorkspaceId};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
@@ -67,7 +67,7 @@ impl Store {
     /// prompt settled again since then waits there, until the watch says where it went.
     pub(crate) fn outline(
         &self,
-        session: SessionId,
+        chat: ChatId,
         cursor: Option<OutlineCursor>,
         scan: Scan,
         bytes: usize,
@@ -75,7 +75,7 @@ impl Store {
         let mut conn = self.reader_for(&scan).ok_or(StoreError::OutlineLimit)?;
         let tx = conn.transaction()?;
         let last = tx
-            .query_row("SELECT last_seq FROM chats WHERE id = ?", [session.as_str()], |row| seq_of(row, OneValue))
+            .query_row("SELECT last_seq FROM chats WHERE id = ?", [chat.as_str()], |row| seq_of(row, OneValue))
             .optional()?;
         let Some(last) = last else { return Ok(OutlineOutcome::TranscriptMissing) };
         let (from, through) = match cursor {
@@ -84,12 +84,12 @@ impl Store {
             Some(_) => return Ok(OutlineOutcome::CursorExpired),
         };
         let mut read = Read { from, through, scan: Some(scan), bytes, next: None };
-        let mut prompts = prompts(&tx, &session, &mut read)?;
-        let compactions = compactions(&tx, &session, &mut read)?;
+        let mut prompts = prompts(&tx, &chat, &mut read)?;
+        let compactions = compactions(&tx, &chat, &mut read)?;
         if let Some(next) = read.next {
             prompts.truncate(prompts.partition_point(|line| line.seq() < next));
         }
-        let page = Outline { session, through, prompts, compactions, next: read.next };
+        let page = Outline { chat, through, prompts, compactions, next: read.next };
         if cursor.is_some() && !page.starts_at(from) {
             return Ok(OutlineOutcome::CursorExpired);
         }
@@ -146,20 +146,18 @@ impl Read {
     }
 }
 
-fn prompts(conn: &Connection, session_id: &SessionId, read: &mut Read) -> Result<Vec<PromptLine>, StoreError> {
+fn prompts(conn: &Connection, chat_id: &ChatId, read: &mut Read) -> Result<Vec<PromptLine>, StoreError> {
     let mut statement = conn.prepare_cached(&PROMPTS)?;
-    let mut lines = lines_of(
-        statement.query(params![session_id.as_str(), seq_column(read.from), seq_column(read.through)])?,
-        read,
-    )?;
-    settle(conn, session_id, read, &mut lines)?;
+    let mut lines =
+        lines_of(statement.query(params![chat_id.as_str(), seq_column(read.from), seq_column(read.through)])?, read)?;
+    settle(conn, chat_id, read, &mut lines)?;
     Ok(lines)
 }
 
-fn compactions(conn: &Connection, session_id: &SessionId, read: &mut Read) -> Result<Vec<CompactionLine>, StoreError> {
+fn compactions(conn: &Connection, chat_id: &ChatId, read: &mut Read) -> Result<Vec<CompactionLine>, StoreError> {
     let c = CompactionColumns::at(0);
     let mut statement = conn.prepare_cached(&COMPACTIONS)?;
-    let mut rows = statement.query(params![session_id.as_str(), seq_column(read.from), seq_column(read.through)])?;
+    let mut rows = statement.query(params![chat_id.as_str(), seq_column(read.from), seq_column(read.through)])?;
     let mut lines = Vec::new();
     while let Some(row) = rows.next()? {
         let seq = seq_of(row, c.seq)?;
@@ -180,12 +178,12 @@ fn compactions(conn: &Connection, session_id: &SessionId, read: &mut Read) -> Re
     Ok(lines)
 }
 
-fn settle(conn: &Connection, session_id: &SessionId, read: &Read, lines: &mut [PromptLine]) -> Result<(), StoreError> {
+fn settle(conn: &Connection, chat_id: &ChatId, read: &Read, lines: &mut [PromptLine]) -> Result<(), StoreError> {
     let Some(last) = lines.last().map(PromptLine::seq) else { return Ok(()) };
     let c = SettlementColumns::at(0);
     let mut statement = conn.prepare_cached(&SETTLEMENTS)?;
     let mut rows = statement.query(params![
-        session_id.as_str(),
+        chat_id.as_str(),
         seq_column(read.from),
         seq_column(last),
         seq_column(read.through)

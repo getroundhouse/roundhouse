@@ -161,7 +161,12 @@ fn start_row(view: Entity<AppView>) -> look::MenuRow {
 
 fn recovery(menu: look::Menu, selected: Option<&HubKey>, cx: &App) -> look::Menu {
     let Some(view) = hubs::view_of(selected, cx) else { return menu };
-    let menu = match view.read(cx).linking() {
+    let app = view.read(cx);
+    let menu = match app.linking() {
+        Linking::Ready => {
+            let Some(reason) = app.workspace_warning(app.records(), cx) else { return menu };
+            menu.label(reason)
+        }
         Linking::Failed(ConnectionFailure::Unreachable) => menu.label("Retrying automatically"),
         Linking::Stopped(StoppedHub::Service(manager)) if !manager.starts_for_anyone() => {
             let command = manager.start_command();

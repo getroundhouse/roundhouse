@@ -7,10 +7,10 @@ use protocol::attachment::{Attachment, MediaType};
 use protocol::capability::settings::Effort;
 use protocol::client::ErrorCode;
 use protocol::event::EventBody;
-use protocol::model::{ModelName, NewWorkspaceDraftToKeep, SessionId};
+use protocol::model::{ChatId, ModelName, NewWorkspaceDraftToKeep};
 use protocol::prompt::Prompt;
 
-use crate::support::{TestDaemon, read_all, wait_until};
+use crate::support::{TestDaemon, wait_until};
 
 fn kept_in_the_dialog(daemon: &TestDaemon, client: &Connection) -> NewWorkspaceDraftToKeep {
     let repo = test_hub::add_checkout(client, &daemon.repo());
@@ -33,8 +33,8 @@ fn kept_in_the_dialog(daemon: &TestDaemon, client: &Connection) -> NewWorkspaceD
     draft
 }
 
-fn prompts(client: &Connection, session: &SessionId) -> Vec<Prompt<Attachment>> {
-    let events = read_all(client, session);
+fn prompts(daemon: &TestDaemon, chat: &ChatId) -> Vec<Prompt<Attachment>> {
+    let events = daemon.events(chat);
     let prompts = events.into_iter().filter_map(|event| match event.body {
         EventBody::UserPrompt { prompt, .. } => Some(prompt),
         _ => None,
@@ -48,17 +48,17 @@ fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emptied()
     let client = daemon.client();
     let made_of = kept_in_the_dialog(&daemon, &client);
 
-    let made = client.new_workspace_create(&made_of, "make it".into()).unwrap();
+    let made = test_hub::create_from_draft(&client, made_of.clone()).unwrap();
 
     assert_eq!(made.unsent, None);
-    let session = &made.session;
-    assert_eq!(session.workspace_id, made.workspace.id);
+    let chat = test_hub::listed_chat(&client, &made.first_chat);
+    assert_eq!(chat.workspace_id, made.workspace.id);
     assert_eq!(
-        (&session.model, session.effort.clone(), session.mode),
+        (&chat.agent.selection.model, chat.agent.selection.effort.clone(), chat.agent.mode),
         (&ModelName::named("sonnet"), Effort::Low, protocol::fixtures::plan_mode())
     );
-    wait_until("the prompt", || !prompts(&client, &session.id).is_empty());
-    let [Prompt { text, files, .. }] = prompts(&client, &session.id).try_into().unwrap();
+    wait_until("the prompt", || !prompts(&daemon, &chat.id).is_empty());
+    let [Prompt { text, files, .. }] = prompts(&daemon, &chat.id).try_into().unwrap();
     assert_eq!(text, "fix the login");
     assert_eq!(
         files.iter().map(|file| (&file.id, file.name.as_str())).collect::<Vec<_>>(),
@@ -81,11 +81,11 @@ fn a_workspace_whose_projects_folder_has_gone_isnt_made_and_the_dialog_keeps_wha
     let made_of = kept_in_the_dialog(&daemon, &client);
     std::fs::remove_dir_all(daemon.repo()).unwrap();
 
-    let refused = client.new_workspace_create(&made_of, "make it".into());
+    let refused = test_hub::create_from_draft(&client, made_of.clone());
 
     let Err(ClientError::Api(error)) = refused else { panic!("{refused:?}") };
     assert_eq!(error.code, ErrorCode::Worker, "the worker's git couldn't run there: {error:?}");
-    assert_eq!(client.records().unwrap().workspaces, [], "the workspace begun is gone");
+    assert_eq!(test_hub::listed_workspaces(&client).workspaces, [], "the workspace begun is gone");
     let kept = client.records().unwrap().new_workspace_draft.unwrap();
     let files = Vec::from_iter(kept.files.iter().map(|file| file.id.clone()));
     assert_eq!((kept.text, files, kept.mode), (made_of.text, made_of.files.clone(), made_of.mode));

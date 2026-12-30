@@ -141,16 +141,24 @@ fn an_older_app_and_hub_can_follow_every_step_on_stable_after_edge_prunes() {
         edge.release_of("0.1.1", 1, &floors((5, 6), None));
         edge.release_of("0.1.2", 1, &floors((6, 7), None));
         edge.release_of("0.1.3", 1, &floors((7, 7), Some("0.1.1")));
+        edge.release_of("0.1.4", 1, &floors((7, 8), Some("0.1.1")));
+        edge.release_of("0.1.5", 1, &floors((8, 9), Some("0.1.1")));
     }
-    let work = ready(&bench, "0.1.3");
-    promotion(&bench, &work).upload(&bench.bucket(), "0.1.3").unwrap();
+    let work = ready(&bench, "0.1.5");
+    promotion(&bench, &work).upload(&bench.bucket(), "0.1.5").unwrap();
 
     for target in Target::ALL {
         let name = target.name();
         let feed = stable_feed(&bench, target);
         let old = Running { version: "0.1.0", hub: HubRelease::On("0.1.0"), workers: None };
-        assert!(!feed.taking_over(old).any(|r| r.version == "0.1.3"), "{name} would skip the database upgrade");
-        for (version, oldest, next) in [("0.1.0", 5, "0.1.1"), ("0.1.1", 6, "0.1.2"), ("0.1.2", 7, "0.1.3")] {
+        assert!(!feed.taking_over(old).any(|r| r.version == "0.1.4" || r.version == "0.1.5"), "{name}");
+        for (version, oldest, next) in [
+            ("0.1.0", 5, "0.1.1"),
+            ("0.1.1", 6, "0.1.2"),
+            ("0.1.2", 7, "0.1.4"),
+            ("0.1.3", 7, "0.1.4"),
+            ("0.1.4", 8, "0.1.5"),
+        ] {
             let running = Running { version, hub: HubRelease::On(version), workers: Some(oldest) };
             let newest = feed.taking_over(running).map(|r| r.version).max_by_key(|v| parse_version(v).unwrap());
             assert_eq!(newest, Some(next), "{name} from {version}");

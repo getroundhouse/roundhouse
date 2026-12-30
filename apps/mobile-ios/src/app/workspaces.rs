@@ -8,7 +8,8 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 use look::{RowSize, Space, Type, Typeset as _};
-use protocol::model::{Session, SessionId, Workspace, WorkspaceId};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::{ChatId, WorkspaceId};
 
 use super::drawer::Place;
 use super::{Followed, MobileApp, Panel};
@@ -21,13 +22,17 @@ const ROW: RowSize = RowSize::Regular;
 impl MobileApp {
     pub(super) fn workspaces_screen(&self, followed: &Followed, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let link = followed.link.read(cx);
-        let (name, ready) = (link.paired().hub_name.clone(), link.is_ready());
+        let name = link.paired().hub_name.clone();
+        let snapshot = link.snapshot();
+        let failure = snapshot.as_ref().and_then(Snapshot::directory_error);
+        let records = snapshot.filter(Snapshot::workspaces_loaded);
+        let ready = link.is_ready();
         let settings = chrome::icon_button("settings", IconName::Settings, "Settings")
             .on_click(cx.listener(|app, _, _, cx| app.show_panel(Some(Panel::Settings), cx)));
         let hub = chrome::icon_button("hub", IconName::Server, "Hub")
             .on_click(cx.listener(|app, _, _, cx| app.show_panel(Some(Panel::Hub), cx)));
         let new = chrome::icon_button("new-workspace", IconName::Plus, "New workspace")
-            .off(!ready)
+            .off(!ready || (failure.is_some() && records.is_none()))
             .on_click(cx.listener(|app, _, _, cx| app.show_panel(Some(Panel::NewWorkspace), cx)));
         let back = self.drawer_header().then(|| {
             chrome::back(cx, |app: &mut Self, window, cx| app.settle(Place::Home, window, cx))
@@ -42,12 +47,25 @@ impl MobileApp {
             cx,
         )
         .menu("hubs", self.hubs_menu(cx));
-        let records = link.snapshot();
+        let retry = || {
+            look::button("retry-workspaces", look::ButtonKind::Main, chrome::TAPPED, "Try again")
+                .on_click(cx.listener(|app, _, _, cx| app.connect_again(cx)))
+        };
+        if let (None, Some(error)) = (&records, failure) {
+            let failed = look::empty(look::EmptyKind::Failed, "Can’t load workspaces")
+                .says(client_core::refusals::couldnt_call("load workspaces", error))
+                .answer(retry());
+            return v_flex().size_full().child(header).child(div().flex_1().child(failed)).into_any_element();
+        }
+        let warning = failure.map(|error| chrome::workspace_error("refresh workspaces", error).answer(retry()));
         let search = records.as_ref().map(|_| self.search_bar(cx).into_any_element());
         let body = match records {
             Some(records) if self.open.searching => self.results(&records, followed, ready, window, cx),
+            None if ready => chrome::empty("Loading workspaces", ""),
             None => chrome::empty(format!("Connecting to {name}"), "The workspaces show once it's connected."),
-            Some(records) if self.open.project.is_none() && !records.workspaces().iter().any(listed) => {
+            Some(records)
+                if self.open.project.is_none() && !records.workspaces().iter().any(|workspace| listed(workspace)) =>
+            {
                 chrome::empty("No workspaces", "Tap + to start one.")
             }
             Some(records) => {
@@ -55,7 +73,14 @@ impl MobileApp {
             }
         };
         let error = self.error.clone().map(chrome::error);
-        v_flex().size_full().child(header).children(search).children(error).child(body).into_any_element()
+        v_flex()
+            .size_full()
+            .child(header)
+            .children(search)
+            .children(error)
+            .children(warning)
+            .child(body)
+            .into_any_element()
     }
 
     fn list(
@@ -69,9 +94,12 @@ impl MobileApp {
         let muted = look::colors(cx).text_muted;
         let mut sections = Vec::new();
         let workspaces = records.workspaces();
+        let mut by_project = std::collections::HashMap::new();
+        for (at, workspace) in workspaces.iter().enumerate().filter(|(_, w)| listed(w)) {
+            by_project.entry(&workspace.project_id).or_insert_with(Vec::new).push(at);
+        }
         for project in records.projects() {
-            let in_project = |&w: &usize| workspaces[w].project_id == project.id && listed(&workspaces[w]);
-            let mut shown: Vec<usize> = (0..workspaces.len()).filter(in_project).collect();
+            let mut shown = by_project.remove(&project.id).unwrap_or_default();
             let target = self.open.project.as_ref().filter(|target| target.id == project.id);
             if let Some(target) = target {
                 target.reveal(&self.open.scroll, sections.len());
@@ -85,7 +113,7 @@ impl MobileApp {
                     .test_support(),
             );
             for workspace in shown.into_iter().map(|w| &workspaces[w]) {
-                section = section.child(self.row(workspace, records, ready, window, cx));
+                section = section.child(self.row(workspace, ready, window, cx));
             }
             sections.push(section);
         }
@@ -103,19 +131,11 @@ impl MobileApp {
             .into_any_element()
     }
 
-    fn row(
-        &self,
-        workspace: &Workspace,
-        records: &Snapshot,
-        ready: bool,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn row(&self, workspace: &WorkspaceRow, ready: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
-        let work = client_ui::recorded_work(&records.workspace_pull_request(&workspace.id));
-        let chats = records.sessions(&workspace.id);
-        let signal = client_ui::workspace_signal(workspace, chats);
-        let needs_a_look = client_core::marking::needs_a_look(workspace, chats, Session::unread);
+        let work = client_ui::recorded_work(workspace);
+        let signal = client_ui::workspace_signal(workspace);
+        let needs_a_look = client_core::marking::Alerts::workspace(workspace).needs_a_look();
         let id = workspace.id.clone();
         let selected = self.selected(cx) == Some(&id);
         let name = div()
@@ -133,9 +153,7 @@ impl MobileApp {
             .child(name)
             .opens()
             .on_click(cx.listener(move |app, _, window, cx| app.choose_workspace(&id, window, cx)))
-            .when(ready, |row| {
-                row.right_click_menu(self.workspace_menu(workspace, records.sessions(&workspace.id), cx))
-            })
+            .when(ready, |row| row.right_click_menu(self.workspace_menu(workspace, cx)))
             .into_any_element()
     }
 
@@ -156,7 +174,7 @@ impl MobileApp {
     pub(super) fn open_workspace(
         &mut self,
         id: &WorkspaceId,
-        requested: Option<(&SessionId, Option<&client_ui::LinkedProposal>)>,
+        requested: Option<(&ChatId, Option<&client_ui::LinkedProposal>)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -164,15 +182,8 @@ impl MobileApp {
         let Some(hub) = link.read(cx).ready() else { return };
         let records = hub.feed.snapshot();
         let Some(workspace) = records.workspace(id).cloned() else { return };
-        let session = match requested {
-            Some((chat, _)) => {
-                let Some(chat) = records.session(chat) else { return };
-                Some(chat)
-            }
-            None => Session::last_worked_in(records.sessions(id).iter().filter(|s| s.is_open())),
-        }
-        .cloned();
-        let chat = cx.new(|cx| ChatView::new(workspace, session, hub, window, cx));
+        let chat = requested.map(|(id, _)| id.clone());
+        let chat = cx.new(|cx| ChatView::new(workspace, chat, hub, window, cx));
         if let Some((id, Some(proposal))) = requested {
             chat.update(cx, |chat, cx| chat.open_linked_proposal(id.clone(), proposal.clone(), cx));
         }

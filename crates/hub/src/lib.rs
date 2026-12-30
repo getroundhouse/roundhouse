@@ -9,6 +9,7 @@ mod attachment_files;
 mod browser_sessions;
 mod cache_file;
 mod calls;
+mod chat;
 mod child_process;
 mod clock;
 mod error;
@@ -35,7 +36,6 @@ mod retries;
 mod run;
 pub mod scheduling;
 mod server;
-mod session;
 mod spans;
 mod ssh;
 pub mod store;
@@ -69,7 +69,7 @@ pub use crate::gh::{Gh, GhRead, GhTokens, GhUnread};
 #[cfg(any(test, feature = "testing"))]
 pub use crate::hub::PreflightStandIn;
 pub use crate::hub::{
-    AgentOffer, FilesInMemory, Hub, InMemoryHub, ModelSource, PreflightAnswer, UpdateFeed, WorkerLinkV7,
+    AgentOffer, FilesInMemory, Hub, InMemoryHub, ModelSource, PreflightAnswer, UpdateFeed, WorkerLinkV8,
 };
 pub use crate::incoming::{EndpointPorts, InMemoryDial, serve_stream};
 pub use crate::login_files::SecretsInMemory;

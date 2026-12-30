@@ -18,7 +18,10 @@ type Picked = Result<Vec<Image>, &'static str>;
 impl ChatView {
     pub(super) fn pick_photos(&mut self, source: PhotoSource, cx: &mut Context<Self>) {
         let limit = self.space_for_files();
-        let Some(shown) = self.shown.as_mut().filter(|shown| shown.picking_photos.is_none()) else { return };
+        let Some(shown) = self.shown.as_mut().filter(|shown| shown.draft.is_some() && shown.picking_photos.is_none())
+        else {
+            return;
+        };
         if limit == 0 {
             self.say(&PromptProblem::TooManyFiles.to_string(), cx);
             return;

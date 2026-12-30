@@ -6,11 +6,10 @@ use std::path::PathBuf;
 use std::process::Stdio;
 
 use protocol::StampedBuild;
-use protocol::capability::settings::Settings;
 use protocol::client::HubStart;
 use protocol::model::{AgentKind, WorkspaceStatus};
 
-use crate::support::{TestDaemon, commit_settings, terminate, wait_for_setup, wait_for_turn_end, wait_until};
+use crate::support::{TestDaemon, commit_settings, terminate, wait_for_setup, wait_until};
 
 /// The desktop app starts a hub from a background thread with every signal blocked, and that carries
 /// across exec. Blocking `SIGCHLD` alone is enough to make the first `git` hang.
@@ -46,9 +45,8 @@ fn a_hub_started_with_every_signal_blocked_still_works() {
     let workspace = result.recv_timeout(waiting::LIMIT).expect("creating a workspace hung").unwrap();
     assert_eq!(workspace.status, WorkspaceStatus::Ready);
 
-    let session = client.session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap();
-    client.session_prompt(&session.id, "tool:echo done > done.txt", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    let chat = test_hub::create_chat(&client, &workspace.id, AgentKind::Claude);
+    crate::support::prompt_and_wait(&client, &chat, "tool:echo done > done.txt");
     assert!(PathBuf::from(workspace.path.unwrap()).join("done.txt").exists());
     drop(client);
     let mut hub = daemon.hub.take().unwrap();
@@ -62,9 +60,8 @@ fn a_hub_started_with_every_signal_blocked_still_works() {
 fn stopping_a_hub_returns_once_it_has_let_go_of_its_lock() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:first");
     drop(client);
 
     local_hub::stop_hub(daemon.runtime(), &daemon.paths()).unwrap();
@@ -79,9 +76,8 @@ fn stopping_a_hub_returns_once_it_has_let_go_of_its_lock() {
 fn a_client_can_start_a_new_hub_as_soon_as_stopping_the_last_one_returns() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:first", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:first");
     drop(client);
     let first = daemon.hub_pid();
 
@@ -197,9 +193,8 @@ fn a_hub_started_through_a_link_stays_on_its_version_when_the_link_moves() {
 
     // This is the first thing to need a worker, so it would start the broken one.
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:still here", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:still here");
 }
 
 /// An update replaces the app's files, its daemon among them, so a hub an installed build started runs from that
@@ -235,9 +230,8 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
     std::fs::write(daemon.path("broken"), "#!/bin/sh\nexit 1\n").unwrap();
     process::testing::Shipped::Program.install(&daemon.path("broken"), &app).unwrap();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:still here", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:still here");
     drop(client);
     local_hub::stop_hub(daemon.runtime(), &daemon.paths()).unwrap();
     daemon.hub.take().unwrap().wait().unwrap();
@@ -264,11 +258,10 @@ fn setup_gets_only_the_declared_roundhouse_variables_and_agents_and_hooks_get_no
     let hook = daemon.repo().join(".git/hooks/post-checkout");
     process::testing::write_program(&hook, "#!/bin/sh\nenv > hook-env.txt\n").unwrap();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     wait_for_setup(&client, &workspace.id);
 
-    client.session_prompt(&session.id, "tool:env > agent-env.txt", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    crate::support::prompt_and_wait(&client, &chat.id, "tool:env > agent-env.txt");
 
     let script_variables = [
         "ROUNDHOUSE_HUB_ID",

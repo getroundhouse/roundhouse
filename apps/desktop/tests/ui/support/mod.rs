@@ -37,8 +37,7 @@ pub(crate) use diff::{BASE_COMMIT, Diff, open_on_changes};
 #[cfg(unix)]
 pub(crate) use direct::direct_source_as;
 pub(crate) use direct::{
-    CLAUDE_STARTS_WITH, ClientDir, agent_offers, direct_source, direct_source_six, one_chat, open_on_the_chat,
-    open_on_the_chat_six, scripted_workspace,
+    CLAUDE_STARTS_WITH, ClientDir, agent_offers, direct_source, one_chat, open_on_the_chat, scripted_workspace,
 };
 pub(crate) use drawn::scrollbar_thumb_is_painted;
 pub(crate) use files::files_holding;
@@ -48,7 +47,7 @@ pub(crate) use order::{
     worked_in,
 };
 pub(crate) use projects::{project_row, two_projects_hub, with_a_chat};
-pub(crate) use prompts::{ask_in_chat, call_in_chat};
+pub(crate) use prompts::{ask_in_chat, call_in_chat, finished_reply, queued_prompt};
 pub(crate) use proposing::{a_proposal, proposing};
 pub(crate) use quitting::quits;
 #[cfg(target_os = "macos")]

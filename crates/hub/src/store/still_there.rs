@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
 use protocol::model::{
-    AccountId, ChildWorktreeId, FollowId, GithubAccountId, GithubAppId, RepositoryId, Rev, RunId, SessionId,
-    WorkspaceId, WorkspaceStatus,
+    AccountId, ChatId, ChildWorktreeId, FollowId, GithubAccountId, GithubAppId, RepositoryId, Rev, RunId, WorkspaceId,
+    WorkspaceStatus,
 };
 use rusqlite::{Connection, OptionalExtension, Params, params};
 
@@ -20,7 +20,7 @@ pub(crate) enum Record {
     Worktree(WorkspaceId),
     /// Its record stays once it's removed, until its workspace goes.
     ChildWorktree(ChildWorktreeId),
-    Session(SessionId),
+    Chat(ChatId),
     /// There until it ends.
     Follow(FollowId),
     Account(AccountId),
@@ -50,8 +50,8 @@ pub(crate) struct RecordsThere {
     /// The workspaces that aren't archived.
     worktrees: HashSet<WorkspaceId>,
     child_worktrees: HashSet<ChildWorktreeId>,
-    sessions: HashSet<SessionId>,
-    pub(crate) runs: HashMap<SessionId, RunId>,
+    chats: HashSet<ChatId>,
+    pub(crate) runs: HashMap<ChatId, RunId>,
     /// Those that haven't ended.
     follows: HashSet<FollowId>,
     accounts: HashSet<AccountId>,
@@ -66,7 +66,7 @@ impl RecordsThere {
             Record::Workspace(id) => self.workspaces.contains(id),
             Record::Worktree(id) => self.worktrees.contains(id),
             Record::ChildWorktree(id) => self.child_worktrees.contains(id),
-            Record::Session(id) => self.sessions.contains(id),
+            Record::Chat(id) => self.chats.contains(id),
             Record::Follow(id) => self.follows.contains(id),
             Record::Account(id) => self.accounts.contains(id),
             Record::Repository(id) => self.repositories.contains(id),
@@ -88,10 +88,10 @@ impl Store {
             workspaces: ids(&conn, "SELECT id FROM workspaces", [])?,
             worktrees: ids(&conn, "SELECT id FROM workspaces WHERE status != ?", [archived])?,
             child_worktrees: ids(&conn, "SELECT id FROM child_worktrees", [])?,
-            sessions: ids(&conn, "SELECT id FROM chats", [])?,
+            chats: ids(&conn, "SELECT id FROM chats", [])?,
             runs: conn
                 .prepare(&runs)?
-                .query_map([], |row| Ok((SessionId::from(row.at::<String>(c.session_id)?), RunId::new(row.at(c.id)?))))?
+                .query_map([], |row| Ok((ChatId::from(row.at::<String>(c.session_id)?), RunId::new(row.at(c.id)?))))?
                 .collect::<rusqlite::Result<_>>()?,
             follows: ids(&conn, "SELECT id FROM follows WHERE ended_at_ms IS NULL", [])?,
             accounts: ids(&conn, "SELECT id FROM accounts", [])?,
@@ -114,6 +114,14 @@ fn ids<T: From<String> + Eq + Hash>(
     conn.prepare(query)?.query_map(params, OneValue::read::<String>)?.map(|id| id.map(T::from)).collect()
 }
 
+pub(super) fn require_chat(conn: &Connection, id: &ChatId) -> Result<(), StoreError> {
+    if chat_exists(conn, id)? { Ok(()) } else { Err(StoreError::NotFound { kind: "chat", id: id.to_string() }) }
+}
+
+fn chat_exists(conn: &Connection, id: &ChatId) -> rusqlite::Result<bool> {
+    found(conn, "SELECT 1 FROM chats WHERE id = ?", [id.as_str()])
+}
+
 fn there(conn: &Connection, record: &Record) -> rusqlite::Result<bool> {
     match record {
         Record::Workspace(id) => found(conn, "SELECT 1 FROM workspaces WHERE id = ?", [id.as_str()]),
@@ -122,7 +130,7 @@ fn there(conn: &Connection, record: &Record) -> rusqlite::Result<bool> {
             found(conn, "SELECT 1 FROM workspaces WHERE id = ? AND status != ?", params![id.as_str(), archived])
         }
         Record::ChildWorktree(id) => found(conn, "SELECT 1 FROM child_worktrees WHERE id = ?", [id.as_str()]),
-        Record::Session(id) => found(conn, "SELECT 1 FROM chats WHERE id = ?", [id.as_str()]),
+        Record::Chat(id) => chat_exists(conn, id),
         Record::Follow(id) => found(conn, "SELECT 1 FROM follows WHERE id = ? AND ended_at_ms IS NULL", [id.as_str()]),
         Record::Account(id) => found(conn, "SELECT 1 FROM accounts WHERE id = ?", [id.as_str()]),
         Record::Repository(id) => found(conn, "SELECT 1 FROM repositories WHERE id = ?", [id.as_str()]),

@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use protocol::model::AgentSessionId;
+use protocol::model::AgentConversationId;
 
 use crate::AgentOptions;
 
@@ -22,7 +22,7 @@ pub(super) fn effective_home<'a>(env: &'a [(String, String)], options: &'a Agent
 
 impl ConversationFiles {
     /// `None` for an ID that could name a path outside them, since it comes from the hub's record of what `agy` said.
-    pub(super) fn of(home: &Path, conversation: &AgentSessionId) -> Option<Self> {
+    pub(super) fn of(home: &Path, conversation: &AgentConversationId) -> Option<Self> {
         let id = conversation.as_str();
         if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
             return None;
@@ -70,13 +70,13 @@ mod tests {
         tokio::fs::write(root.join("conversations").join("keep.db"), b"keep").await.unwrap();
         tokio::fs::write(root.join("annotations").join("s1.pbtxt"), b"ann").await.unwrap();
         tokio::fs::write(root.join("brain").join("s1").join("note.md"), b"n").await.unwrap();
-        let files = ConversationFiles::of(dir.path(), &AgentSessionId::from("s1")).unwrap();
+        let files = ConversationFiles::of(dir.path(), &AgentConversationId::from("s1")).unwrap();
         assert!(!files.gone().await);
 
         files.remove().await;
 
-        assert!(ConversationFiles::of(dir.path(), &AgentSessionId::from("../conversations/keep")).is_none());
-        assert!(ConversationFiles::of(dir.path(), &AgentSessionId::from("")).is_none());
+        assert!(ConversationFiles::of(dir.path(), &AgentConversationId::from("../conversations/keep")).is_none());
+        assert!(ConversationFiles::of(dir.path(), &AgentConversationId::from("")).is_none());
         assert!(files.gone().await);
         assert!(!root.join("annotations").join("s1.pbtxt").exists());
         assert!(!root.join("brain").join("s1").exists());

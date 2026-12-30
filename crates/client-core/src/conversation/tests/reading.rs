@@ -1,11 +1,21 @@
 use protocol::capability::calls::Call;
 use protocol::capability::output::{CoverLine, CoverWait};
-use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
+use protocol::event::{ChatEvent, ContentBlock, EventBody, TurnOutcome};
 use protocol::fixtures::{event, turn_ended, typed_call, typed_command};
 use protocol::model::{Ending, InteractionMode, ReplyPlace, RunId, Seq, SpokenThrough};
 use protocol::tail::{BlockKind, Covering, Tail, TailBlock, TailMessage};
 
 use crate::conversation::{Do, FromVoice, Reading, ToHub, ToVoice, VoiceText};
+
+impl Reading {
+    fn recorded(&mut self, event: &ChatEvent) -> Vec<Do> {
+        let mut log = crate::transcript_log::TranscriptLog::default();
+        if event.subagent.is_none() {
+            log.apply_event(event);
+        }
+        self.saved(&log, &[])
+    }
+}
 
 fn text(text: &str) -> ContentBlock {
     ContentBlock::text(text)
@@ -15,7 +25,7 @@ fn call() -> ContentBlock {
     typed_call("c1", Call::Command(typed_command("ls")))
 }
 
-fn said(seq: u64, message: &str, first: Option<u32>, blocks: Vec<ContentBlock>) -> SessionEvent {
+fn said(seq: u64, message: &str, first: Option<u32>, blocks: Vec<ContentBlock>) -> ChatEvent {
     let body = EventBody::Assistant {
         message_id: Some(message.into()),
         subagent: None,
@@ -23,11 +33,11 @@ fn said(seq: u64, message: &str, first: Option<u32>, blocks: Vec<ContentBlock>) 
         blocks,
         first_index: first,
     };
-    SessionEvent { interaction: InteractionMode::Conversation, ..event(Seq::new(seq), body) }
+    ChatEvent { interaction: InteractionMode::Conversation, ..event(Seq::new(seq), body) }
 }
 
-fn in_mode(seq: u64, body: EventBody) -> SessionEvent {
-    SessionEvent { interaction: InteractionMode::Conversation, ..event(Seq::new(seq), body) }
+fn in_mode(seq: u64, body: EventBody) -> ChatEvent {
+    ChatEvent { interaction: InteractionMode::Conversation, ..event(Seq::new(seq), body) }
 }
 
 fn streaming(message: &str, blocks: &[(u32, &str)]) -> Tail {
@@ -72,7 +82,7 @@ fn finished(text: u64) -> FromVoice {
     FromVoice::Finished(VoiceText(text))
 }
 
-fn ended() -> SessionEvent {
+fn ended() -> ChatEvent {
     in_mode(90, turn_ended(TurnOutcome::Success))
 }
 
@@ -127,8 +137,8 @@ fn a_recorded_block_that_differs_from_what_streamed_gives_nothing_more() {
 #[test]
 fn only_the_agents_own_replies_in_the_mode_are_read() {
     let mut reading = Reading::from(&Tail::default());
-    let typed = SessionEvent { interaction: InteractionMode::Typing, ..said(2, "m1", None, vec![text("Typed.")]) };
-    let subagent = SessionEvent { subagent: Some("toolu-1".into()), ..said(3, "m2", None, vec![text("Mine.")]) };
+    let typed = ChatEvent { interaction: InteractionMode::Typing, ..said(2, "m1", None, vec![text("Typed.")]) };
+    let subagent = ChatEvent { subagent: Some("toolu-1".into()), ..said(3, "m2", None, vec![text("Mine.")]) };
     let mut tail = streaming("m3", &[(0, "Its.")]);
     tail.messages[0].subagent = Some("toolu-1".into());
 

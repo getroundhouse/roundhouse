@@ -16,10 +16,16 @@ pub enum StoreError {
     OutlineLimit,
     #[error("The list read expired or was cancelled.")]
     ListExpired,
+    #[error("The chat is gone.")]
+    ChatGone,
+    #[error("The prompt changed or left the queue.")]
+    QueuedRevisionGone,
     #[error("The chosen provider is no longer available to this project.")]
     ProviderUnavailable,
     #[error("another workspace has this ID")]
     WorkspaceIdTaken,
+    #[error("another chat has this ID")]
+    ChatIdTaken,
     #[error("no {kind} {id}")]
     NotFound { kind: &'static str, id: String },
     #[error("the database was written by a newer version ({found} migrations, this build has {known})")]
@@ -37,7 +43,10 @@ pub enum StoreError {
     Database(#[from] rusqlite::Error),
     #[error("a stored value couldn't be read or written")]
     Encoding(#[source] JsonProblem),
-    /// The hub's draft was typed later, and stays, as `SessionDraft` says.
+    #[error("that request ID was used with different arguments")]
+    RequestConflict,
+    #[error("The level changed. Choose a model again.")]
+    LevelChanged,
     #[error("the chat's draft was changed after this was typed, and that change is kept")]
     TypedEarlier,
     #[error("this question already has an answer")]
@@ -119,6 +128,7 @@ impl StoreError {
                 | Refusal::UnfinishedGoal
                 | Refusal::AgentBusy
                 | Refusal::AlreadySent
+                | Refusal::EditConflict
                 | Refusal::NothingToCompact
                 | Refusal::ChatClosed
                 | Refusal::WorkspaceNotOpen
@@ -128,10 +138,14 @@ impl StoreError {
             | Self::Answer(_)
             | Self::NotAsking
             | Self::QuestionAnswered
+            | Self::RequestConflict
+            | Self::LevelChanged
             | Self::TypedEarlier
             | Self::ArchiveBlocked(_)
             | Self::ProviderUnavailable
+            | Self::ChatIdTaken
             | Self::WorkspaceIdTaken => Error::Conflict,
+            Self::ChatGone | Self::QueuedRevisionGone => Error::Expired,
             Self::SearchLimit | Self::OutlineLimit | Self::ListExpired => Error::Unavailable,
             Self::TooNew { .. } | Self::TooOld { .. } | Self::Backup { .. } | Self::Database(_) | Self::Encoding(_) => {
                 Error::Internal
@@ -162,7 +176,7 @@ mod tests {
 
     #[test]
     fn something_missing_stays_not_found_and_isnt_logged() {
-        let missing = || StoreError::NotFound { kind: "session", id: "s1".into() };
+        let missing = || StoreError::NotFound { kind: "chat", id: "s1".into() };
         let (api_error, logged) = convert(missing());
 
         assert_eq!(api_error.code, ErrorCode::NotFound);

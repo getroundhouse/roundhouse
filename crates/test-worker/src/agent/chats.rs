@@ -2,84 +2,85 @@ use std::sync::Arc;
 
 use agents::HubToolServer;
 use protocol::attachment::{Attachment, AttachmentFile};
-use protocol::model::{AttachmentId, SessionId, ToolServerId};
-use protocol::worker::preparation::ChatPreparation;
-use protocol::worker::sessions::{
-    ControlRequest, FilePart, LaunchRequest, LiveOutput, LiveUpdate, PromptDelivery, Sessions, StopRequest, WorkerEvent,
+use protocol::model::{AttachmentId, ChatId, ToolServerId};
+use protocol::worker::executions::{
+    ControlRequest, Executions, FilePart, LaunchRequest, LiveOutput, LiveUpdate, PromptDelivery, StopRequest,
+    WorkerEvent,
 };
+use protocol::worker::preparation::ChatPreparation;
 use rrpc::{Context, Error, EventFeed, Feed, HandlerResult};
-use worker_session::{ConnectedSessions, HubSession, Launch, PreparedChat};
+use worker_execution::{ConnectedExecutions, HubExecution, Launch, PreparedChat};
 
 use super::host::ScriptedAgents;
 use super::process::Launched;
+use crate::executions::ExecutionCommand;
 use crate::handle::WorkerHandle;
-use crate::sessions::SessionCommand;
 
 /// The chats as one connection has them. A test's scripted agents run each, except those it has published events for
 /// itself.
 pub(crate) struct ServedChats<S> {
     pub(crate) worker: WorkerHandle,
     pub(crate) by_hand: S,
-    pub(crate) scripted: Arc<ConnectedSessions>,
+    pub(crate) scripted: Arc<ConnectedExecutions>,
 }
 
-impl<S: Sessions> ServedChats<S> {
+impl<S: Executions> ServedChats<S> {
     /// `None` for a chat the test speaks for.
-    fn scripted(&self, id: &SessionId, observing: bool) -> rrpc::Result<Option<HubSession>> {
-        if self.worker.sessions.speaks_for(id) || self.worker.state.lock().scripted.is_none() {
+    fn scripted(&self, id: &ChatId, observing: bool) -> rrpc::Result<Option<HubExecution>> {
+        if self.worker.executions.speaks_for(id) || self.worker.state.lock().scripted.is_none() {
             return Ok(None);
         }
         self.scripted.chat(id, observing).map(Some)
     }
 
-    fn commanded(&self, id: &SessionId, command: SessionCommand) {
+    fn commanded(&self, id: &ChatId, command: ExecutionCommand) {
         self.worker.state.lock().commanded.push((id.clone(), command));
     }
 }
 
-impl<S: Sessions> Sessions for ServedChats<S> {
-    async fn events(&self, cx: Context, session: SessionId) -> rrpc::Result<EventFeed<WorkerEvent, u64>> {
-        match self.scripted(&session, cx.incremental())? {
-            Some(chat) => chat.events(cx, session).await,
-            None => self.by_hand.events(cx, session).await,
+impl<S: Executions> Executions for ServedChats<S> {
+    async fn events(&self, cx: Context, chat: ChatId) -> rrpc::Result<EventFeed<WorkerEvent, u64>> {
+        match self.scripted(&chat, cx.incremental())? {
+            Some(execution) => execution.events(cx, chat).await,
+            None => self.by_hand.events(cx, chat).await,
         }
     }
 
-    async fn output(&self, cx: Context, session: SessionId) -> rrpc::Result<Feed<LiveOutput, LiveUpdate>> {
-        match self.scripted(&session, false)? {
-            Some(chat) => chat.output(cx, session).await,
-            None => self.by_hand.output(cx, session).await,
+    async fn output(&self, cx: Context, chat: ChatId) -> rrpc::Result<Feed<LiveOutput, LiveUpdate>> {
+        match self.scripted(&chat, false)? {
+            Some(execution) => execution.output(cx, chat).await,
+            None => self.by_hand.output(cx, chat).await,
         }
     }
 
-    async fn file(&self, cx: Context, session: SessionId, file: AttachmentId, from: u64) -> HandlerResult<FilePart> {
-        match self.scripted(&session, false)? {
-            Some(chat) => chat.file(cx, session, file, from).await,
-            None => self.by_hand.file(cx, session, file, from).await,
+    async fn file(&self, cx: Context, chat: ChatId, file: AttachmentId, from: u64) -> HandlerResult<FilePart> {
+        match self.scripted(&chat, false)? {
+            Some(execution) => execution.file(cx, chat, file, from).await,
+            None => self.by_hand.file(cx, chat, file, from).await,
         }
     }
 
-    async fn deliver(&self, cx: Context, session: SessionId, delivery: PromptDelivery) -> HandlerResult<()> {
-        self.commanded(&session, SessionCommand::Deliver(Box::new(delivery.clone())));
-        match self.scripted(&session, false)? {
-            Some(chat) => chat.deliver(cx, session, delivery).await,
-            None => self.by_hand.deliver(cx, session, delivery).await,
+    async fn deliver(&self, cx: Context, chat: ChatId, delivery: PromptDelivery) -> HandlerResult<()> {
+        self.commanded(&chat, ExecutionCommand::Deliver(Box::new(delivery.clone())));
+        match self.scripted(&chat, false)? {
+            Some(execution) => execution.deliver(cx, chat, delivery).await,
+            None => self.by_hand.deliver(cx, chat, delivery).await,
         }
     }
 
-    async fn stop(&self, cx: Context, session: SessionId, request: StopRequest) -> HandlerResult<()> {
-        self.commanded(&session, SessionCommand::Stop(request));
-        match self.scripted(&session, false)? {
-            Some(chat) => chat.stop(cx, session, request).await,
-            None => self.by_hand.stop(cx, session, request).await,
+    async fn stop(&self, cx: Context, chat: ChatId, request: StopRequest) -> HandlerResult<()> {
+        self.commanded(&chat, ExecutionCommand::Stop(request));
+        match self.scripted(&chat, false)? {
+            Some(execution) => execution.stop(cx, chat, request).await,
+            None => self.by_hand.stop(cx, chat, request).await,
         }
     }
 
-    async fn control(&self, cx: Context, session: SessionId, request: ControlRequest) -> HandlerResult<()> {
-        self.commanded(&session, SessionCommand::Control(Box::new(request.clone())));
-        match self.scripted(&session, false)? {
-            Some(chat) => chat.control(cx, session, request).await,
-            None => self.by_hand.control(cx, session, request).await,
+    async fn control(&self, cx: Context, chat: ChatId, request: ControlRequest) -> HandlerResult<()> {
+        self.commanded(&chat, ExecutionCommand::Control(Box::new(request.clone())));
+        match self.scripted(&chat, false)? {
+            Some(execution) => execution.control(cx, chat, request).await,
+            None => self.by_hand.control(cx, chat, request).await,
         }
     }
 }
@@ -87,20 +88,20 @@ impl<S: Sessions> Sessions for ServedChats<S> {
 struct Prepared {
     worker: WorkerHandle,
     agents: ScriptedAgents,
-    session: SessionId,
+    id: ChatId,
     chat: ChatPreparation,
 }
 
 impl WorkerHandle {
     /// Has the chat's next agent start with this.
-    pub(crate) fn prepare(&self, chats: &ConnectedSessions, id: SessionId, chat: ChatPreparation) -> rrpc::Result<()> {
+    pub(crate) fn prepare(&self, chats: &ConnectedExecutions, id: ChatId, chat: ChatPreparation) -> rrpc::Result<()> {
         let agents = {
             let mut state = self.state.lock();
             state.prepared.insert(id.clone(), chat.clone());
             state.scripted.clone()
         };
         let Some(agents) = agents else { return Ok(()) };
-        chats.prepare(id.clone(), Arc::new(Prepared { worker: self.clone(), agents, session: id, chat }))
+        chats.prepare(id.clone(), Arc::new(Prepared { worker: self.clone(), agents, id, chat }))
     }
 }
 
@@ -111,11 +112,11 @@ impl PreparedChat for Prepared {
         }
         let (run, selection, agents) = (request.opening.run, request.selection.clone(), self.agents.clone());
         let links = self.worker.links.clone();
-        let spec = self.chat.launch.clone().map(|inputs| inputs.spec(self.session.clone(), request));
-        Ok(Launch::new(run, selection.clone(), move |output, gone| {
+        let spec = self.chat.launch.clone().map(|inputs| inputs.spec(self.id.clone(), request));
+        Ok(Launch::new(run, selection.clone(), move |output, gone, observed| {
             Box::pin(async move {
                 let spec = spec.map_err(agents::AgentError::Failed)?;
-                Ok(agents.start(Launched { spec, selection, links, output, gone }))
+                Ok(agents.start(Launched { observed, spec, selection, links, output, gone }))
             })
         }))
     }

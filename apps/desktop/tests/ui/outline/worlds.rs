@@ -3,10 +3,10 @@
 #![cfg(test)]
 
 use gpui_kit::TestAppContext;
-use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
-use protocol::model::{Seq, SessionId, SessionStatus};
-use test_hub::TestHub;
+use protocol::event::{ChatEvent, CompactedBy, CompactionOutcome, EventBody};
+use protocol::model::{ChatId, Seq};
 use test_hub::events::{finished_turn, next_seq, start_turn, text, turn_ending_with, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use crate::support::Ui;
 
@@ -66,19 +66,19 @@ fn prose(paragraphs: usize, seed: usize) -> String {
     Vec::from_fn(paragraphs, paragraph).join("\n\n")
 }
 
-pub(super) fn chat_world(turns: Turns) -> (TestHub, SessionId) {
+pub(super) fn chat_world(turns: Turns) -> (TestHub, ChatId) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, turns.0);
+    let chat = hub.chat(&workspace, Turn::Idle, turns.0);
     (hub, chat)
 }
 
 pub(super) fn open_on<'a>(
     cx: &'a mut TestAppContext,
     hub: TestHub,
-    chat: &SessionId,
-) -> (TestHub, Ui<'a>, Vec<SessionEvent>) {
+    chat: &ChatId,
+) -> (TestHub, Ui<'a>, Vec<ChatEvent>) {
     let log = hub.events_from(chat, Seq::default());
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chat", |ui| ui.transcript().is_some());
@@ -86,7 +86,7 @@ pub(super) fn open_on<'a>(
     (hub, ui, log)
 }
 
-pub(super) fn open_on_a_chat(cx: &mut TestAppContext, turns: Turns) -> (TestHub, Ui<'_>, Vec<SessionEvent>) {
+pub(super) fn open_on_a_chat(cx: &mut TestAppContext, turns: Turns) -> (TestHub, Ui<'_>, Vec<ChatEvent>) {
     let (hub, chat) = chat_world(turns);
     open_on(cx, hub, &chat)
 }

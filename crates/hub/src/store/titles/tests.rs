@@ -3,7 +3,7 @@ use protocol::model::Workspace;
 use super::updates::automatic;
 use super::*;
 use crate::store::schema::{self, BEFORE_TITLES_TIDIED};
-use crate::store::tests::{idle_session, store_with_session, workspace_w};
+use crate::store::tests::{new_chat, store_with_chat, workspace_w};
 use crate::store::{ByColumn, Columns, WorkspacePlacement, columns};
 
 fn title(text: &str) -> Title {
@@ -22,12 +22,12 @@ fn only_known_automatic_titles_can_change() {
 #[test]
 fn a_first_line_only_fills_a_missing_title() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
 
     let workspace = store.retitle_workspace(&"w".into(), &title("Fix the login"), Retitle::FirstLine).unwrap();
     let later = store.retitle_workspace(&"w".into(), &title("Write the docs"), Retitle::FirstLine).unwrap();
-    let chat = store.retitle_session(&"s".into(), &title("Fix the login"), Retitle::FirstLine).unwrap();
-    let later_chat = store.retitle_session(&"s".into(), &title("Write the docs"), Retitle::FirstLine).unwrap();
+    let chat = store.retitle_chat(&"s".into(), &title("Fix the login"), Retitle::FirstLine).unwrap();
+    let later_chat = store.retitle_chat(&"s".into(), &title("Write the docs"), Retitle::FirstLine).unwrap();
 
     assert!(workspace.changed && chat.changed);
     assert!(!later.changed && !later_chat.changed);
@@ -40,32 +40,32 @@ fn a_first_line_only_fills_a_missing_title() {
 #[test]
 fn a_title_typed_by_hand_replaces_a_first_line_and_stays() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.retitle_workspace(&"w".into(), &title("Fix the login"), Retitle::FirstLine).unwrap();
-    store.retitle_session(&"s".into(), &title("Fix the login"), Retitle::FirstLine).unwrap();
+    store.retitle_chat(&"s".into(), &title("Fix the login"), Retitle::FirstLine).unwrap();
 
     let typed = store.retitle_workspace(&"w".into(), &title("Login bug"), Retitle::ByHand).unwrap();
-    let typed_chat = store.retitle_session(&"s".into(), &title("First try"), Retitle::ByHand).unwrap();
+    let typed_chat = store.retitle_chat(&"s".into(), &title("First try"), Retitle::ByHand).unwrap();
     store.retitle_workspace(&"w".into(), &title("Write the docs"), Retitle::FirstLine).unwrap();
-    store.retitle_session(&"s".into(), &title("Write the docs"), Retitle::FirstLine).unwrap();
+    store.retitle_chat(&"s".into(), &title("Write the docs"), Retitle::FirstLine).unwrap();
 
     assert!(typed.changed && typed_chat.changed);
     let workspace = store.get_workspace(&"w".into()).unwrap();
     assert_eq!((workspace.title.as_deref(), workspace.title_source), (Some("Login bug"), TitleSource::ByHand));
-    let chat = store.get_session(&"s".into()).unwrap().session;
+    let chat = store.chat(&"s".into()).unwrap();
     assert_eq!((chat.title.as_deref(), chat.title_source), (Some("First try"), TitleSource::ByHand));
 }
 
 #[test]
 fn a_generated_title_replaces_only_a_first_line_or_none() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
 
     store.retitle_workspace(&"w".into(), &title("fix the login"), Retitle::FirstLine).unwrap();
     let generated = store.retitle_workspace(&"w".into(), &title("Login redirect"), Retitle::Generated).unwrap();
-    let untitled = store.retitle_session(&"s".into(), &title("Login redirect"), Retitle::Generated).unwrap();
-    store.retitle_session(&"s".into(), &title("Login bug"), Retitle::ByHand).unwrap();
-    let typed = store.retitle_session(&"s".into(), &title("Login redirect"), Retitle::Generated).unwrap();
+    let untitled = store.retitle_chat(&"s".into(), &title("Login redirect"), Retitle::Generated).unwrap();
+    store.retitle_chat(&"s".into(), &title("Login bug"), Retitle::ByHand).unwrap();
+    let typed = store.retitle_chat(&"s".into(), &title("Login redirect"), Retitle::Generated).unwrap();
     let again = store.retitle_workspace(&"w".into(), &title("Redirect loop"), Retitle::Generated).unwrap();
 
     assert!(generated.changed);
@@ -85,7 +85,7 @@ fn regenerated(over: Option<&Title>, set: TitleSource) -> Retitle<'_> {
 #[test]
 fn a_regenerated_title_replaces_the_one_it_was_asked_over_however_that_was_set() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let (typed, first) = (title("Login bug"), title("Fix login redirect"));
     store.retitle_workspace(&"w".into(), &typed, Retitle::ByHand).unwrap();
 
@@ -106,7 +106,7 @@ fn a_regenerated_title_replaces_the_one_it_was_asked_over_however_that_was_set()
 #[test]
 fn a_regenerated_title_leaves_one_set_since_it_was_asked_for() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let (first_line, new) = (title("fix the login"), title("Fix login redirect"));
     store.retitle_workspace(&"w".into(), &first_line, Retitle::FirstLine).unwrap();
     let typed = store.retitle_workspace(&"w".into(), &title("Login bug"), Retitle::ByHand).unwrap();
@@ -114,7 +114,7 @@ fn a_regenerated_title_leaves_one_set_since_it_was_asked_for() {
     let over_first_line = regenerated(Some(&first_line), TitleSource::FirstLine);
     let late = store.retitle_workspace(&"w".into(), &new, over_first_line).unwrap();
     let untitled = store.retitle_workspace(&"w".into(), &new, regenerated(None, TitleSource::FirstLine)).unwrap();
-    let chat = store.retitle_session(&"s".into(), &new, regenerated(None, TitleSource::FirstLine)).unwrap();
+    let chat = store.retitle_chat(&"s".into(), &new, regenerated(None, TitleSource::FirstLine)).unwrap();
 
     assert!(!late.changed && !untitled.changed);
     assert_eq!((late.record.title.as_deref(), late.record.title_source), (Some("Login bug"), TitleSource::ByHand));
@@ -126,7 +126,7 @@ fn a_regenerated_title_leaves_one_set_since_it_was_asked_for() {
 #[test]
 fn a_regenerated_title_leaves_the_same_words_typed_by_hand_since() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let generated = title("Fix login redirect");
     store.retitle_workspace(&"w".into(), &generated, Retitle::FirstLine).unwrap();
     store.retitle_workspace(&"w".into(), &generated, Retitle::ByHand).unwrap();
@@ -149,10 +149,10 @@ columns! {
 fn titles_stored_before_they_were_tidied_are_tidied_once() {
     let dir = tempfile::tempdir().unwrap();
     let (path, backups) = (dir.path().join("hub.db"), dir.path().join("backups"));
-    let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
+    let mode = serde_json::to_string(&protocol::fixtures::full_access()).unwrap();
     let workspace =
         "INSERT INTO workspaces (id, repo_id, name, branch, status, provider, instance_id, created_at_ms, title)";
-    let session = "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms,
+    let chat = "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms,
         updated_at_ms, title)";
     let rows = format!(
         "INSERT INTO repos (id, name, path, created_at_ms) VALUES ('r', 'repo', '/repo', 0);
@@ -162,7 +162,7 @@ fn titles_stored_before_they_were_tidied_are_tidied_once() {
              ('blob', 'r', 'elm', 'elm', 'ready', 'local', 'blob', 0, X'4c6f67696e'),
              ('bytes', 'r', 'fir', 'fir', 'ready', 'local', 'bytes', 0, CAST(X'4c6f67696eff' AS TEXT));
          UPDATE workspaces SET title_source = 'by_hand' WHERE id = 'w';
-         {session} VALUES ('s', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0, 'Fix the\n  login'),
+         {chat} VALUES ('s', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0, 'Fix the\n  login'),
              ('t', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0, 'Fix the login');"
     );
     let left_alone = |chats| [("workspaces", "tidy"), ("workspaces", "blob"), ("workspaces", "bytes"), (chats, "t")];
@@ -183,7 +183,7 @@ fn titles_stored_before_they_were_tidied_are_tidied_once() {
     let workspace = store.get_workspace(&"w".into()).unwrap();
     assert_eq!((workspace.title.as_deref(), workspace.title_source), (Some("Login bug"), TitleSource::ByHand));
     assert_eq!(store.get_workspace(&"blank".into()).unwrap().title, None);
-    assert_eq!(store.get_session(&"s".into()).unwrap().session.title.as_deref(), Some("Fix the login"));
+    assert_eq!(store.chat(&"s".into()).unwrap().title.as_deref(), Some("Fix the login"));
     let conn = lock(&store.writer);
     assert_eq!(stored(&conn, ("workspaces", "blank")).1, "NULL");
     assert_eq!(left_alone("chats").map(|row| stored(&conn, row)), as_left);
@@ -196,7 +196,7 @@ fn titles_stored_before_they_were_tidied_are_tidied_once() {
 #[test]
 fn a_title_reads_as_its_stored() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     lock(&store.writer).execute("UPDATE workspaces SET title = ' Login  bug' WHERE id = 'w'", []).unwrap();
 
     let read = store.get_workspace(&"w".into()).unwrap();
@@ -207,22 +207,22 @@ fn a_title_reads_as_its_stored() {
 #[test]
 fn retitling_something_missing_is_not_found() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
 
     let asked = regenerated(None, TitleSource::FirstLine);
     for how in [Retitle::FirstLine, Retitle::Generated, asked, Retitle::ByHand] {
         let workspace = store.retitle_workspace(&"missing".into(), &title("x"), how);
-        let chat = store.retitle_session(&"missing".into(), &title("x"), how);
+        let chat = store.retitle_chat(&"missing".into(), &title("x"), how);
 
         assert!(matches!(workspace, Err(StoreError::NotFound { kind: "workspace", .. })), "{how:?}");
-        assert!(matches!(chat, Err(StoreError::NotFound { kind: "session", .. })), "{how:?}");
+        assert!(matches!(chat, Err(StoreError::NotFound { kind: "chat", .. })), "{how:?}");
     }
 }
 
 #[test]
 fn retitling_one_record_leaves_the_others_alone() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     for (id, name) in [("w2", "birch"), ("w3", "cedar")] {
         let other = Workspace {
             id: id.into(),
@@ -234,19 +234,17 @@ fn retitling_one_record_leaves_the_others_alone() {
         store.insert_workspace(&other, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
     }
     for id in ["t", "u"] {
-        let mut chat = idle_session(1);
-        (chat.session.id, chat.agent_session_id) = (id.into(), Some(id.into()));
-        store.insert_session(&chat, None).unwrap();
+        store.create_chat(&new_chat(id, "w"), crate::store::Creation::Seed).unwrap().unwrap();
     }
     store.retitle_workspace(&"w3".into(), &title("Write the docs"), Retitle::FirstLine).unwrap();
-    store.retitle_session(&"u".into(), &title("Write the docs"), Retitle::FirstLine).unwrap();
+    store.retitle_chat(&"u".into(), &title("Write the docs"), Retitle::FirstLine).unwrap();
     let others = |store: &Store| {
         let workspaces = ["w2", "w3"].map(|id| {
             let workspace = store.get_workspace(&id.into()).unwrap();
             (workspace.title, workspace.title_source, workspace.rev)
         });
         let chats = ["t", "u"].map(|id| {
-            let chat = store.get_session(&id.into()).unwrap().session;
+            let chat = store.chat(&id.into()).unwrap();
             (chat.title, chat.title_source, chat.rev)
         });
         (workspaces, chats)
@@ -255,7 +253,7 @@ fn retitling_one_record_leaves_the_others_alone() {
 
     for how in [Retitle::FirstLine, Retitle::Generated, regenerated(None, TitleSource::FirstLine), Retitle::ByHand] {
         store.retitle_workspace(&"w".into(), &title("Fix the login"), how).unwrap();
-        store.retitle_session(&"s".into(), &title("Fix the login"), how).unwrap();
+        store.retitle_chat(&"s".into(), &title("Fix the login"), how).unwrap();
     }
 
     assert_eq!(others(&store), before);
@@ -265,10 +263,10 @@ fn retitling_one_record_leaves_the_others_alone() {
 #[test]
 fn where_a_chat_title_came_from_moves_its_revision() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let before = store.get_session(&"s".into()).unwrap().session.rev;
+    let store = store_with_chat(dir.path());
+    let before = store.chat(&"s".into()).unwrap().rev;
 
     lock(&store.writer).execute("UPDATE chats SET title_source = 'by_hand' WHERE id = 's'", []).unwrap();
 
-    assert!(store.get_session(&"s".into()).unwrap().session.rev > before);
+    assert!(store.chat(&"s".into()).unwrap().rev > before);
 }

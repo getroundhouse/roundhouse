@@ -1,6 +1,6 @@
 use gpui_kit::{ElementId, SharedString};
-use protocol::model::{ProjectId, SessionStatus, WorkspaceId};
-use test_hub::TestHub;
+use protocol::model::{ProjectId, WorkspaceId};
+use test_hub::{TestHub, Turn};
 
 pub(crate) fn project_row(repo: &ProjectId) -> ElementId {
     ElementId::Name(SharedString::from(format!("project-{repo}")))
@@ -19,6 +19,6 @@ pub(crate) fn two_projects_hub() -> (TestHub, [ProjectId; 2], [WorkspaceId; 4]) 
 /// Made after every other in `hub`.
 pub(crate) fn with_a_chat(hub: &TestHub, repo: &ProjectId, name: &str) -> WorkspaceId {
     let workspace = hub.workspace(repo, name);
-    hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    hub.chat(&workspace, Turn::Idle, Vec::new());
     workspace
 }

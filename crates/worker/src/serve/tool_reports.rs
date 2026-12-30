@@ -10,10 +10,10 @@ use agents::AgentOutput;
 use protocol::capability::Report;
 use protocol::capability::setup::{ServerIcon, ServerState, ServerTool, ToolServerState};
 use tokio::sync::mpsc;
+use worker_execution::{Enrich, Enriched};
 
 use super::server_icons::Icons;
 use crate::linked_images::{keep_in, may_link_images};
-use crate::session::{Enrich, Enriched};
 use crate::tools::{Given, Listing, Source};
 
 /// What one run's output gains before the hub has it: the images its text points to, and what its tool servers said of

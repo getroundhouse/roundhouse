@@ -1,19 +1,25 @@
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::fixtures::{asking, question};
-use protocol::model::{SessionStatus, WorkspaceStatus};
-use test_hub::NOW_MS;
+use protocol::model::WorkspaceStatus;
+use test_hub::{NOW_MS, Turn};
 
 use super::support::{
     ended, hearing, hold_option_space, live, on_the_keyboard, open_accepting, open_on_a_chat, press_space, ready, say,
 };
 use crate::support::{TestDaemon, Ui, id, one_chat, open_on_the_chat};
 
+// A chat can already be in front while its draft is still loading and the microphone is absent.
+fn click_dictate(ui: &mut Ui<'_>) {
+    ui.wait("the Dictate button", |ui| ui.on("dictate"));
+    ui.click("dictate");
+}
+
 #[gpui_kit::test]
 fn opening_settings_ends_dictation_and_drops_what_was_not_final(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
-    ui.click("dictate");
+    click_dictate(&mut ui);
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
 
@@ -21,7 +27,7 @@ fn opening_settings_ends_dictation_and_drops_what_was_not_final(cx: &mut TestApp
     ui.press("escape");
 
     assert_eq!(live(&mut ui), None);
-    ui.click("dictate");
+    click_dictate(&mut ui);
     say(&mut ui, &engine, "in hub");
     ui.click(dictation_ui::STOP);
     ui.wait("only what's said since", |ui| ui.composer_text() == "In hub.");
@@ -29,10 +35,10 @@ fn opening_settings_ends_dictation_and_drops_what_was_not_final(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn another_chat_ends_dictation_and_nothing_goes_in_either(cx: &mut TestAppContext) {
-    let (_fake, mut ui, _) = open_accepting(cx, SessionStatus::Idle);
+    let (hub, mut ui, _) = open_accepting(cx, Turn::Idle);
     let first = ui.active_chat();
     let engine = ready(&mut ui);
-    ui.click("dictate");
+    click_dictate(&mut ui);
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
 
@@ -40,23 +46,23 @@ fn another_chat_ends_dictation_and_nothing_goes_in_either(cx: &mut TestAppContex
     ui.wait("the new chat to show", |ui| ui.active_chat() != first);
 
     assert_eq!(live(&mut ui), None);
-    ui.click("dictate");
+    click_dictate(&mut ui);
     say(&mut ui, &engine, "in hub");
     ui.click(dictation_ui::STOP);
     ui.wait("only what's said in this chat", |ui| ui.composer_text() == "In hub.");
     ui.wait_for_commands();
-    assert_eq!(ui.view().records().session(&first).unwrap().draft.text, "");
+    assert_eq!(test_hub::composer_draft(&hub.connect("test").unwrap(), &first).draft.text, "");
     ui.show_chat(&first);
     assert_eq!(ui.composer_text(), "");
 }
 
 #[gpui_kit::test]
 fn a_question_taking_the_composers_place_ends_dictation(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
-    ui.click("dictate");
+    click_dictate(&mut ui);
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
 
@@ -64,7 +70,7 @@ fn a_question_taking_the_composers_place_ends_dictation(cx: &mut TestAppContext)
     ui.wait("what it asks to show", |ui| ui.has(id("question")));
     ui.click(id("question-answer-0"));
     ui.click(id("question-send"));
-    ui.wait("the answer to be sent", |_| asked.count("session_decide") == 1);
+    ui.wait("the answer to be sent", |_| asked.count("ChatControls.answer_approval") == 1);
     ui.wait_for_commands();
     ui.wait("the composer to come back", |ui| !ui.has(id("question")) && ui.has("dictate"));
 
@@ -74,11 +80,11 @@ fn a_question_taking_the_composers_place_ends_dictation(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn archiving_the_workspace_ends_dictation_and_another_can_be_dictated_to(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let first = hub.workspaces()[0].id.clone();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let engine = ready(&mut ui);
-    ui.click("dictate");
+    click_dictate(&mut ui);
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
 
@@ -92,7 +98,7 @@ fn archiving_the_workspace_ends_dictation_and_another_can_be_dictated_to(cx: &mu
     ui.open_new_workspace();
     ui.click("new-workspace-empty");
     ui.wait_for_a_new_workspace(before);
-    ui.click("dictate");
+    click_dictate(&mut ui);
     say(&mut ui, &engine, "in hub");
     ui.click(dictation_ui::STOP);
     ui.wait("what's said in the next workspace", |ui| ui.composer_text() == "In hub.");
@@ -104,7 +110,7 @@ fn the_hub_restarting_leaves_it_dictating_as_it_leaves_whats_typed(cx: &mut Test
     let mut ui = Ui::open_with_a_repository(cx, &daemon);
     ui.new_workspace();
     let engine = ready(&mut ui);
-    ui.click("dictate");
+    click_dictate(&mut ui);
     say(&mut ui, &engine, "fix the");
     hearing(&mut ui, "fix");
 
@@ -128,7 +134,7 @@ fn losing_the_hub_ends_it_since_the_composer_goes(cx: &mut TestAppContext) {
     ui.wait("the repository", |ui| ui.view().records().projects().len() == 1);
     ui.new_workspace();
     let engine = ready(&mut ui);
-    ui.click("dictate");
+    click_dictate(&mut ui);
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
     let pane = ui.pane().unwrap();
@@ -162,7 +168,7 @@ fn another_app_in_front_stops_dictating_as_letting_go_does_and_what_was_said_goe
     assert_eq!(ui.composer_text(), "Fix the test. ", "Space types again once the app is back");
 
     // Started from the button, it stops too, even with Space down for the other app, as ⌘Space would be.
-    ui.click("dictate");
+    click_dictate(&mut ui);
     say(&mut ui, &engine, "in hub");
     hearing(&mut ui, "in");
     on_the_keyboard(&mut ui, true);

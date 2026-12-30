@@ -1,11 +1,11 @@
 //! After a reconnect, the worker's word on what it still has decides what goes again.
 
 use protocol::model::StoppedBy;
-use protocol::worker::sessions::{Execution, PromptFailure, WorkerEvent};
+use protocol::worker::executions::{Execution, PromptFailure, WorkerEvent};
 use rrpc::Error;
 
-use super::super::{Attempt, Lost, PromptState, SessionStatus, Unconfirmed, Waiting};
-use super::bench::{Bench, running, shown, starting, withdrawn};
+use super::super::{Attempt, Lost, PromptState, ScheduleControl, Waiting};
+use super::bench::{Bench, pending, running, starting, withdrawn};
 use super::unconfirmed::unconfirmed;
 use super::worker_loss::never_told;
 
@@ -40,10 +40,6 @@ impl Bench {
         bench.connect().await;
         bench
     }
-
-    pub(super) fn log_of_b(&self) -> Vec<String> {
-        self.log().into_iter().filter(|line| line.starts_with("b ")).collect()
-    }
 }
 
 #[tokio::test]
@@ -57,9 +53,10 @@ async fn a_prompt_the_agent_hasnt_answered_for_holds_up_the_rest_until_someone_p
 
         let mut bench = bench.back(back).await;
         bench.send("c").await;
-        let view = bench.caught_up().await;
-        assert_eq!(view.waiting, Some(Waiting::Handoff));
-        assert_eq!(shown(&view), [("b", PromptState::Uncertain), ("c", PromptState::Pending)]);
+        assert_eq!(bench.caught_up().await.delivery.waiting, Some(Waiting::Handoff));
+        assert_eq!(bench.sent(), [("b".into(), PromptState::Uncertain), ("c".into(), PromptState::Pending)]);
+        assert_eq!(bench.saved().handoff, Some("b".into()));
+        assert_eq!(bench.saved_queue(), [pending("b"), pending("c")]);
 
         bench.chat.stop(StoppedBy::Person).await.unwrap();
         assert_eq!(bench.disposition("b"), withdrawn(Attempt::Unknown));
@@ -81,7 +78,8 @@ async fn a_prompt_the_agent_hasnt_answered_for_holds_up_the_rest_until_someone_p
 async fn a_prompt_withdrawn_offline_stays_withdrawn_when_the_worker_reports_back_or_is_lost() {
     let failure = PromptFailure::Launch("no such program".into());
     for (back, arrives, known) in [
-        (Back::Reconnected, false, Attempt::Unknown),
+        (Back::Reconnected, false, Attempt::NotDelivered),
+        (Back::Restarted, false, Attempt::NotDelivered),
         (Back::Restarted, true, Attempt::Failed(failure.clone())),
         (Back::ToANewWorker, true, Attempt::Failed(never_told())),
         (Back::RestartedToANewWorker, false, Attempt::Failed(never_told())),
@@ -101,15 +99,17 @@ async fn a_prompt_withdrawn_offline_stays_withdrawn_when_the_worker_reports_back
             bench.fails("b", failure.clone());
         }
         let mut bench = bench.back(back).await;
-        bench.told_to_stop().await;
-        let view = bench.caught_up().await;
-        assert_eq!(bench.disposition("b"), withdrawn(known), "{back:?}");
-        assert_eq!(view.status, SessionStatus::Stopping(None));
         if back.loses_the_worker() {
-            assert_eq!(view.unconfirmed, [Unconfirmed { id: "b".into(), withdrawn: true }]);
+            bench.caught_up().await;
+            assert_eq!(bench.saved().control, ScheduleControl::Stopped);
             assert_eq!(bench.log_of_b(), ["b sent", "b unconfirmed"]);
+        } else {
+            bench.told_to_stop().await;
+            bench.caught_up().await;
+            assert!(matches!(bench.saved().control, ScheduleControl::Stopping { failed: None, .. }));
+            bench.report(WorkerEvent::Stopped);
         }
-        bench.report(WorkerEvent::Stopped);
+        assert_eq!(bench.disposition("b"), withdrawn(known), "{back:?}");
         bench.settled().await;
         bench.send_to_worker("d").await;
     }
@@ -118,14 +118,16 @@ async fn a_prompt_withdrawn_offline_stays_withdrawn_when_the_worker_reports_back
 #[tokio::test]
 async fn stop_goes_again_only_if_the_worker_neither_has_it_nor_has_said_how_it_went_and_ends_an_unanswered_prompt() {
     let failed = WorkerEvent::StopFailed { cause: "a server is still running".into() };
-    let still_alive = SessionStatus::Stopping(Some("a server is still running".into()));
-    for (back, arrives, outcome, status, waiting) in [
-        (Back::Reconnected, false, None, SessionStatus::Stopping(None), None),
-        (Back::Restarted, true, None, SessionStatus::Stopping(None), Some(Waiting::StopOutcome)),
-        (Back::Reconnected, true, Some(WorkerEvent::Stopped), SessionStatus::Stopped, None),
-        (Back::Restarted, true, Some(failed), still_alive, Some(Waiting::StopAgain)),
-        (Back::ToANewWorker, true, Some(WorkerEvent::Stopped), SessionStatus::Stopping(None), None),
-        (Back::RestartedToANewWorker, true, None, SessionStatus::Stopping(None), None),
+    let stopping = || ScheduleControl::Stopping { failed: None, by: StoppedBy::Person };
+    let still_alive =
+        ScheduleControl::Stopping { failed: Some("a server is still running".into()), by: StoppedBy::Person };
+    for (back, arrives, outcome, expected) in [
+        (Back::Reconnected, false, None, stopping()),
+        (Back::Restarted, true, None, stopping()),
+        (Back::Reconnected, true, Some(WorkerEvent::Stopped), ScheduleControl::Stopped),
+        (Back::Restarted, true, Some(failed), still_alive),
+        (Back::ToANewWorker, true, Some(WorkerEvent::Stopped), ScheduleControl::Stopped),
+        (Back::RestartedToANewWorker, true, None, ScheduleControl::Stopped),
     ] {
         let mut bench = Bench::running_a().await;
         bench.send_to_worker("b").await;
@@ -142,23 +144,43 @@ async fn stop_goes_again_only_if_the_worker_neither_has_it_nor_has_said_how_it_w
         }
 
         let mut bench = bench.back(back).await;
-        if back.loses_the_worker() || !arrives {
-            bench.told_to_stop().await;
-        } else {
-            let view = bench.caught_up().await;
-            assert_eq!((&view.status, view.waiting), (&status, waiting), "{back:?}");
-            if waiting == Some(Waiting::StopAgain) {
+        if arrives {
+            bench.caught_up().await;
+            assert_eq!(bench.saved().control, expected, "{back:?}");
+            if matches!(expected, ScheduleControl::Stopping { failed: Some(_), .. }) {
                 bench.request_stop().await;
             }
+        } else {
+            bench.told_to_stop().await;
         }
-        if status != SessionStatus::Stopped {
+        if expected != ScheduleControl::Stopped {
             bench.report(WorkerEvent::Stopped);
         }
         bench.settled().await;
-        assert_eq!(bench.view().status, SessionStatus::Stopped, "{back:?}");
+        assert_eq!(bench.saved().control, ScheduleControl::Stopped, "{back:?}");
         let known = if back.loses_the_worker() { Attempt::Failed(never_told()) } else { Attempt::Unknown };
         assert_eq!(bench.disposition("b"), withdrawn(known), "{back:?}");
         bench.send_to_worker("d").await;
+    }
+}
+
+#[tokio::test]
+async fn only_confirmed_worker_loss_finishes_a_failed_stop() {
+    for replace in [false, true] {
+        let mut bench = Bench::running_a().await;
+        bench.request_stop().await;
+        bench.report(WorkerEvent::StopFailed { cause: "still running".into() });
+        bench.settled().await;
+        bench.disconnect().await;
+        assert!(matches!(bench.saved().control, ScheduleControl::Stopping { failed: Some(_), .. }));
+        if replace {
+            bench = bench.back(Back::RestartedToANewWorker).await;
+            bench.settled().await;
+        } else {
+            bench.chat.worker_gone().await.unwrap();
+        }
+        assert_eq!(bench.saved().control, ScheduleControl::Stopped);
+        bench.send("next").await;
     }
 }
 
@@ -169,13 +191,14 @@ async fn what_the_worker_says_it_had_before_a_command_arrived_doesnt_send_that_a
     bench.send_to_worker("b").await;
     bench.report(had_nothing.clone());
     bench.settled().await;
-    let view = bench.view();
-    assert_eq!((view.waiting, shown(&view)), (Some(Waiting::Handoff), vec![("b", PromptState::Sending)]));
+    assert_eq!(bench.controls().delivery.waiting, Some(Waiting::Handoff));
+    assert_eq!(bench.sent(), [("b".into(), PromptState::Sending)]);
+    assert_eq!(bench.saved().handoff, Some("b".into()));
 
     bench.request_stop().await;
     bench.report(had_nothing);
     bench.settled().await;
-    assert_eq!(bench.view().waiting, Some(Waiting::StopOutcome));
+    assert!(matches!(bench.saved().control, ScheduleControl::Stopping { failed: None, .. }));
     bench.report(WorkerEvent::Stopped);
     bench.settled().await;
     bench.send_to_worker("d").await;
@@ -195,8 +218,7 @@ async fn a_report_of_what_the_worker_runs_sends_nothing_until_it_says_what_it_st
         bench.connect().await;
         bench.runs(running());
         bench.settled().await;
-        let view = bench.view();
-        assert_eq!((view.waiting, view.stale), (Some(Waiting::Replay), true));
+        assert!(!bench.owners.observe_work(&"s".into()).unwrap().borrow().fresh);
 
         bench.report(WorkerEvent::Outstanding { prompt: None, stop: false, control: None });
         if stops {

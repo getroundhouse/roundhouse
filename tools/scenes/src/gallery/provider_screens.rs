@@ -19,8 +19,7 @@ const PROJECT_READ: Step = Step::WaitFor("local-github-project");
 const CREDENTIALS: Step = Step::Click("local-credentials");
 const LOCAL: Step = Step::Click("provider-local");
 const fn providers(name: &'static str, hub: fn() -> TestHub) -> Screen {
-    let steps =
-        &[Step::ClientSeven, Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, LOCAL, CREDENTIALS, MACHINE_READ];
+    let steps = &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, LOCAL, CREDENTIALS, MACHINE_READ];
     Screen { name, hub: Some(hub), frame: Frame::Layout, steps }
 }
 
@@ -148,7 +147,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(providers_ssh),
         frame: Frame::Layout,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROVIDERS,
@@ -348,22 +346,13 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "settings-local-project-accounts",
         hub: Some(providers_project_account),
         frame: Frame::Layout,
-        steps: &[
-            Step::ClientSeven,
-            Step::Select(FOCUS),
-            Step::OpenSettings,
-            PROVIDERS,
-            LOCAL,
-            CREDENTIALS,
-            PROJECT_READ,
-        ],
+        steps: &[Step::Select(FOCUS), Step::OpenSettings, PROVIDERS, LOCAL, CREDENTIALS, PROJECT_READ],
     },
     Screen {
         name: "settings-local-project-accounts-narrow",
         hub: Some(providers_project_account),
         frame: Frame::Layout,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::OpenSettings,
             PROVIDERS,

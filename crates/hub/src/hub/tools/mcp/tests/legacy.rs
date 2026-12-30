@@ -113,7 +113,7 @@ async fn retrying_a_legacy_call_after_its_follow_changed_and_stopped_returns_the
     let stopped = server.forward("stop", said(), &stop).await;
     let again = server.forward("start", said(), &original).await;
     assert_eq!(again["result"]["structuredContent"]["until"], "merged", "{again}");
-    assert!(server.hub.session_get("s".into()).await.unwrap().follows.is_empty());
+    assert!(server.hub.store.open_follows(&"s".into()).unwrap().is_empty());
     for (answer, ended) in [(&first, false), (&changed, false), (&stopped, true), (&again, true)] {
         assert!(answer["result"].get("resultType").is_none());
         let record = &answer["result"]["structuredContent"];

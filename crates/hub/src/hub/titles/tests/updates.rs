@@ -18,16 +18,22 @@ use crate::store::titles::decisions::{Attempt, ChatProposal};
 use crate::store::titles::updates::ChatInput;
 
 impl Named {
+    fn selection(&self) -> ModelSelection {
+        self.hub.store.chat_selection(&self.chat.id).unwrap()
+    }
+
     async fn pending_check(&self) -> (Seq, ChatInput) {
         self.hub.set_test_switch(Switch::KeepTitlesUpToDate, true).await;
-        let chat = self.session(&self.chat.id);
-        let input = self.hub.store.chat_title_input(&chat.id, chat.agent, chat.reply_seq).unwrap().unwrap();
-        (chat.reply_seq, input)
+        let store = &self.hub.store;
+        let end = store.reply_seq(&self.chat.id);
+        let input = store.chat_title_input(&self.chat.id, self.selection().agent, end).unwrap().unwrap();
+        (end, input)
     }
 
     fn apply(&self, end: Seq, input: &ChatInput) -> Reason {
-        let mut event = ChatTitleCheck::new(self.chat.agent, self.chat.title_source, Some(end));
-        input.record(&mut event, &ModelSelection::execution(&self.chat));
+        let selection = self.selection();
+        let mut event = ChatTitleCheck::new(selection.agent, self.chat.title_source, Some(end));
+        input.record(&mut event, &selection);
         let call = Attempt {
             evidence: event,
             reply: Ok(ChatProposal {
@@ -51,7 +57,7 @@ impl Named {
     async fn finish(&self, request: &str, response: &str) {
         let chat = &self.chat.id;
         let prompt = sends(&self.hub, chat, Prompt::new(request)).await;
-        if self.session(chat).title_source != TitleSource::ByHand {
+        if self.chat(chat).title_source != TitleSource::ByHand {
             self.generated(chat).await;
         }
         let ended = replied(response, 1, 0.0);
@@ -76,7 +82,7 @@ async fn each_finished_turn_checks_the_chat_and_keeps_the_goal_even_when_the_tit
     let mut prior_seq = None;
     for i in 1..=7 {
         named.finish(&format!("request {i}"), &format!("reply {i}")).await;
-        let end = named.session(id).reply_seq;
+        let end = named.hub.store.reply_seq(id);
         turns.push(end);
         let done = || named.checks().len() == i;
         waiting::task::until(TIMEOUT, "the hub to save the answer", done).await;
@@ -105,7 +111,7 @@ async fn each_finished_turn_checks_the_chat_and_keeps_the_goal_even_when_the_tit
             assert_eq!(context["current"], "Sign-in link expiry");
         }
     }
-    assert_eq!(named.session(id).title.as_deref(), Some("Sign-in link expiry"));
+    assert_eq!(named.chat(id).title.as_deref(), Some("Sign-in link expiry"));
     let history = named.checks();
     assert_eq!(history[0].context.as_ref().unwrap().focus.as_deref(), Some("Email"));
     assert_eq!(history[1].context.as_ref().unwrap().focus.as_deref(), Some("New link"));
@@ -124,7 +130,7 @@ async fn switching_back_uses_the_intervening_agents_summary_and_keeps_each_check
     let (made, chat) = a_chat(&hub).await;
     let named = Named { hub, asked, made, chat };
     let store = &named.hub.store;
-    let selection = ModelSelection::execution(&named.chat);
+    let selection = named.selection();
     let mut prefs = store.model_preferences().unwrap();
     prefs.custom = true;
     prefs.levels[0].choices = [Claude, Codex]
@@ -152,7 +158,7 @@ async fn switching_back_uses_the_intervening_agents_summary_and_keeps_each_check
         assert_eq!(counts(Claude), (1, u64::from(turns.is_empty())));
         assert_eq!(counts(Codex), (1, 0));
         the_agent_says(&named.hub, &named.asked, id, [replied("Done", 1, 0.0)]).await;
-        turns.push(named.session(id).reply_seq);
+        turns.push(named.hub.store.reply_seq(id));
         waiting::task::until(TIMEOUT, "the title check", || named.checks().len() == turns.len()).await;
         let (seq, check) = named.title_events().pop().unwrap();
         assert_eq!(check.check.outcome, Outcome::Kept, "{check:?}");
@@ -181,7 +187,7 @@ async fn workspace_context(named: &Named) {
     named.rename_workspace("Fix sign-in").await;
     let proposed = Title::typed("A different title").unwrap();
     let mut owner = Schedule::new(named.chat.id.clone());
-    let call = Attempt { evidence: Some((ModelSelection::execution(&named.chat), input)), reply: Ok(Some(proposed)) };
+    let call = Attempt { evidence: Some((named.selection(), input)), reply: Ok(Some(proposed)) };
     store.apply_workspace_title(&mut owner, workspace, 1, 1, call).unwrap();
     let entries = store.read_events(&named.chat.id, Seq::FIRST, u32::MAX, u64::MAX, false).unwrap();
     let EventBody::WorkspaceTitleChecked(check) = &entries.last().unwrap().body else { panic!() };
@@ -204,7 +210,7 @@ async fn a_new_turn_can_get_a_title_while_the_previous_check_is_unanswered() {
     });
     named.finish("Now export CSV", "Done").await;
     waiting::task::until(TIMEOUT, "the newer title", || {
-        named.session(&named.chat.id).title.as_deref() == Some("Export CSV")
+        named.chat(&named.chat.id).title.as_deref() == Some("Export CSV")
     })
     .await;
     let checks = named.checks();
@@ -223,8 +229,8 @@ async fn a_pending_check_cannot_replace_a_generated_title_saved_by_hand() {
     named.finish("Fix sign-in", "The links expire too early").await;
     let id = &named.chat.id;
     let store = &named.hub.store;
-    let agent = named.chat.agent;
-    assert_eq!(store.chat_title_input(id, agent, named.session(id).reply_seq).unwrap().err(), Some(Reason::Disabled));
+    let agent = named.selection().agent;
+    assert_eq!(store.chat_title_input(id, agent, named.hub.store.reply_seq(id)).unwrap().err(), Some(Reason::Disabled));
     assert!(named.later_calls().is_empty());
     let (end, input) = named.pending_check().await;
 
@@ -233,7 +239,7 @@ async fn a_pending_check_cannot_replace_a_generated_title_saved_by_hand() {
     named.hub.set_test_switch(Switch::KeepTitlesUpToDate, true).await;
     named.rename_chat("Fix sign-in").await;
     assert_eq!(named.apply(end, &input), Reason::Manual);
-    assert_eq!(named.session(id).title_source, TitleSource::ByHand);
+    assert_eq!(named.chat(id).title_source, TitleSource::ByHand);
     assert!(store.workspace_title_input(&named.made.id, agent).unwrap().is_none());
 }
 
@@ -247,7 +253,7 @@ async fn the_next_prompt_invalidates_an_answer_even_before_the_next_turn_finishe
     let (end, input) = named.pending_check().await;
     named.prompt(id, Prompt::new("Move on to CSV export")).await;
     assert_eq!(named.apply(end, &input), Reason::NewPrompt);
-    assert_eq!(named.session(id).title.as_deref(), Some("Fix sign-in"));
+    assert_eq!(named.chat(id).title.as_deref(), Some("Fix sign-in"));
     assert!(named.later_calls().is_empty());
 }
 
@@ -262,12 +268,12 @@ async fn a_check_that_saw_only_a_first_line_leaves_a_generated_title_with_the_sa
     let ended = replied("The links expire too early", 1, 0.0);
     the_agent_says(&named.hub, &named.asked, id, [EventBody::PromptTaken { prompt }, ended]).await;
     let (end, input) = named.pending_check().await;
-    assert_eq!(named.session(id).title_source, TitleSource::FirstLine);
+    assert_eq!(named.chat(id).title_source, TitleSource::FirstLine);
     answer(first_reply("Fix sign-in"));
     named.generated(id).await;
     assert_eq!(named.apply(end, &input), Reason::TitleChanged);
-    assert_eq!(named.session(id).title.as_deref(), Some("Fix sign-in"));
-    assert!(named.hub.store.chat_title_input(id, named.chat.agent, end).unwrap().is_ok());
+    assert_eq!(named.chat(id).title.as_deref(), Some("Fix sign-in"));
+    assert!(named.hub.store.chat_title_input(id, named.selection().agent, end).unwrap().is_ok());
 }
 
 #[tokio::test]
@@ -292,8 +298,13 @@ async fn a_bad_answer_preserves_the_last_summary_and_a_manual_title_skips_the_ca
     assert_eq!(failed.check.reason, Some(Reason::InvalidReply));
     assert!(failed.context.is_none());
     assert!(!serde_json::to_string(&failed).unwrap().contains("private"));
-    let chat = named.session(&named.chat.id);
-    let input = named.hub.store.chat_title_input(&chat.id, chat.agent, chat.reply_seq).unwrap().unwrap();
+    let chat = named.chat(&named.chat.id);
+    let input = named
+        .hub
+        .store
+        .chat_title_input(&chat.id, named.selection().agent, named.hub.store.reply_seq(&chat.id))
+        .unwrap()
+        .unwrap();
     assert_eq!(input.task.goal.as_deref(), Some("Restore sign-in"));
     assert_eq!(input.prior_summary_seq, Some(first));
     assert_eq!(chat.title.as_deref(), Some("Sign-in"));
@@ -326,8 +337,8 @@ async fn a_timeout_records_the_model_and_turn_once_without_a_title_or_summary_ch
     assert_eq!(timed_out.check.outcome, Outcome::Failed);
     assert!(timed_out.check.selection.is_some());
     assert!(timed_out.context.is_none());
-    let chat = named.session(&named.chat.id);
-    assert_eq!(timed_out.input_turn_seqs, [chat.reply_seq]);
+    let chat = named.chat(&named.chat.id);
+    assert_eq!(timed_out.input_turn_seqs, [named.hub.store.reply_seq(&chat.id)]);
     assert_eq!(chat.title.as_deref(), Some("Sign-in"));
 }
 
@@ -338,14 +349,15 @@ async fn a_missing_level_one_model_records_a_skip_without_a_call() {
     let store = &named.hub.store;
     let mut prefs = store.model_preferences().unwrap();
     prefs.custom = true;
-    prefs.levels[0].choices.retain(|choice| choice.agent != named.chat.agent);
+    let agent = named.selection().agent;
+    prefs.levels[0].choices.retain(|choice| choice.agent != agent);
     store.save_model_preferences(prefs, None, || Ok(())).unwrap().unwrap();
     let prompt = sends(&named.hub, &named.chat.id, Prompt::new("Investigate sign-in")).await;
     waiting::task::until(TIMEOUT, "the initial skip", || !named.title_events().is_empty()).await;
     let initial = named.title_events().remove(0).1;
     assert_eq!(initial.turn_seq, None);
     assert_eq!(initial.check.reason, Some(Reason::NoModel));
-    assert_eq!(named.session(&named.chat.id).title_source, TitleSource::FirstLine);
+    assert_eq!(named.chat(&named.chat.id).title_source, TitleSource::FirstLine);
     assert!(named.calls().is_empty());
     named.hub.set_test_switch(Switch::KeepTitlesUpToDate, true).await;
     let ended = replied("Checking email", 1, 0.0);

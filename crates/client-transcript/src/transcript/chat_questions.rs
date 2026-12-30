@@ -5,13 +5,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use client_core::records::Snapshot;
-use client_core::session_log::Position;
+use client_core::transcript_log::Position;
 use client_core::{DraftChange, Drafts, KeptDraft};
 use client_ui::{CardLocation, CardVisibility, FrontReminder, QuestionReview};
 use gpui_kit::base::ScrollbarHandle as _;
 use gpui_kit::{App, AppContext as _, Context, Entity, EntityId, Pixels, Window, px};
+use protocol::client::chats::ChatMeta;
 use protocol::client::drafts::ChatQuestionAnswers;
-use protocol::model::{OpenQuestion, Seq, Session};
+use protocol::model::{OpenQuestion, Seq};
 
 use super::{Transcript, TranscriptEvent};
 use crate::{QuestionCard, QuestionEdit, QuestionPages};
@@ -111,11 +112,11 @@ impl ChatQuestions {
         }
     }
 
-    fn sync(&mut self, records: &Snapshot, session: &Session, drafts: &Drafts, cx: &mut App) -> Vec<Seq> {
+    fn sync(&mut self, records: &Snapshot, chat: &ChatMeta, drafts: &Drafts, cx: &mut App) -> Vec<Seq> {
         let mut old = std::mem::take(&mut self.groups);
         let mut changed = Vec::new();
-        if session.is_open() {
-            for q in records.open_questions(&session.id) {
+        if chat.is_open() {
+            for q in records.open_questions(&chat.id) {
                 let Some(row) = Position::of_place(q.place).row() else { continue };
                 let previous = old.iter().position(|g| g.open.seq == q.seq).map(|i| old.swap_remove(i));
                 if let Some(mut group) = previous {
@@ -164,11 +165,11 @@ impl Transcript {
         }
     }
 
-    pub(super) fn sync_questions(&mut self, records: &Snapshot, session: &Session, cx: &mut Context<Self>) {
+    pub(super) fn sync_questions(&mut self, records: &Snapshot, chat: &ChatMeta, cx: &mut Context<Self>) {
         if self.read_only || self.model.borrow().alone.is_some() {
             return;
         }
-        let changed = self.model.borrow_mut().questions.sync(records, session, &self.hub.drafts(), cx);
+        let changed = self.model.borrow_mut().questions.sync(records, chat, &self.hub.drafts(), cx);
         for seq in changed {
             self.redraw(seq, cx);
         }
@@ -202,7 +203,7 @@ impl Transcript {
             return;
         };
         let change = |answers| ChatQuestionAnswers {
-            id: self.session_id.clone(),
+            id: self.chat_id.clone(),
             question_id: g.open.question_id.clone(),
             answers,
         };

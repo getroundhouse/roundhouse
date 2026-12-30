@@ -171,11 +171,13 @@ async fn the_same_chat_choices_apply_before_and_after_archiving_a_workspace() {
     let server = Server::new();
     let open = server.foreign_chat();
     let mut workspace = server.hub.store.get_workspace(&open.workspace_id).unwrap();
-    let mut closed = crate::store::tests::idle_session(0);
-    closed.session.id = "closed".into();
-    closed.session.workspace_id = open.workspace_id;
-    closed.session.closed_at_ms = Some(22);
-    server.hub.store.insert_session(&closed, None).unwrap();
+    let closed = crate::store::tests::new_chat("closed", open.workspace_id.as_str());
+    server.hub.store.create_chat(&closed, crate::store::Creation::Seed).unwrap().unwrap();
+    server
+        .hub
+        .store
+        .seed_change(&mut crate::store::Schedule::new(closed.id), crate::store::ChatSeed::Closed(22))
+        .unwrap();
 
     let target = json!({"workspace":"roundhouse://workspace/elsewhere"});
     for archived in [false, true] {

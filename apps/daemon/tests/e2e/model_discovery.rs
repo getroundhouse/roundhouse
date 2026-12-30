@@ -1,8 +1,10 @@
 use std::path::Path;
 
 use agents_managed::AgentClis;
-use protocol::capability::settings::{Effort, ModelCatalog, Settings};
+use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::agent_catalog::{AgentCatalogClient, Choices, RefreshOutcome};
+use protocol::client::chat_controls::{ChatControlsClient, ModelPick};
+use protocol::client::chats::ChatRefusal;
 use protocol::model::{AgentKind, CliVersion, ModelListKey, ModelName, NewWorkspaceDraftToKeep, ProviderName};
 use serde_json::{Value, json};
 
@@ -138,7 +140,7 @@ pub(super) fn saw_first_turn(workspace: &protocol::model::Workspace, model: &Mod
 }
 
 #[test]
-fn a_fresh_hub_proactively_discovers_models_on_ephemeral_worker_seven_before_any_project() {
+fn a_fresh_hub_proactively_discovers_models_on_ephemeral_worker_eight_before_any_project() {
     let mut daemon = codex_daemon(true);
     let model = ModelName::named("model-from-this-login");
     offer_models(&daemon, &model);
@@ -155,9 +157,9 @@ fn a_fresh_hub_proactively_discovers_models_on_ephemeral_worker_seven_before_any
     assert_eq!(claude_catalog.default_model, Some(ModelName::named("opus")));
     let (effort, no_effort) = as_offered(&catalog, &model);
 
-    // Proactively discovered before any project or workspace exists, over Worker 7, with ephemeral instance torn down.
+    // Proactively discovered before any project or workspace exists, over Worker 8, with ephemeral instance torn down.
     let client = daemon.client();
-    assert!(client.records().unwrap().workspaces.is_empty());
+    assert!(test_hub::listed_workspaces(&client).workspaces.is_empty());
     wait_until("ephemeral preflight instance destroyed", || live_provider_instances(&daemon).is_empty());
     assert!(!daemon.tickets_given().is_empty(), "provider must have started an ephemeral worker with a ticket");
     let before_workspace = lists_asked(&daemon);
@@ -181,17 +183,17 @@ fn verify_workspace_and_chat_validation(
         agent: Some(AgentKind::Codex),
         project_id: Some(repo.id),
         model: Some(model.clone()),
-        effort: Some(effort),
+        effort: Some(effort.clone()),
         text: "read the project".into(),
         ..Default::default()
     };
     let mut obsolete = draft.clone();
     obsolete.model = Some(ModelName::named("removed-from-the-account"));
     client.new_workspace_draft_keep(&obsolete).unwrap();
-    assert!(client.new_workspace_create(&obsolete, "obsolete".into()).is_err());
-    assert!(client.records().unwrap().workspaces.is_empty());
+    assert!(test_hub::create_from_draft(client, obsolete.clone()).is_err());
+    assert!(test_hub::listed_workspaces(client).workspaces.is_empty());
 
-    let made = client.new_workspace_create(&draft, "discovery".into()).unwrap();
+    let made = test_hub::create_from_draft(client, draft).unwrap();
     assert_eq!(made.workspace.provider.as_str(), "recording");
     assert_eq!((made.unchosen, made.unsent), (None, None));
     saw_first_turn(&made.workspace, model);
@@ -201,17 +203,19 @@ fn verify_workspace_and_chat_validation(
         "proactive catalog served creation and first chat without re-running preflight"
     );
 
-    // The CLI writes turn/start before the hub receives its acknowledgement. Configuration must
-    // not change the model of a prompt still on its way to the worker.
-    wait_until("the first prompt to be taken", || {
-        test_hub::listed_session(client, &made.session.id).untaken.is_some_and(|pending| pending.is_empty())
-    });
-    let bad = Settings { model: obsolete.model, ..Settings::default() };
-    assert!(client.session_configure(&made.session.id, bad).is_err());
-    let change = |e| Settings { model: Some(no_effort.clone()), effort: Some(e), ..Settings::default() };
-    assert!(client.session_configure(&made.session.id, change(Effort::None)).is_err());
-    let cleared = client.session_configure(&made.session.id, change(Effort::Unset)).unwrap();
-    assert_eq!((cleared.model, cleared.effort), (no_effort.clone(), Effort::Unset));
+    let choose = |model, effort| {
+        let pick = ModelPick { agent: AgentKind::Codex, model, effort, speed: None, level_id: None };
+        client.send(|api: ChatControlsClient| api.choose_model(made.first_chat.clone(), pick)).wait().unwrap()
+    };
+    let before = test_hub::listed_chat(client, &made.first_chat);
+    assert!(matches!(choose(obsolete.model.unwrap(), effort), Err(ChatRefusal::Invalid(_))));
+    assert!(matches!(choose(no_effort.clone(), Effort::None), Err(ChatRefusal::Invalid(_))));
+    assert_eq!(test_hub::listed_chat(client, &made.first_chat).composer, before.composer);
+    choose(no_effort.clone(), Effort::Unset).unwrap();
+    let changed = test_hub::listed_chat(client, &made.first_chat);
+    assert_eq!(changed.agent.selection, before.agent.selection);
+    let selected = changed.composer.selection;
+    assert_eq!((selected.model, selected.effort), (no_effort.clone(), Effort::Unset));
 
     // Explicit refresh runs preflight a second time and cleans up the second ephemeral instance too.
     assert_eq!(refresh(client, key.clone()), RefreshOutcome::Started);

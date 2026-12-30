@@ -180,8 +180,8 @@ async fn a_handoff_injects_history_into_the_new_thread_before_announcing_it_or_s
     let mut injected = false;
     loop {
         if let AgentOutput::Event { body, raw, .. } = h.next().await {
-            if let EventBody::AgentInit { agent_session_id, .. } = body {
-                assert_eq!(agent_session_id.unwrap().as_str(), "fresh");
+            if let EventBody::AgentInit { agent_conversation_id, .. } = body {
+                assert_eq!(agent_conversation_id.unwrap().as_str(), "fresh");
                 assert!(injected, "the worker announced an unseeded thread");
                 break;
             }

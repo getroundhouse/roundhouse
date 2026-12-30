@@ -1,6 +1,6 @@
 use protocol::client::comments::CommentAdd;
 use protocol::client::{ErrorCode, HubNotice};
-use protocol::model::{CommentDraft, DiffSide, DraftToKeep, RecordKey, Workspace};
+use protocol::model::{CommentDraft, DiffSide, RecordKey, Workspace};
 
 use crate::hub::tests::hub_in;
 
@@ -37,6 +37,9 @@ async fn a_comment_or_one_being_written_on_a_side_of_a_diff_the_hub_doesnt_know_
 async fn saving_the_comment_being_written_tells_the_feed_it_has_gone() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
+    let picker = hub.store().watch_chats(&"w".into());
+    let index = hub.store().watch_index();
+    let directory = index.waiting();
     let kept = writing(DiffSide::New);
     hub.workspace_comment_draft("w".into(), Some(kept.clone())).await.unwrap();
     let mut feed = hub.subscribe_feed();
@@ -62,6 +65,8 @@ async fn saving_the_comment_being_written_tells_the_feed_it_has_gone() {
     });
     let workspace: Workspace = told.await.expect("the feed never told of the workspace");
     assert_eq!(workspace.comment_draft, None);
+    assert!(directory.has_changed().unwrap());
+    assert!(!picker.has_changed().unwrap());
 }
 
 /// The edited copy is newer, and an empty edit is refused.
@@ -101,9 +106,8 @@ async fn a_list_and_the_feed_agree_on_which_copy_is_newer() {
     let mut feed = hub.subscribe_feed();
     let before = hub.records_list().await.unwrap();
 
-    let chat = hub.session_draft("s".into(), DraftToKeep::new("hello"), None).await.unwrap();
     let add = hub.comment_add(CommentAdd {
-        workspace_id: chat.workspace_id.clone(),
+        workspace_id: "w".into(),
         path: "a.txt".into(),
         side: DiffSide::New,
         line: 1,
@@ -116,13 +120,6 @@ async fn a_list_and_the_feed_agree_on_which_copy_is_newer() {
     let notices: Vec<_> = std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone)).collect();
     let after = hub.records_list().await.unwrap();
 
-    let newest_session = notices.iter().rev().find_map(|notice| {
-        let HubNotice::Session(session) = notice else { return None };
-        (session.id == chat.id && session.rev > before.rev).then_some(session)
-    });
-    let listed = after.sessions.iter().find(|session| session.id == chat.id).unwrap();
-    assert!(listed.rev >= newest_session.expect("the feed told of the chat's draft").rev);
-    assert_eq!(listed.rev, chat.rev);
     let added = notices.iter().find_map(|notice| {
         let HubNotice::Comment(told) = notice else { return None };
         (told.id == comment.id).then_some(told)
@@ -131,7 +128,7 @@ async fn a_list_and_the_feed_agree_on_which_copy_is_newer() {
     let Some(HubNotice::Removed { record, rev }) = notices.last() else { panic!("the comment's removal: {notices:?}") };
     assert_eq!(record, &RecordKey::Comment { id: comment.id.clone() });
     assert!(before.rev < comment.rev && comment.rev < *rev && *rev <= after.rev);
-    assert!(after.comments.is_empty());
+    assert!(hub.comment_list(comment.workspace_id).await.unwrap().is_empty());
 }
 
 #[tokio::test]

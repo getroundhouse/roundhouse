@@ -6,9 +6,9 @@ use protocol::capability::calls::call::{FilePatch, Patch, PatchChange, Search, S
 use protocol::capability::calls::output::{Found, FoundLine};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{EventBody, FileChange, Hunk, HunkLine, LineMark};
-use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus};
-use test_hub::TestHub;
+use protocol::model::{CommitId, FileContents, GitDiff};
 use test_hub::events::{changed, edit, failed, finished_turn, first_turn, text, typed_call, updated, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use crate::all_files::shown_text;
 use crate::file_lines::{lines, wait_for_the_keyboard_in_the_lines};
@@ -29,7 +29,7 @@ pub(super) fn chat<'a>(cx: &'a mut TestAppContext, did: Vec<EventBody>, patch: &
     let mut events = first_turn(user_prompt("Increase the timeout."), []);
     events.extend(did);
     events.push(finished_turn(12, 0.04));
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let workspace = &hub.workspaces()[0].id;
     hub.set_diff(
         workspace,

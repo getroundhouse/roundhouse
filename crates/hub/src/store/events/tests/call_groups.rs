@@ -18,7 +18,7 @@ use rusqlite::Connection;
 use serde_json::json;
 
 use super::super::groups::note_all;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{OneValue, Store, lock};
 
 struct Chat {
@@ -30,7 +30,7 @@ struct Chat {
 impl Chat {
     fn new(events: impl IntoIterator<Item = EventBody>) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let mut chat = Self { store: store_with_session(dir.path()), recorded: 0, _dir: dir };
+        let mut chat = Self { store: store_with_chat(dir.path()), recorded: 0, _dir: dir };
         chat.record(events);
         chat
     }

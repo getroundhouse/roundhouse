@@ -40,6 +40,7 @@ impl Plan {
 /// the drop target, model picker or plan mode shortcuts.
 pub(crate) struct NewPrompt<'a, V> {
     pub layout: PromptLayout,
+    pub readonly: bool,
     pub field: &'a MessageEditor,
     pub links: &'a Links<()>,
     pub files: &'a attached::Attachments,
@@ -88,7 +89,7 @@ impl<V: ModelHost> NewPrompt<'_, V> {
             gpui_kit::component::Size::default(),
             Some(look::Space::Small),
             |field| {
-                field.on_paste(move |item, _, cx| {
+                field.readonly(self.readonly).on_paste(move |item, _, cx| {
                     let Some(reading) = attached::pasted(item) else { return false };
                     this.update(cx, |host, cx| attach(host, reading, cx)).is_ok()
                 })

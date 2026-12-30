@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use protocol::capability::setup::{BuiltInServer, ListsTools, ServerIcon, ServerName, ServerTool, ToolServerState};
-use protocol::model::{Session, ToolServerId};
+use protocol::client::chat_controls::ChatControlState;
+use protocol::model::ToolServerId;
 
 use super::{Reload, ReloadRequest, SignIn, SignInFor, Stands};
 use crate::records::Snapshot;
@@ -67,10 +68,15 @@ pub enum OwnToolServers {
 impl ChatToolServers {
     /// `None` where neither the hub nor the agent is known to have any. `sign_in` is this client's, whichever chat it
     /// was started in.
-    pub fn of(records: &Snapshot, session: &Session, sign_in: Option<&SignIn>, request: ReloadRequest) -> Option<Self> {
-        let said = records.tool_servers_said(&session.id);
+    pub fn of(
+        records: &Snapshot,
+        chat: &ChatControlState,
+        sign_in: Option<&SignIn>,
+        request: ReloadRequest,
+    ) -> Option<Self> {
+        let said = records.tool_servers_said(&chat.id);
         let row = |id, name: String, agents: Option<&ToolServerState>, stands: Stands| {
-            let reload = Reload::of(session, agents.map(|said| &said.name), &stands, request);
+            let reload = Reload::of(chat, agents.map(|said| &said.name), &stands, request);
             let catalog = agents
                 .filter(|_| {
                     matches!(
@@ -92,8 +98,8 @@ impl ChatToolServers {
             let icons = agents.map_or_else(Arc::default, |said| said.icons.clone());
             ChatToolServer { id, catalog, waiting_for_tools, icons, name, stands, reload }
         };
-        let hubs = hubs(records, session, said, sign_in, &row);
-        let (built_in, own) = reported(records, session, said, &row);
+        let hubs = hubs(records, chat, said, sign_in, &row);
+        let (built_in, own) = reported(records, chat, said, &row);
         let servers = Self { built_in, hubs, own };
         let own = matches!(&servers.own, OwnToolServers::Listed(own) if !own.is_empty());
         (own || !servers.hubs.is_empty() || !servers.built_in.is_empty()).then_some(servers)
@@ -147,13 +153,13 @@ type Row<'a> = &'a dyn Fn(ChatServerId, String, Option<&ToolServerState>, Stands
 
 fn hubs(
     records: &Snapshot,
-    session: &Session,
+    chat: &ChatControlState,
     said: Option<&[ToolServerState]>,
     sign_in: Option<&SignIn>,
     row: Row,
 ) -> Vec<ChatToolServer> {
     let said_of = |id| said.into_iter().flatten().find(|server| server.hubs.as_ref() == Some(id));
-    let held = records.tool_servers_of(session).map(|server| {
+    let held = records.tool_servers_of(chat).map(|server| {
         let agents = said_of(&server.id);
         row(
             ChatServerId::Saved(server.id.clone()),
@@ -167,19 +173,19 @@ fn hubs(
         // The person's name for it, unless that went with its record.
         let name = records.tool_server(id).map_or(server.name.as_str(), |held| held.name.as_str());
         let removed = || row(ChatServerId::Saved(id.clone()), name.to_string(), Some(server), Stands::Removed);
-        (!records.tool_servers_of(session).any(|held| held.id == *id)).then(removed)
+        (!records.tool_servers_of(chat).any(|held| held.id == *id)).then(removed)
     });
     held.chain(by_name(gone)).collect()
 }
 
 fn reported(
     records: &Snapshot,
-    session: &Session,
+    chat: &ChatControlState,
     said: Option<&[ToolServerState]>,
     row: Row,
 ) -> (Vec<ChatToolServer>, OwnToolServers) {
     let Some(said) = said else {
-        let own = if says(records, session) { OwnToolServers::NotKnown } else { OwnToolServers::NeverSaid };
+        let own = if says(records, chat) { OwnToolServers::NotKnown } else { OwnToolServers::NeverSaid };
         return (Vec::new(), own);
     };
     let mut built_in = Vec::new();
@@ -194,10 +200,10 @@ fn reported(
     (by_name(built_in.into_iter()), OwnToolServers::Listed(by_name(own.into_iter())))
 }
 
-fn says(records: &Snapshot, session: &Session) -> bool {
-    let claims = match &session.agent_capabilities {
+fn says(records: &Snapshot, chat: &ChatControlState) -> bool {
+    let claims = match &chat.agent.capabilities {
         Some(run) => Some(run.claims.as_ref()),
-        None => records.agents().of(session.agent).map(|agent| &agent.capabilities),
+        None => records.agents().of(chat.agent.selection.agent).map(|agent| &agent.capabilities),
     };
     claims.is_some_and(|claims| claims.setup.tool_servers.is_some())
 }

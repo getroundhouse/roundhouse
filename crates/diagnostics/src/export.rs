@@ -1,13 +1,13 @@
 use protocol::link::Link;
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 use serde_json::{Value, json};
 
 use crate::{Attribute, Attributes, Block, Coverage, Entry, Group};
 
 /// The clipboard adds the chat link that a transcript page carries in its header.
-pub fn copied(chat: &SessionId, row: &Entry, time: impl Fn(i64) -> String) -> String {
+pub fn copied(chat: &ChatId, row: &Entry, time: impl Fn(i64) -> String) -> String {
     let mut result = event(row, time);
-    result["chat"] = json!(Link::Session(chat.clone()).to_string());
+    result["chat"] = json!(Link::Chat(chat.clone()).to_string());
     result.to_string()
 }
 

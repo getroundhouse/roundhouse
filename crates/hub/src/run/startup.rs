@@ -273,7 +273,7 @@ pub async fn run(
     // What the hub does by itself while it serves, each ended where it is as it stops, since what any would do is done
     // again as the next hub starts.
     let mut serving = JoinSet::new();
-    if let Some(admitting) = endpoints.admit_workers_v7(hub.clone()) {
+    if let Some(admitting) = endpoints.admit_workers_v8(hub.clone()) {
         serving.spawn(admitting);
     }
     hub.carry_on(left_at_work).await;

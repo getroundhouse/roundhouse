@@ -124,21 +124,21 @@ fn news_is_titled_by_what_happened_then_names_its_pull_requests_and_why() {
 
 #[test]
 fn a_starts_news_names_the_chat_when_it_has_one_and_keeps_setup_separate_from_delivery() {
-    use protocol::model::{PromptDrop, Record, SetupStatus, Title};
+    use protocol::model::{PromptDrop, SetupStatus, Title};
 
     let mut held = HubRecords::default();
-    let mut workspace = protocol::fixtures::workspace("w");
+    let mut workspace = protocol::fixtures::workspace_row("w");
     workspace.name = "lisbon".into();
-    let mut chat = protocol::fixtures::session("s");
+    let mut chat = protocol::fixtures::chat_reference("s");
     chat.title = Some(Title::typed("Fix JSON parsing").unwrap());
     let (w, s) = (workspace.id.clone(), chat.id.clone());
-    held.apply_record(Record::Workspace(workspace));
-    held.apply_record(Record::Session(chat));
+    held.apply_workspaces(protocol::client::chat_lists::WorkspaceIndex { workspaces: vec![workspace.into()] }.into());
+    let reference = protocol::client::chat_references::Reference::Found(chat);
+    held.apply_chip_references([(s.clone(), reference.into())].into());
     let records = held.snapshot();
     let says = |news| words(&news).unwrap().in_a_line(&records);
-    let sent =
-        |setup| FollowNews::PromptTaken { chat_follow_id: None, workspace: w.clone(), session: s.clone(), setup };
-    let missed = |session, why| FollowNews::PromptDropped { chat_follow_id: None, workspace: w.clone(), session, why };
+    let sent = |setup| FollowNews::PromptTaken { chat_follow_id: None, workspace: w.clone(), chat: s.clone(), setup };
+    let missed = |chat, why| FollowNews::PromptDropped { chat_follow_id: None, workspace: w.clone(), chat, why };
     let setup = SetupStatus::Failed { code: Some(1) };
     assert_eq!(says(sent(SetupStatus::Succeeded)), "Prompt sent Fix JSON parsing");
     assert_eq!(says(sent(setup)), "Prompt sent Fix JSON parsing ·\u{a0}setup failed (exit 1)");
@@ -159,7 +159,7 @@ fn a_starts_news_names_the_chat_when_it_has_one_and_keeps_setup_separate_from_de
     let refused = FollowNews::SettingsRefused {
         chat_follow_id: None,
         workspace: w.clone(),
-        session: s.clone(),
+        chat: s.clone(),
         why: "No such model".into(),
     };
     assert_eq!(says(refused), "Prompt not sent Fix JSON parsing: No such model");

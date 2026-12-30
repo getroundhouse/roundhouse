@@ -149,12 +149,12 @@ mod tests {
     use super::*;
     use crate::store::NewRevision;
     use crate::store::events::tests::plans::plan;
-    use crate::store::tests::{idle_session, store_with_session};
+    use crate::store::tests::{new_chat, store_with_chat};
 
     #[test]
     fn a_repeat_updates_the_earlier_card_outside_its_page_and_survives_replay() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let repeat = |previous, times, child| {
             let mut body = fixtures::request_failed("limited", child);
             let EventBody::RequestFailed { again, .. } = &mut body else { unreachable!() };
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn find_reads_the_whole_command_and_only_a_preview_of_its_chunked_output() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let command = "echo 🌱\n".repeat(3000);
         let output = "🌱".repeat(3000);
         let call = events::command("m", "run", &command, None);
@@ -225,7 +225,7 @@ mod tests {
     #[test]
     fn a_remote_command_s_long_output_is_shortened_in_the_chat_and_read_whole_by_find_and_copy() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let remote = fixtures::on_computer("c", "mini", "make");
         let output = "🌱".repeat(6000);
         append(&store, &remote.asked());
@@ -249,7 +249,7 @@ mod tests {
         use protocol::capability::calls::call::Runs;
 
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         append(&store, &events::text("m", "before"));
         append(&store, &events::subagent("agent", "launch", "review", "check", "read", Runs::Background));
         let start = events::subagent_started("launch", "review", "check", "read");
@@ -281,7 +281,7 @@ mod tests {
     #[test]
     fn only_proposals_in_the_same_chat_mark_a_call_for_omission() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let mut calls = events::command("m", "create", "one", None);
         let EventBody::Assistant { blocks, .. } = &mut calls else { unreachable!() };
         blocks.extend(
@@ -303,11 +303,10 @@ mod tests {
         store.revise_proposal(&proposal.id, &revision, &"update".into()).unwrap();
         let withdrawal = Withdrawal { call: Some("withdraw".into()), why: "done".into(), at_ms: 3 };
         store.withdraw_proposal(&proposal.id, &withdrawal).unwrap();
-        let mut other = idle_session(1);
-        other.session.id = "other".into();
-        store.insert_session(&other, None).unwrap();
+        let other = new_chat("other", "w");
+        store.create_chat(&other, crate::store::Creation::Seed).unwrap().unwrap();
         let mut foreign = fixtures::proposal("foreign");
-        foreign.session_id = other.session.id;
+        foreign.chat_id = other.id;
         foreign.current.call = Some("other".into());
         store.insert_proposal(&foreign, &"new".into()).unwrap();
 
@@ -322,7 +321,7 @@ mod tests {
     #[test]
     fn a_proposal_lookup_seeks_by_call_for_revisions_and_withdrawals() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let steps = plan(&store.reader.lock(), PROPOSAL_CALL);
         for index in ["revisions_by_call (call=?)", "withdrawals_by_call (session_id=? AND <expr>=?)"] {
             assert!(steps.iter().any(|step| step.contains(index)), "{steps:?}");

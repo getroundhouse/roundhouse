@@ -20,7 +20,7 @@ use crate::rows::Shared;
 use crate::rows::line::{SIZE, on_two_rows};
 use crate::rows::tools::agent::{Opens, open_tab, tab_title};
 use crate::task_lines::{Group, TaskGroup, Work};
-use crate::transcript::{OpenFollow, Transcript};
+use crate::transcript::{FollowStatus, Transcript};
 
 #[derive(Clone, Copy)]
 struct Live<'a> {
@@ -87,7 +87,12 @@ fn going(group: TaskGroup, task: &AgentTask, names: &ToolServerNames, shared: &S
 
 /// A follow told by its task, which an older worker's wait tool started, with the ring a monitor has, held still,
 /// since nothing runs for it here. Pointing at it says what ends it.
-pub(super) fn wait_line(open: &OpenFollow, followed: &PullRequestFollow, shared: &Shared, cx: &App) -> BackgroundLine {
+pub(super) fn wait_line(
+    open: &FollowStatus,
+    followed: &PullRequestFollow,
+    shared: &Shared,
+    cx: &App,
+) -> BackgroundLine {
     let (text, pointed_at) = wait_words(followed, open.read.as_ref());
     let wait = &open.follow;
     let stop = stop_waiting(&wait.id, &shared.this);

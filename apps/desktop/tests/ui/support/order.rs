@@ -1,6 +1,6 @@
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, TestAppContext};
-use protocol::model::{SetupStatus, Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::model::{SetupStatus, WorkspaceId, WorkspaceStatus};
 use test_hub::TestHub;
 
 use super::{Ui, wait_until, with_a_chat};
@@ -11,13 +11,15 @@ pub(crate) const MORE_THAN_FIT: usize = 24;
 /// The hub stamps those times from the machine's clock, which reads the same for two things done within a millisecond,
 /// and a workspace whose time ties with another's would be listed below it.
 pub(crate) fn after_every_workspace(ui: &Ui) {
-    let latest = ui.view().records().workspaces().iter().map(Workspace::last_active_at_ms).max().unwrap_or(i64::MIN);
+    let latest = ui.view().records().workspaces().iter().map(|w| w.last_active_at_ms()).max().unwrap_or(i64::MIN);
     wait_until("the clock to pass every workspace's last activity", || hub::store::now_ms() > latest);
 }
 
 fn last_active(ui: &Ui, workspaces: &[WorkspaceId]) -> Vec<i64> {
     let view = ui.view();
-    let at = |id: &WorkspaceId| view.records().workspace(id).map(Workspace::last_active_at_ms);
+    let at = |id: &WorkspaceId| {
+        view.records().workspace(id).map(protocol::client::chat_lists::WorkspaceRow::last_active_at_ms)
+    };
     workspaces.iter().map(|id| at(id).unwrap_or_else(|| panic!("the app has no record of {id:?}"))).collect()
 }
 
@@ -35,14 +37,19 @@ pub(crate) fn three_workspaces_on_a_hub(cx: &mut TestAppContext) -> (TestHub, Ui
 
 /// A workspace's mark moves while its setup is running, so until it has ended nothing could be seen to come to rest.
 pub(crate) fn wait_out_setup(ui: &mut Ui) {
-    let ended = |w: &Workspace| matches!(w.setup, SetupStatus::Succeeded | SetupStatus::Failed { .. });
-    ui.wait("every workspace's setup to end", |ui| ui.view().records().workspaces().iter().all(ended));
+    ui.wait("every workspace's setup to end", |ui| {
+        ui.view()
+            .records()
+            .workspaces()
+            .iter()
+            .all(|w| matches!(w.setup, SetupStatus::Succeeded | SetupStatus::Failed { .. }))
+    });
 }
 
 /// Updates `workspace`'s activity on `hub` so it is newer than every other workspace's, and waits for the app to hear
 /// it.
 pub(crate) fn worked_in(hub: &TestHub, ui: &mut Ui, workspace: &WorkspaceId) {
-    let latest = ui.view().records().workspaces().iter().map(Workspace::last_active_at_ms).max().unwrap_or(0);
+    let latest = ui.view().records().workspaces().iter().map(|w| w.last_active_at_ms()).max().unwrap_or(0);
     let at = latest + 1;
     hub.update_workspace(workspace, |w| w.user_active_at_ms = Some(at));
     ui.wait("the workspace activity", |ui| {

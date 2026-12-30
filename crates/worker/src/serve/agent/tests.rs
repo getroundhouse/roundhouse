@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use protocol::model::{AgentKind, AgentLogin, CliSource, GithubToken, LoginToken};
-use protocol::prompt::ModelSelection;
 use protocol::worker::one_off::CheckTitle;
 use protocol::worker::{GitCredential, GithubCredential};
 use tokio::sync::watch;
@@ -13,7 +12,7 @@ use super::{account_for, check_title};
 fn title(cli_source: CliSource, login: Option<AgentLogin>) -> CheckTitle {
     CheckTitle {
         cli_source,
-        selection: ModelSelection::execution(&protocol::fixtures::session("title")),
+        selection: protocol::fixtures::open_chat("title").agent.selection,
         instructions: "Name this".into(),
         context: "Fix it".into(),
         images: None,

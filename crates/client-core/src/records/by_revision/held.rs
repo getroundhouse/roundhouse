@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -8,7 +9,7 @@ use protocol::model::{Level, Rev};
 use super::super::{Kept, Taken};
 
 /// Every hub a client of this version reaches gives every copy a revision, as a test of the hub's checks.
-pub(in super::super) trait Revised: PartialEq + Debug {
+pub(in super::super) trait Revised: Clone + PartialEq + Debug {
     type Key: Clone + Eq + Hash + Debug;
 
     /// Which one it is, or `None` for one of a kind this build doesn't know, which isn't kept.
@@ -54,6 +55,20 @@ impl<T: Revised> ByRevision<T> {
         list: impl IntoIterator<Item = T>,
         taken: &mut Taken,
     ) -> bool {
+        self.merge(level, at, list.into_iter().map(Cow::Owned), taken)
+    }
+
+    /// Borrow shared snapshots so unchanged records, including large subagent reports, stay shared.
+    pub(in super::super) fn merge<'a>(
+        &mut self,
+        level: &Level,
+        at: Rev,
+        list: impl IntoIterator<Item = Cow<'a, T>>,
+        taken: &mut Taken,
+    ) -> bool
+    where
+        T: 'a,
+    {
         // Whether it was taken in on this connection. A copy a list repeats keeps when it was first taken in, which can
         // be on an earlier connection, and that's no matter, since a later list on this one is at least as new.
         let this_connection = |taken: Taken| taken >= self.connected;
@@ -74,8 +89,8 @@ impl<T: Revised> ByRevision<T> {
             }
             // The copy held, when it's the same, so a view doesn't take it for another.
             let kept = match self.held.get(&key) {
-                Some(held) if *held.copy == copy => held.clone(),
-                _ => Kept { copy: Arc::new(copy), taken: taken.next() },
+                Some(held) if *held.copy == *copy => held.clone(),
+                _ => Kept { copy: Arc::new(copy.into_owned()), taken: taken.next() },
             };
             next.insert(key, kept);
         }
@@ -135,10 +150,6 @@ impl<T: Revised> ByRevision<T> {
         self.held.retain(|key, _| !of(key));
         self.removed.retain(|key, _| !of(key));
         self.held.len() != before
-    }
-
-    pub(in super::super) fn levels_listed(&self) -> impl Iterator<Item = &Level> {
-        self.listed.keys()
     }
 
     /// Moves `taken` on, so what's taken in from now on is told apart from what was before.

@@ -186,7 +186,6 @@ pub(crate) use shared_responses;
 
 #[cfg(test)]
 mod tests {
-    use crate::client::agent::SessionCompact;
     use crate::client::comments::CommentAdd;
     use crate::client::subscriptions::{Subscribe, Subscribed};
     use crate::client::{ClientRequest, HubFrame, Request};
@@ -221,15 +220,6 @@ mod tests {
         assert_eq!(prepared, request.clone().into_request());
         assert_eq!(request.into_request().retry(), Retry::Keyed { method: "comment_add", key: "once", scope: None });
         assert_eq!(ClientRequest::Unknown.retry(), Retry::Never);
-    }
-
-    #[test]
-    fn the_same_message_id_in_another_chat_is_a_different_operation() {
-        let compact = |id: &str| {
-            SessionCompact { id: id.into(), client_msg_id: Some("msg".into()), keeping: None }.into_request()
-        };
-        assert_eq!(compact("a").retry(), Retry::Keyed { method: "session_compact", key: "msg", scope: Some("a") });
-        assert_ne!(compact("a").retry(), compact("b").retry());
     }
 
     #[test]

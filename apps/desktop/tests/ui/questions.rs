@@ -4,9 +4,9 @@ use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::asking::{Question, by_text};
 use protocol::capability::calls::Call;
+use protocol::client::chat_controls::ChatStatus;
 use protocol::event::EventBody;
 use protocol::fixtures::question;
-use protocol::model::SessionStatus;
 use test_hub::events::{denied, said};
 use test_hub::{AgentTurn, TestHub, ask_about_call};
 
@@ -227,10 +227,12 @@ fn closing_settings_gives_focus_to_a_question_that_came_meanwhile(ui: &mut Ui<'_
 
     ui.press("secondary-,");
     queue_questions(hub, vec![question("Now or later?", &["Now", "Later"], false)]);
-    client.session_prompt(&chat, "ask:Now or later?", None).unwrap();
-    ui.wait("the question", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
-    ui.next_open_approval();
+    client.chat_prompt(&chat, "ask:Now or later?", None).unwrap();
+    ui.wait("the question while Settings is open", |_| {
+        hub.controls(&chat).activity.status == ChatStatus::WaitingApproval
+    });
     ui.press("escape");
+    ui.next_open_approval();
     ui.wait("the question to show", |ui| ui.has(id("question")));
 
     ui.let_what_is_asked_settle();

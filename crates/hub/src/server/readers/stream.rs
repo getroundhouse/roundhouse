@@ -8,9 +8,8 @@ use tokio::sync::watch;
 
 use super::query::failed;
 use super::registry::{Registration, Request};
-use crate::scheduling::SessionHandle;
+use crate::chat::Transcript;
 use crate::server::rpc::Service;
-use crate::session::Transcript;
 use crate::store::{Loaded, ReaderError};
 
 type Delivery = rrpc::Change<Delta>;
@@ -24,7 +23,8 @@ enum History {
 
 enum Wake {
     Move,
-    Session,
+    Chat,
+    Schedule,
     Fill,
 }
 
@@ -38,8 +38,9 @@ struct Extent {
 pub(super) struct Stream {
     service: Service,
     registration: Registration,
-    chat: SessionHandle,
+    transcript: std::sync::Arc<Transcript>,
     changes: watch::Receiver<()>,
+    schedule: watch::Receiver<()>,
     document: Document,
     resolved: bool,
     through: Seq,
@@ -61,16 +62,17 @@ impl Stream {
     pub(super) fn new(
         service: Service,
         registration: Registration,
-        chat: SessionHandle,
+        transcript: std::sync::Arc<Transcript>,
         changes: watch::Receiver<()>,
         document: Document,
         resolved: bool,
         baseline: &Snapshot,
     ) -> Self {
         Self {
+            schedule: service.hub.watch_chat(&document.chat),
             service,
             registration,
-            chat,
+            transcript,
             changes,
             document,
             resolved,
@@ -87,12 +89,10 @@ impl Stream {
 
 impl rrpc::FeedSource<Delta> for Stream {
     async fn next(&mut self) -> rrpc::Result<Delivery> {
-        let chat = self.chat.clone();
         let mut revoked = self.service.access.revoked().clone();
         let delivery = tokio::select! {
             biased;
             ended = revoked.wait_for(|v| *v) => return Err(if ended.is_ok() { Error::Unauthorized } else { Error::Unavailable }),
-            () = chat.ended() => return Err(Error::Expired),
             delivery = self.advance() => delivery?,
         };
         self.service.access.registered()?;
@@ -104,7 +104,7 @@ impl Stream {
     async fn advance(&mut self) -> rrpc::Result<Delivery> {
         loop {
             let (wake, request) = self.wake().await?;
-            let saved = self.chat.transcript().last_seq();
+            let saved = self.transcript.last_seq();
             // Even at the same sequence a turn starting can have cleared Retry.
             let retry = self.waiting.as_ref().is_some_and(|waiting| waiting.retry.is_some());
             match wake {
@@ -113,10 +113,10 @@ impl Stream {
                     self.sent = None;
                     self.waiting = None;
                 }
-                Wake::Session if self.history != History::Due && saved == self.through && !retry => {
+                Wake::Chat if self.history != History::Due && saved == self.through && !retry => {
                     // A writer gets one turn ahead of history. Then even continuous typing
                     // shares the next delivery with a batch of saved items.
-                    let (seq, writing) = snapshot(self.chat.transcript(), &self.document, request.window);
+                    let (seq, writing) = snapshot(&self.transcript, &self.document, request.window);
                     if seq == self.through {
                         if writing.is_some() || self.had_writing {
                             self.had_writing = writing.is_some();
@@ -130,8 +130,9 @@ impl Stream {
                         }
                     }
                 }
-                Wake::Session | Wake::Fill => {}
+                Wake::Chat | Wake::Schedule | Wake::Fill => {}
             }
+            self.schedule.mark_unchanged();
             let deadline = tokio::time::Instant::now().into_std() + INITIAL_READ;
             let service = self.service.clone();
             let loaded = service.scan_until(deadline, |_| self.load(request.window)).await;
@@ -145,16 +146,24 @@ impl Stream {
                 self.sent = None;
                 return Ok(self.delta(request, Change::Missing, None));
             };
-            return Ok(self.deliver(request, batch));
+            let previous = self.through;
+            let delivery = self.deliver(request, batch);
+            if matches!(delivery, Delivery::Progress(_)) && self.through == previous {
+                continue;
+            }
+            return Ok(delivery);
         }
     }
 
     async fn wake(&mut self) -> rrpc::Result<(Wake, Request)> {
         let desired = &mut self.registration.desired;
+        // Logging a prompt wakes the transcript. After that even a disconnect can change its handoff.
+        let sending = self.waiting.as_ref().is_some_and(|waiting| !waiting.sent.is_empty());
         let wake = tokio::select! {
             biased;
             moved = desired.changed() => moved.map(|()| Wake::Move),
-            changed = self.changes.changed() => changed.map(|()| Wake::Session),
+            changed = self.schedule.changed(), if sending => changed.map(|()| Wake::Schedule),
+            changed = self.changes.changed() => changed.map(|()| Wake::Chat),
             () = std::future::ready(()), if self.history != History::Complete => Ok(Wake::Fill),
         }
         .map_err(|_| Error::Expired)?;
@@ -167,7 +176,7 @@ impl Stream {
         let mut batch = self.read_batch(window).await?;
         if !self.resolved {
             // Check after the read. A launch included in this batch may have given the
-            // child its ID before the live session announced that save.
+            // child its ID before the live chat announced that save.
             let named = self.document.child.clone();
             self.resolved = self.service.resolve_child(&mut self.document).await?;
             if named != self.document.child {
@@ -180,10 +189,11 @@ impl Stream {
 
     async fn read_batch(&self, window: Window) -> rrpc::Result<Option<Loaded>> {
         let (document, through, sent) = (self.document.clone(), self.through, self.sent.clone());
+        let memory = self.service.hub.delivery_memory(&document.chat);
         let batch = self
             .service
             .hub
-            .read_store(move |store| Ok(store.subscription_batch(&document, window, through, sent.as_deref())))
+            .read_store(move |store| Ok(store.read_window(&document, window, through, sent.as_deref(), &memory)))
             .await?;
         match batch {
             Err(ReaderError::Missing) => Ok(None),
@@ -201,9 +211,9 @@ impl Stream {
         self.groups.clone_from(&groups);
         let old_extent = std::mem::replace(&mut self.extent, extent);
         let previous = self.sent.replace(visible.clone());
-        // SQLite may already have a commit the session hasn't announced, or another save
+        // SQLite may already have a commit the chat hasn't announced, or another save
         // may have followed the read. Never attach writing from a different boundary.
-        let (seq, writing) = snapshot(self.chat.transcript(), &self.document, request.window);
+        let (seq, writing) = snapshot(&self.transcript, &self.document, request.window);
         let writing = if seq == through { writing } else { None };
         let unchanged = !self.had_writing && writing.is_none();
         self.had_writing = writing.is_some();

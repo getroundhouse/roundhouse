@@ -7,12 +7,12 @@ use super::*;
 use crate::lifecycle::{Evidence, Input, Work};
 use crate::scheduling::{Refusal, Timing};
 use crate::store::columns::OneValue;
-use crate::store::tests::{idle_session, store_with_session};
+use crate::store::tests::{new_chat, store_with_chat};
 
 fn follow(id: &str) -> Follow {
     Follow {
         id: id.into(),
-        session_id: "s".into(),
+        chat_id: "s".into(),
         workspace_id: "w".into(),
         call: Some(format!("toolu_{id}").into()),
         started_at_ms: 1,
@@ -23,10 +23,9 @@ fn follow(id: &str) -> Follow {
 }
 
 pub(super) fn store_with_two_chats(dir: &std::path::Path) -> Store {
-    let store = store_with_session(dir);
-    let mut other = idle_session(1);
-    other.session.id = "t".into();
-    store.insert_session(&other, None).unwrap();
+    let store = store_with_chat(dir);
+    let other = new_chat("t", "w");
+    store.create_chat(&other, crate::store::Creation::Seed).unwrap().unwrap();
     store
 }
 
@@ -37,7 +36,7 @@ fn how(store: &Store, id: &str) -> Option<FollowEnded> {
 #[test]
 fn a_follow_is_kept_as_it_was_asked_for_and_ends_once() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let asked = follow("a");
     store.start_follow(&asked).unwrap();
 
@@ -63,12 +62,11 @@ fn a_follow_is_kept_as_it_was_asked_for_and_ends_once() {
 #[test]
 fn a_chat_shows_each_of_its_open_follows() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let first = store.start_follow(&follow("a")).unwrap();
     let second = store.start_follow(&Follow { started_at_ms: 5, ..follow("b") }).unwrap();
 
-    let session = store.get_session(&"s".into()).unwrap().session;
-    assert_eq!(session.follows, [first, second]);
+    assert_eq!(store.open_follows(&"s".into()).unwrap(), [first, second]);
 }
 
 /// Its agent hears of none, since that would start it again.
@@ -84,7 +82,7 @@ fn stopping_or_closing_a_chat_or_archiving_its_workspace_ends_its_follows_and_no
         let dir = tempfile::tempdir().unwrap();
         let store = store_with_two_chats(dir.path());
         store.start_follow(&follow("a")).unwrap();
-        store.start_follow(&Follow { session_id: "t".into(), ..follow("b") }).unwrap();
+        store.start_follow(&Follow { chat_id: "t".into(), ..follow("b") }).unwrap();
 
         let told = end(&store);
 
@@ -122,7 +120,7 @@ fn a_chats_open_follow_is_called_off_by_its_id_and_no_other() {
     store.start_follow(&follow("a")).unwrap();
     store.end_follow(&"s".into(), &"a".into(), FollowEnded { at_ms: 2, how: FollowEnd::Merged }).unwrap();
     store.start_follow(&Follow { call: Some("toolu_2".into()), ..follow("b") }).unwrap();
-    store.start_follow(&Follow { session_id: "t".into(), ..follow("c") }).unwrap();
+    store.start_follow(&Follow { chat_id: "t".into(), ..follow("c") }).unwrap();
     let call_off = |follow: &str, at_ms| {
         let ended = FollowEnded { at_ms, how: FollowEnd::CalledOffByPerson };
         store.end_follow(&"s".into(), &follow.into(), ended).unwrap().changed.pop().map(|follow| follow.id)
@@ -149,7 +147,7 @@ fn a_follow_doesnt_start_in_a_stopped_or_closed_chat_or_an_archived_workspace() 
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_two_chats(dir.path());
     let refused = |follow: &Follow| matches!(store.start_follow(follow), Err(StoreError::NotFound { .. }));
-    let elsewhere = Follow { session_id: "t".into(), ..follow("b") };
+    let elsewhere = Follow { chat_id: "t".into(), ..follow("b") };
 
     store.stops("s");
     let stopped = store.start_follow(&follow("a"));
@@ -170,7 +168,7 @@ fn a_follow_doesnt_start_in_a_stopped_or_closed_chat_or_an_archived_workspace() 
 #[test]
 fn a_follow_nobody_asked_for_isnt_there() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
 
     assert!(matches!(store.follow(&"nothing".into()), Err(StoreError::NotFound { kind: "wait", .. })));
 }
@@ -178,14 +176,14 @@ fn a_follow_nobody_asked_for_isnt_there() {
 #[test]
 fn a_chats_record_shows_its_open_follow_and_moves_as_one_starts_or_ends() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let read = || store.get_session(&"s".into()).unwrap().session;
+    let store = store_with_chat(dir.path());
+    let read = || store.chat(&"s".into()).unwrap();
     let mut revs = vec![read().rev];
     let mut moved = |shown: Option<&str>| {
-        let session = read();
-        assert_eq!(session.follows.first().map(|follow| follow.id.to_string()).as_deref(), shown);
-        assert!(session.rev > *revs.last().unwrap(), "the revision moved, to show {shown:?}");
-        revs.push(session.rev);
+        let chat = read();
+        assert_eq!(store.open_follows(&chat.id).unwrap().first().map(|follow| follow.id.to_string()).as_deref(), shown);
+        assert!(chat.rev > *revs.last().unwrap(), "the revision moved, to show {shown:?}");
+        revs.push(chat.rev);
     };
 
     store.start_follow(&follow("a")).unwrap();
@@ -202,7 +200,7 @@ fn a_chats_record_shows_its_open_follow_and_moves_as_one_starts_or_ends() {
     moved(None);
     let shown = follow("d");
     store.start_follow(&shown).unwrap();
-    assert_eq!(read().follows, [shown], "as it was asked for");
+    assert_eq!(store.open_follows(&"s".into()).unwrap(), [shown], "as it was asked for");
     moved(Some("d"));
     store.stops("s");
     moved(None);
@@ -217,7 +215,7 @@ fn a_wait_from_before_facets_keeps_its_watch_but_the_pull_requests_it_saw() {
         serde_json::to_value(pull_requests_of(&protocol::fixtures::pull_request_wait("a")).watch.clone().unwrap())
             .unwrap();
     watch["snapshot"]["pull_requests"] = serde_json::json!([{"pull_request": {"number": 7, "url": "u"}, "head": "h"}]);
-    let mode = serde_json::to_string(&idle_session(1).session.mode).unwrap();
+    let mode = serde_json::to_string(&protocol::fixtures::full_access()).unwrap();
     let rows = format!(
         "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms, updated_at_ms)
              VALUES ('s', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0),
@@ -233,7 +231,7 @@ fn a_wait_from_before_facets_keeps_its_watch_but_the_pull_requests_it_saw() {
     watch["snapshot"]["pull_requests"] = serde_json::json!([]);
     let expected: protocol::model::PullRequestWatch = serde_json::from_value(watch).unwrap();
     assert_eq!(pull_requests_of(&store.follow(&"a".into()).unwrap()).watch, Some(Box::new(expected)));
-    let rev = |id: &str| store.get_session(&id.into()).unwrap().session.rev;
+    let rev = |id: &str| store.chat(&id.into()).unwrap().rev;
     assert!(rev("s") > rev("t"), "its chat's revision moved");
     let conn = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
     let left: Option<String> = conn.query_row("SELECT watch FROM follows WHERE id = 'b'", [], OneValue::read).unwrap();
@@ -247,7 +245,7 @@ fn a_wait_that_ended_before_reads_were_observed_keeps_what_it_last_read() {
     let mut watch = pull_requests_of(&protocol::fixtures::pull_request_wait("a")).watch.clone().unwrap();
     watch.read_error = Some("offline".into());
     let (kept, mode) =
-        (serde_json::to_string(&watch).unwrap(), serde_json::to_string(&idle_session(1).session.mode).unwrap());
+        (serde_json::to_string(&watch).unwrap(), serde_json::to_string(&protocol::fixtures::full_access()).unwrap());
     let rows = format!(
         "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms, updated_at_ms)
              VALUES ('s', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0);
@@ -270,7 +268,7 @@ fn waits_from_before_follows_are_kept_as_follows_under_their_ids() {
     let dir = tempfile::tempdir().unwrap();
     let watch = pull_requests_of(&protocol::fixtures::pull_request_wait("a")).watch.clone().unwrap().recorded();
     let (kept, mode) =
-        (serde_json::to_string(&watch).unwrap(), serde_json::to_string(&idle_session(1).session.mode).unwrap());
+        (serde_json::to_string(&watch).unwrap(), serde_json::to_string(&protocol::fixtures::full_access()).unwrap());
     let rows = format!(
         "INSERT INTO sessions (id, workspace_id, agent, model, mode, effort, status, created_at_ms, updated_at_ms)
              VALUES ('s', 'w', 'claude', 'sonnet', '{mode}', 'high', 'idle', 0, 0);
@@ -282,7 +280,7 @@ fn waits_from_before_follows_are_kept_as_follows_under_their_ids() {
 
     let store = crate::store::older::store_from_before(dir.path(), crate::store::schema::BEFORE_FOLLOWS, &rows);
     let migrated = ["open", "ended", "unwatched"].map(|id| store.follow(&id.into()).unwrap());
-    let listed = store.get_session(&"s".into()).unwrap().session.follows;
+    let listed = store.open_follows(&"s".into()).unwrap();
     let conn = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
     let named = |like: &str| -> Vec<String> {
         let mut query =

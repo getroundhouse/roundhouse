@@ -1,7 +1,7 @@
 use gpui_kit::px;
-use protocol::model::{PrState, QueueState, SessionStatus, Title};
+use protocol::model::{PrState, QueueState, Title};
 use spec_screens::chats;
-use test_hub::{PAIRING_CODE, TestHub};
+use test_hub::{PAIRING_CODE, TestHub, Turn};
 
 use super::frame::{Frame, SIDEBAR, SIDEBAR_MENU};
 use super::pull_requests;
@@ -23,43 +23,31 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "sort-menu",
         hub: Some(conversation),
         frame: SIDEBAR_MENU,
-        steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::Click("sort-workspaces")],
+        steps: &[Step::Select(FOCUS), Step::Click("sort-workspaces")],
     },
     Screen {
         name: "sidebar-add-menu",
         hub: Some(conversation),
         frame: SIDEBAR_MENU,
-        steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::Click("sidebar-add")],
+        steps: &[Step::Select(FOCUS), Step::Click("sidebar-add")],
     },
     Screen {
         name: "sidebar-project-picker",
         hub: Some(conversation),
         frame: SIDEBAR,
-        steps: &[Step::ClientSeven, Step::Select(FOCUS), Step::Click("filter-projects"), Step::Type("round")],
+        steps: &[Step::Select(FOCUS), Step::Click("filter-projects"), Step::Type("round")],
     },
     Screen {
         name: "sidebar-status",
         hub: Some(conversation),
         frame: SIDEBAR,
-        steps: &[
-            Step::ClientSeven,
-            Step::Select(FOCUS),
-            Step::Click("sort-workspaces"),
-            Step::ClickItem("Status"),
-            Step::MoveAway,
-        ],
+        steps: &[Step::Select(FOCUS), Step::Click("sort-workspaces"), Step::ClickItem("Status"), Step::MoveAway],
     },
     Screen {
         name: "sidebar-recent",
         hub: Some(with_dates),
         frame: SIDEBAR,
-        steps: &[
-            Step::ClientSeven,
-            Step::Select(FOCUS),
-            Step::Click("sort-workspaces"),
-            Step::ClickItem("Activity date"),
-            Step::MoveAway,
-        ],
+        steps: &[Step::Select(FOCUS), Step::Click("sort-workspaces"), Step::ClickItem("Activity date"), Step::MoveAway],
     },
     Screen {
         name: "sidebar-create",
@@ -72,7 +60,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(conversation),
         frame: SIDEBAR,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Click("filter-projects"),
             Step::Type("roundhouse"),
@@ -85,7 +72,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(with_section),
         frame: SIDEBAR,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Click("sort-workspaces"),
             Step::ClickItem("My sections"),
@@ -97,7 +83,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(with_section),
         frame: SIDEBAR,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Click("sort-workspaces"),
             Step::ClickItem("My sections"),
@@ -112,7 +97,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(conversation),
         frame: SIDEBAR,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::RightClick("workspace-ws-4"),
             Step::ClickItem("Pin workspace"),
@@ -124,13 +108,7 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "sidebar-sections",
         hub: Some(with_section),
         frame: SIDEBAR,
-        steps: &[
-            Step::ClientSeven,
-            Step::Select(FOCUS),
-            Step::Click("sort-workspaces"),
-            Step::ClickItem("My sections"),
-            Step::MoveAway,
-        ],
+        steps: &[Step::Select(FOCUS), Step::Click("sort-workspaces"), Step::ClickItem("My sections"), Step::MoveAway],
     },
     Screen {
         name: "sidebar-edge",
@@ -186,7 +164,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(pairing_waiting),
         frame: Frame::Dialog,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Click("hub-switcher"),
             Step::ClickItem("Pair a device with this Mac…"),
@@ -199,7 +176,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         hub: Some(pairing_waiting),
         frame: Frame::Dialog,
         steps: &[
-            Step::ClientSeven,
             Step::Select(FOCUS),
             Step::Click("hub-switcher"),
             Step::ClickItem("Pair a device with this Mac…"),
@@ -274,7 +250,7 @@ fn pair_device(hub: &TestHub) {
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 pub(super) fn expiring() -> TestHub {
     let hub = with_lines(conversation());
-    let chat = hub.last_session_id().unwrap();
+    let chat = hub.last_chat_id().unwrap();
     hub.cached(&chat, 51);
     hub
 }
@@ -287,7 +263,7 @@ fn long_list() -> TestHub {
         for &(name, title, unread) in rows.iter().rev() {
             let id = hub.workspace(&project, name);
             hub.update_workspace(&id, |workspace| workspace.title = Title::tidied(title));
-            let chat = hub.chat(&id, SessionStatus::Idle, chats::answered(title, "Done. The tests pass."));
+            let chat = hub.chat(&id, Turn::Idle, chats::answered(title, "Done. The tests pass."));
             if unread {
                 hub.unread(&chat);
             }

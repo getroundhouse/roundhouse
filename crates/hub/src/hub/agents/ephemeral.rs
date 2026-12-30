@@ -1,4 +1,4 @@
-//! Checkout-free ephemeral Worker 7 instances for one-off model discovery.
+//! Checkout-free ephemeral Worker 8 instances for one-off model discovery.
 //!
 //! Every instance stays in `Creating` so a hub crash cleans it up on next startup via `settle_providers`, and
 //! `cleanup_ephemeral` runs both on completion and in the job supervisor's `after` hook on timeout or cancellation.
@@ -17,7 +17,7 @@ use rrpc_jobs::{Job, Phase, Run, StatusWatch};
 use tokio::sync::{Mutex as AsyncMutex, oneshot, watch};
 use tracing::warn;
 
-use super::super::{Hub, WorkerLinkV7, new_id};
+use super::super::{Hub, WorkerLinkV8, new_id};
 use super::discovery::PreflightAnswer;
 use crate::error::provider_failed;
 use crate::incoming::Endpoint;
@@ -33,14 +33,14 @@ pub(super) struct ActiveEphemeral {
     /// Completes when an in-flight `create` or `start` RPC returns so cleanup never sends
     /// `destroy` concurrently with a provider call whose lookup task was aborted mid-flight.
     provider_call: Option<watch::Receiver<bool>>,
-    link: Option<Arc<WorkerLinkV7>>,
+    link: Option<Arc<WorkerLinkV8>>,
     job: Option<Run>,
 }
 
 pub(super) type EphemeralSlot = Arc<AsyncMutex<Option<ActiveEphemeral>>>;
 
 impl Hub {
-    /// Boots a checkout-free ephemeral Worker 7 instance on `provider_name`, passes the connected link to `work`,
+    /// Boots a checkout-free ephemeral Worker 8 instance on `provider_name`, passes the connected link to `work`,
     /// and leaves teardown to `cleanup_ephemeral` (which runs on completion, timeout, cancellation, and shutdown).
     pub(super) async fn run_ephemeral_preflight<T, F, Fut>(
         self: &Arc<Self>,
@@ -49,7 +49,7 @@ impl Hub {
         work: F,
     ) -> Result<T, ApiError>
     where
-        F: FnOnce(Arc<WorkerLinkV7>, EphemeralSlot) -> Fut,
+        F: FnOnce(Arc<WorkerLinkV8>, EphemeralSlot) -> Fut,
         Fut: Future<Output = Result<T, ApiError>>,
     {
         let provider = self.provider(provider_name)?;
@@ -89,7 +89,7 @@ impl Hub {
         work(link, Arc::clone(slot)).await
     }
 
-    pub(super) async fn preflight_models_v7(
+    pub(super) async fn preflight_models_v8(
         self: &Arc<Self>,
         provider_name: &ProviderName,
         request: ModelDiscoveryRequest,
@@ -109,7 +109,7 @@ impl Hub {
         id: &InstanceId,
         endpoint: Endpoint,
         slot: &EphemeralSlot,
-    ) -> Result<Arc<WorkerLinkV7>, ApiError> {
+    ) -> Result<Arc<WorkerLinkV8>, ApiError> {
         step("creating a preflight worker instance");
         {
             let (provider, id) = (Arc::clone(provider), id.clone());
@@ -125,7 +125,7 @@ impl Hub {
 
         step("waiting for the preflight worker to connect");
         let within = provider.starts_or_stops_within();
-        let Some(link) = self.take_worker_v7(id, within).await else {
+        let Some(link) = self.take_worker_v8(id, within).await else {
             return Err(ApiError::new(
                 ErrorCode::Worker,
                 format!("the preflight worker didn't connect within {}s", within.as_secs()),
@@ -174,7 +174,7 @@ impl Hub {
         let instance = active.instance.clone();
         let provider = Arc::clone(&active.provider);
         let destroyed = self.destroy_instance(provider.as_ref(), &instance).await;
-        self.retire_worker_v7(&instance);
+        self.retire_worker_v8(&instance);
         if let Err(error) = destroyed {
             warn!(
                 name: "preflight.worker_left",
@@ -214,7 +214,7 @@ where
 }
 
 async fn run_models_job(
-    link: Arc<WorkerLinkV7>,
+    link: Arc<WorkerLinkV8>,
     request: ModelDiscoveryRequest,
     expected_cli_version: Option<&CliVersion>,
     slot: EphemeralSlot,

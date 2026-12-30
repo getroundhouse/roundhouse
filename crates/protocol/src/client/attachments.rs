@@ -2,13 +2,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::attachment::{AttachmentBytes, MediaType};
 use crate::client_to_hub::RPC_TIMEOUT;
-use crate::model::{AttachmentId, SessionId};
+use crate::model::{AttachmentId, ChatId};
 
 #[rrpc::service]
 pub trait Attachments {
     /// Where the worker put a prompt's file, even after the hub released its bytes. The file may have changed or gone.
     #[rpc(timeout = RPC_TIMEOUT)]
-    fn location(chat: SessionId, id: AttachmentId) -> Query<Location>;
+    fn location(chat: ChatId, id: AttachmentId) -> Query<Location>;
 }
 
 #[must_use]
@@ -31,19 +31,21 @@ pub enum Location {
 /// can add the file as [`MediaType::Other`] instead.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AttachmentAdd {
-    pub session_id: SessionId,
+    #[serde(rename = "session_id")]
+    pub chat_id: ChatId,
     pub id: AttachmentId,
     pub name: String,
     pub media_type: MediaType,
     pub data: AttachmentBytes,
 }
 
-/// Only the session it was added to has it, and once its prompt has gone, the hub keeps only images made of pixels, so
+/// Only the chat it was added to has it, and once its prompt has gone, the hub keeps only images made of pixels, so
 /// any other file, an SVG included, is not found. A video is refused with `InvalidRequest`, since it's read with
 /// [`AttachmentReadRange`] as it plays.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AttachmentRead {
-    pub session_id: SessionId,
+    #[serde(rename = "session_id")]
+    pub chat_id: ChatId,
     pub id: AttachmentId,
 }
 
@@ -56,16 +58,18 @@ pub struct AttachmentData {
 /// is, and refused with `InvalidRequest` when `length` is 0 or more than [`crate::model::MAX_RANGE_BYTES`].
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AttachmentReadRange {
-    pub session_id: SessionId,
+    #[serde(rename = "session_id")]
+    pub chat_id: ChatId,
     pub id: AttachmentId,
     pub start: u64,
     pub length: u32,
 }
 
-/// The hub keeps one the session's draft, a queued prompt or a sent prompt still names, and one put in the worktree,
+/// The hub keeps one the chat's draft, a queued prompt or a sent prompt still names, and one put in the worktree,
 /// and never lets go of an image from the agent. One that isn't there changes nothing.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AttachmentRemove {
-    pub session_id: SessionId,
+    #[serde(rename = "session_id")]
+    pub chat_id: ChatId,
     pub id: AttachmentId,
 }

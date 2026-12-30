@@ -19,7 +19,7 @@ mod asked;
 pub use asked::FollowAsked;
 mod follow_rows;
 use follow_rows::{FollowColumns, follow_from_row, told_from_row};
-pub(super) use follow_rows::{follow_by_key, insert_on, open_follows_on, stopped_on};
+pub(super) use follow_rows::{follow_by_key, insert_on, open_follows_on, open_for_chat_on, stopped_on};
 mod kinds;
 
 mod remote;

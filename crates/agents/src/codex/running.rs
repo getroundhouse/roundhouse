@@ -24,13 +24,13 @@ pub(super) struct Shared {
     /// Set once the thread is, and opened with again as it's given other servers.
     pub(super) opened: Mutex<Option<launch::Opened>>,
     pub(super) tool_servers: tokio::sync::Mutex<super::tool_servers::ToolServers>,
+    pub(super) execution: tokio::sync::Mutex<super::execution::Reports>,
     pub(super) controls: tokio::sync::Mutex<()>,
     pub(super) run: Run,
     pub(super) turn_started: watch::Sender<Option<super::state::TurnId>>,
     pub(super) turn_done: watch::Sender<Option<super::state::TurnId>>,
     pub(super) tap: Option<crate::tap::Tap>,
     pub(super) drain_grace: crate::DrainGrace,
-    pub(super) execution: crate::execution::Reporter,
 }
 
 impl Shared {
@@ -48,13 +48,13 @@ impl Shared {
             state: Mutex::new(Conversation::new(settings)),
             opened: Mutex::new(None),
             tool_servers: tokio::sync::Mutex::default(),
+            execution: tokio::sync::Mutex::default(),
             controls: tokio::sync::Mutex::new(()),
             run: Run::new(record, options.pid_file.clone(), output, options.gone.clone()),
             turn_started: watch::channel(None).0,
             turn_done: watch::channel(None).0,
             tap,
             drain_grace: options.drain_grace,
-            execution: crate::execution::Reporter::default(),
         })
     }
 

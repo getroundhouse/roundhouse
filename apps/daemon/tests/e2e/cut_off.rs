@@ -4,11 +4,10 @@
 #![cfg(test)]
 #![cfg(unix)]
 
-use protocol::event::{EventBody, SessionEvent, TurnOutcome};
+use protocol::event::{ChatEvent, EventBody, TurnOutcome};
 
 use crate::support::{
-    Gate, TestDaemon, assert_gapless, assistant_text, hub_logged, is_alive, read_all, signal, started_pid,
-    wait_for_turn_end, wait_until,
+    Gate, TestDaemon, assert_gapless, assistant_text, hub_logged, is_alive, signal, started_pid, wait_until,
 };
 
 /// Returns once the hub has lost its connection, which takes the hub's idle timer, since a stopped worker sends no
@@ -40,7 +39,7 @@ fn quickly<T: Send>(what: &str, request: impl FnOnce() -> T + Send) -> T {
     })
 }
 
-fn recorded(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool) -> bool {
+fn recorded(events: &[ChatEvent], wanted: impl Fn(&EventBody) -> bool) -> bool {
     events.iter().any(|event| wanted(&event.body))
 }
 
@@ -48,42 +47,43 @@ fn recorded(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool) -> boo
 fn prompts_sent_while_the_worker_is_cut_off_are_recorded_at_once_and_reach_the_agent_in_order() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let tool = Gate::new(&daemon, "tool");
-    client.session_prompt(&session.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
-    wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
-    let agent = started_pid(&read_all(&client, &session.id)).unwrap();
+    client.chat_prompt(&chat.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
+    wait_until("the agent to start its tool", || assistant_text(&daemon.events(&chat.id)) == "before");
+    let agent = started_pid(&daemon.events(&chat.id)).unwrap();
     let worker = cut_off(&daemon);
 
-    let alpha = quickly("a prompt", || client.session_prompt(&session.id, "say:alpha", None).unwrap());
-    let beta = quickly("a second prompt", || client.session_prompt(&session.id, "say:beta", None).unwrap());
-    let meanwhile = read_all(&client, &session.id);
+    let alpha = quickly("a prompt", || client.chat_prompt(&chat.id, "say:alpha", None).unwrap());
+    let beta = quickly("a second prompt", || client.chat_prompt(&chat.id, "say:beta", None).unwrap());
+    let meanwhile = daemon.events(&chat.id);
     mended(&daemon, worker);
     tool.open();
-    wait_until("both prompts to be taken", || assistant_text(&read_all(&client, &session.id)).ends_with("beta"));
+    wait_until("both prompts to be taken", || assistant_text(&daemon.events(&chat.id)).ends_with("beta"));
 
-    let said = assistant_text(&read_all(&client, &session.id));
+    let said = assistant_text(&daemon.events(&chat.id));
     assert!(recorded(&meanwhile, |b| matches!(b, EventBody::UserPrompt { .. })), "recorded as they were sent");
     assert!(alpha < beta && said.find("alpha") < said.find("beta"), "in order: {said}");
     assert!(is_alive(agent), "the same agent took them");
-    assert_gapless(&read_all(&client, &session.id));
+    assert_gapless(&daemon.events(&chat.id));
 }
 
 #[test]
 fn a_stop_while_the_worker_is_cut_off_is_answered_at_once_takes_back_what_waits_and_stops_the_turn_once_it_is_back() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let tool = Gate::new(&daemon, "tool");
-    client.session_prompt(&session.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
-    wait_until("the agent to start its tool", || assistant_text(&read_all(&client, &session.id)) == "before");
+    client.chat_prompt(&chat.id, &format!("say:before; hang-until:{tool}; say:after"), None).unwrap();
+    wait_until("the agent to start its tool", || assistant_text(&daemon.events(&chat.id)) == "before");
     let worker = cut_off(&daemon);
-    let waiting = quickly("a prompt", || client.session_prompt(&session.id, "say:never", None).unwrap());
+    let waiting = quickly("a prompt", || client.chat_prompt(&chat.id, "say:never", None).unwrap());
 
-    quickly("a stop", || client.session_cancel(&session.id).unwrap());
-    let meanwhile = read_all(&client, &session.id);
+    quickly("a stop", || client.chat_cancel(&chat.id).unwrap());
+    let meanwhile = daemon.events(&chat.id);
     mended(&daemon, worker);
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    crate::support::wait_for_status(&client, &chat.id, &protocol::client::chat_controls::ChatStatus::Stopped);
+    let events = daemon.events(&chat.id);
 
     let dropped = |b: &EventBody| matches!(b, EventBody::PromptDropped { prompt } if *prompt == waiting);
     assert!(recorded(&meanwhile, dropped), "what waited was taken back at once");

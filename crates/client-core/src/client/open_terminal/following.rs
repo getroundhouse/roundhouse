@@ -238,12 +238,9 @@ impl Source for TerminalSource {
             }
             SubscriptionItem::Terminal(TerminalUpdate::Exited(_)) => true,
             // What's sent of a terminal that isn't watched, and what a newer hub sends, change nothing.
-            SubscriptionItem::Terminal(_)
-            | SubscriptionItem::Event(_)
-            | SubscriptionItem::Tail(_)
-            | SubscriptionItem::Delta(_)
-            | SubscriptionItem::Notice(_)
-            | SubscriptionItem::Listed(_) => return Ok(false),
+            SubscriptionItem::Terminal(_) | SubscriptionItem::Notice(_) | SubscriptionItem::Listed(_) => {
+                return Ok(false);
+            }
         };
         if ended {
             held.lock().ended = true;

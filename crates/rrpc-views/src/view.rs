@@ -66,6 +66,15 @@ impl<S> View<S> {
         Ok(Some(Published { value: value.clone(), through: *through, fresh: state.fresh() }))
     }
 
+    /// Consumers that require a live value need to know when recovery has stopped.
+    pub fn fresh(&self) -> Result<Option<Arc<S>>> {
+        let state = self.shared.state.lock();
+        if let Some(error) = state.error {
+            return Err(error);
+        }
+        Ok(state.value.as_ref().filter(|_| state.fresh()).map(|(value, _)| value.clone()))
+    }
+
     pub fn following(&self) -> bool {
         let state = self.shared.state.lock();
         state.stop.is_some() && state.error.is_none()

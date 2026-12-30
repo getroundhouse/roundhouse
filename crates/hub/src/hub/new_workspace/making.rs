@@ -4,21 +4,21 @@ use protocol::attachment::{Attachment, AttachmentBytes};
 use protocol::client::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade, UnsentPrompt};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{
-    AttachmentId, ClientMessageId, ClientRequestId, DraftToKeep, NewWorkspaceDraftToKeep, Session, Workspace,
-    WorkspaceId,
+    AttachmentId, ChatId, ClientMessageId, ClientRequestId, DeviceId, DraftToKeep, NewWorkspaceDraftToKeep, SectionId,
+    Workspace, WorkspaceId,
 };
-use protocol::prompt::{Prompt, PromptProblem, says_or_carries};
+use protocol::prompt::{ModelSelection, Prompt, PromptProblem, SelectionOrigin, says_or_carries};
 use tracing::warn;
 
 use super::super::Hub;
+use super::super::coordinator::is_uuid;
 use crate::attachment_files::FileFor;
 use crate::store::AddedBy;
 
-/// Only a workspace made from the dialog empties it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Asked {
-    FromTheDialog,
-    ForImageSetup,
+struct Dialog {
+    device: DeviceId,
+    workspace_id: WorkspaceId,
+    section: Option<SectionId>,
 }
 
 impl Hub {
@@ -26,9 +26,14 @@ impl Hub {
     /// meanwhile loses nothing.
     pub(crate) async fn new_workspace_create(
         self: &Arc<Self>,
+        device: DeviceId,
         request: NewWorkspaceCreate,
     ) -> Result<NewWorkspaceMade, ApiError> {
-        self.new_workspace_on(request, Asked::FromTheDialog).await
+        let NewWorkspaceCreate { made_of, client_request_id, section, workspace_id } = request;
+        if !is_uuid(workspace_id.as_str()) {
+            return Err(ApiError::new(ErrorCode::InvalidRequest, "a new workspace's ID must be a UUID"));
+        }
+        self.new_workspace_on(made_of, client_request_id, Some(Dialog { device, workspace_id, section })).await
     }
 
     pub(crate) async fn start_image_setup(
@@ -50,24 +55,15 @@ impl Hub {
             provider: Some(asked.provider),
             ..Default::default()
         };
-        let request = NewWorkspaceCreate {
-            made_of: draft,
-            client_request_id: asked.client_request_id,
-            section: None,
-            workspace_id: None,
-        };
-        self.new_workspace_on(request, Asked::ForImageSetup).await
+        self.new_workspace_on(draft, asked.client_request_id, None).await
     }
 
     async fn new_workspace_on(
         self: &Arc<Self>,
-        request: NewWorkspaceCreate,
-        asked: Asked,
+        made_of: NewWorkspaceDraftToKeep,
+        client_request_id: ClientRequestId,
+        dialog: Option<Dialog>,
     ) -> Result<NewWorkspaceMade, ApiError> {
-        let NewWorkspaceCreate { made_of, client_request_id, section, workspace_id } = request;
-        if workspace_id.as_ref().is_some_and(|id| !is_a_uuid(id)) {
-            return Err(ApiError::new(ErrorCode::InvalidRequest, "a new workspace's ID must be a UUID"));
-        }
         let Some(project_id) = made_of.project_id.clone() else {
             let message = "a workspace is made in a repository, and none was named";
             return Err(ApiError::new(ErrorCode::InvalidRequest, message));
@@ -80,11 +76,16 @@ impl Hub {
         let files = self.dialog_files(&made_of, again).await?;
         let original = made_of;
         let mut made_of = original.clone();
-        if !again && asked == Asked::FromTheDialog {
+        let from_dialog = dialog.is_some();
+        if !again && from_dialog {
             self.choose_first(&project_id, &mut made_of).await?;
         }
         // Its first chat is the one chosen, even if a client showing the workspace asks for it first.
         let first_chat = Some(made_of.agent.unwrap_or_else(|| self.new_chat_kind()));
+        let (workspace_id, section, device) = match dialog {
+            Some(d) => (Some(d.workspace_id), d.section, Some(d.device)),
+            None => (None, None, None),
+        };
         let request = crate::hub::workspaces::WorkspaceToMake {
             workspace_id,
             project_id,
@@ -96,14 +97,18 @@ impl Hub {
             provider: made_of.provider.clone(),
         };
         let workspace = self.make_workspace_on(request, first_chat).await?;
-        let (session, unchosen) = self.first_chat(&workspace.id, &made_of).await?;
-        let session = if unchosen.is_none() && !again { self.first_origin(session, &made_of).await? } else { session };
-        let first = self.first_prompt(session, unchosen.clone(), &made_of, &files, &client_request_id);
-        let (session, unsent, taken) = first.await;
-        if taken && asked == Asked::FromTheDialog {
+        let (id, selection, unchosen) = self.first_chat(&workspace.id, &made_of).await?;
+        if !again && unchosen.is_none() && made_of.agent.is_some() && made_of.model.is_some() {
+            let origin = made_of.level_id.map_or(SelectionOrigin::Manual, SelectionOrigin::Level);
+            self.seed_origin(id.clone(), selection.clone(), origin).await?;
+        }
+        let choice = unchosen.clone().map_or(Ok(selection), Err);
+        let (unsent, taken) =
+            self.first_prompt(id.clone(), choice, &made_of, &files, &client_request_id, device.as_ref()).await;
+        if taken && from_dialog {
             self.done_with_dialog(&original).await;
         }
-        Ok(NewWorkspaceMade { workspace, session, unchosen, unsent })
+        Ok(NewWorkspaceMade { workspace, first_chat: id, unchosen, unsent })
     }
 
     /// A file the hub doesn't keep is refused, unless the request was sent `again`, when the chat may have it already.
@@ -133,97 +138,64 @@ impl Hub {
         Ok(found)
     }
 
-    /// Found or made as a client opening the workspace would, so two at once share it. The error says why it couldn't
-    /// be given the model, effort and mode picked.
-    pub(super) async fn first_chat(
-        self: &Arc<Self>,
-        workspace: &WorkspaceId,
-        made_of: &NewWorkspaceDraftToKeep,
-    ) -> Result<(Session, Option<ApiError>), ApiError> {
-        let session =
-            self.session_ensure(workspace.clone(), made_of.agent.unwrap_or_else(|| self.new_chat_kind())).await?;
-        let as_chosen = made_of.agent.is_none_or(|agent| agent == session.agent)
-            && made_of.model.as_ref().is_none_or(|model| *model == session.model)
-            && made_of.effort.clone().is_none_or(|effort| effort == session.effort)
-            && made_of.speed.as_ref().is_none_or(|speed| *speed == session.speed)
-            && made_of.mode.is_none_or(|mode| mode == session.mode);
-        if as_chosen {
-            return Ok((session, None));
-        }
-        if made_of.agent.is_some_and(|agent| agent != session.agent) {
-            return Ok((
-                session,
-                Some(ApiError::new(
-                    protocol::client::ErrorCode::Conflict,
-                    "the workspace already has a chat with another agent",
-                )),
-            ));
-        }
-        let chosen = super::selection::first_settings(made_of);
-        match self.session_configure(session.id.clone(), chosen).await {
-            Ok(configured) => Ok((configured, None)),
-            Err(unchosen) => Ok((session, Some(unchosen))),
-        }
-    }
-
     /// Sends the chat its first prompt, unless it couldn't be given the model, effort and mode picked, so one that's to
     /// plan doesn't start on it with full access. It goes to the chat only whole, so if a file can't be copied, it
     /// stays in the dialog.
     pub(super) async fn first_prompt(
         self: &Arc<Self>,
-        session: Session,
-        unchosen: Option<ApiError>,
+        id: ChatId,
+        choice: Result<ModelSelection, ApiError>,
         made_of: &NewWorkspaceDraftToKeep,
         files: &[Attachment],
         client_request_id: &ClientRequestId,
-    ) -> (Session, Option<UnsentPrompt>, bool) {
+        device: Option<&DeviceId>,
+    ) -> (Option<UnsentPrompt>, bool) {
         if !says_or_carries(&made_of.text, made_of.files.len()) {
-            return (session, None, true);
+            return (None, true);
         }
-        if let Err(error) = self.copy_files(&session, files).await {
-            return (session, Some(UnsentPrompt { error, in_composer: false }), false);
+        if let Err(error) = self.copy_files(&id, files).await {
+            return (Some(UnsentPrompt { error, in_composer: false }), false);
         }
-        let sent = match unchosen {
-            None => {
+        let sent = match choice {
+            Ok(selection) => {
                 let message = ClientMessageId::from(client_request_id.as_str());
-                // Typed, in a chat that's only now made, so no device has its conversation.
-                let prompt =
-                    first_prompt_of(made_of).with_selection(protocol::prompt::ModelSelection::execution(&session));
-                self.submit_prompt(session.id.clone(), message, prompt, crate::scheduling::Timing::Now, None)
+                let prompt = first_prompt_of(made_of).with_selection(selection);
+                self.submit_prompt(id.clone(), message, prompt, crate::scheduling::Timing::Now, device)
                     .await
                     .map(drop)
                     .map_err(ApiError::from)
             }
-            Some(unchosen) => Err(unchosen),
+            Err(unchosen) => Err(unchosen),
         };
-        let Err(error) = sent else { return (session, None, true) };
+        let Err(error) = sent else { return (None, true) };
         let draft = DraftToKeep { text: made_of.text.clone(), files: made_of.files.clone(), ..Default::default() };
         // Typed as it's kept, since nothing else has been typed in a chat that's only now made.
-        match self.session_draft(session.id.clone(), draft, None).await {
-            Ok(kept) => (kept, Some(UnsentPrompt { error, in_composer: true }), true),
+        let target = id.clone();
+        match self.committing(move |store| store.set_draft(&target, &draft, None)).await {
+            Ok(_) => (Some(UnsentPrompt { error, in_composer: true }), true),
             Err(e) => {
                 warn!(
                     name: "new_workspace.prompt_unkept",
-                    session_id = %session.id,
+                    chat_id = %id,
                     error = %e,
                     "Couldn't keep a new workspace's first prompt in its composer"
                 );
-                (session, Some(UnsentPrompt { error, in_composer: false }), false)
+                (Some(UnsentPrompt { error, in_composer: false }), false)
             }
         }
     }
 
-    pub(super) async fn copy_files(&self, session: &Session, files: &[Attachment]) -> Result<(), ApiError> {
+    pub(super) async fn copy_files(&self, chat: &ChatId, files: &[Attachment]) -> Result<(), ApiError> {
         for file in files {
-            let (session_id, id) = (session.id.clone(), file.id.clone());
-            if self.blocking(move |store| store.attachment(&session_id, &id)).await?.is_some() {
+            let (chat_id, id) = (chat.clone(), file.id.clone());
+            if self.blocking(move |store| store.attachment(&chat_id, &id)).await?.is_some() {
                 continue;
             }
             let Some(data) = self.attachment_files.read(&FileFor::NewWorkspace, &file.id).await? else {
                 return Err(ApiError::new(ErrorCode::NotFound, format!("the hub no longer has {}", file.name)));
             };
             let (id, name, data) = (file.id.clone(), file.name.clone(), AttachmentBytes::new(data));
-            let kept_for = FileFor::Session(session.id.clone());
+            let kept_for = FileFor::Chat(chat.clone());
             self.file_add(kept_for, id, name, file.media_type, data, AddedBy::Client).await?;
         }
         Ok(())
@@ -256,11 +228,6 @@ impl Hub {
             }
         }
     }
-}
-
-/// In the one form the hub writes, since the ID names files and is compared as text.
-fn is_a_uuid(id: &WorkspaceId) -> bool {
-    uuid::Uuid::try_parse(id.as_str()).is_ok_and(|uuid| uuid.to_string() == id.as_str())
 }
 
 fn first_prompt_of(made_of: &NewWorkspaceDraftToKeep) -> Prompt<AttachmentId> {

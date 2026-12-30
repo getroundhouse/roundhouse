@@ -8,13 +8,13 @@ use super::secret::Secret;
 use super::{Handed, Logins};
 use crate::error::internal;
 use crate::login_files::Locked;
-use crate::store::{Held, Placed, SessionLogin};
+use crate::store::{ChatLogin, Held, Placed};
 
 /// The account a launch is to run under, with why it's that one, since what the person can do about one that can't be
 /// used depends on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Target {
-    Session(AccountId),
+    Chat(AccountId),
     Default(AccountId),
     Automatic(AccountId),
 }
@@ -22,13 +22,13 @@ enum Target {
 impl Target {
     fn account(&self) -> &AccountId {
         match self {
-            Target::Session(account) | Target::Default(account) | Target::Automatic(account) => account,
+            Target::Chat(account) | Target::Default(account) | Target::Automatic(account) => account,
         }
     }
 
     fn needs_a_login(&self, called: &str) -> String {
         match self {
-            Target::Session(_) => format!(
+            Target::Chat(_) => format!(
                 "this chat's account {called} needs a login; renew or reconnect it in Agents, or move the chat to \
                  another account"
             ),
@@ -96,13 +96,13 @@ impl Logins {
         heard: &Heard,
         now_ms: i64,
     ) -> Result<DefaultChoice, ApiError> {
-        self.choice(agent, &SessionLogin::NoneYet, heard, now_ms)
+        self.choice(agent, &ChatLogin::NoneYet, heard, now_ms)
     }
 
     pub(crate) fn selected(
         &self,
         agent: AgentKind,
-        on: &SessionLogin,
+        on: &ChatLogin,
         heard: &Heard,
         now_ms: i64,
     ) -> Result<Option<Selected>, ApiError> {
@@ -115,13 +115,7 @@ impl Logins {
         }
     }
 
-    fn choice(
-        &self,
-        agent: AgentKind,
-        on: &SessionLogin,
-        heard: &Heard,
-        now_ms: i64,
-    ) -> Result<DefaultChoice, ApiError> {
+    fn choice(&self, agent: AgentKind, on: &ChatLogin, heard: &Heard, now_ms: i64) -> Result<DefaultChoice, ApiError> {
         let _files = self.files.lock();
         let target = match self.target(agent, on, heard, now_ms) {
             Ok(Aim::At(target)) => target,
@@ -153,7 +147,7 @@ impl Logins {
     pub(crate) fn to_hand(
         &self,
         agent: AgentKind,
-        on: &SessionLogin,
+        on: &ChatLogin,
         heard: &Heard,
         now_ms: i64,
     ) -> Result<Option<Handed>, ApiError> {
@@ -169,7 +163,7 @@ impl Logins {
     pub(crate) fn to_launch(
         &self,
         agent: AgentKind,
-        on: &SessionLogin,
+        on: &ChatLogin,
         heard: &Heard,
         now_ms: i64,
     ) -> Result<Launching, ApiError> {
@@ -184,11 +178,11 @@ impl Logins {
         Ok(Launching::Handed(Handed { placed, ..handed }))
     }
 
-    fn target(&self, agent: AgentKind, on: &SessionLogin, heard: &Heard, now_ms: i64) -> Result<Aim, ApiError> {
+    fn target(&self, agent: AgentKind, on: &ChatLogin, heard: &Heard, now_ms: i64) -> Result<Aim, ApiError> {
         match on {
-            SessionLogin::Hub(account) => return Ok(Aim::At(Target::Session(account.clone()))),
-            SessionLogin::Ambient => return Ok(Aim::Ambient),
-            SessionLogin::NoneYet => {}
+            ChatLogin::Hub(account) => return Ok(Aim::At(Target::Chat(account.clone()))),
+            ChatLogin::Ambient => return Ok(Aim::Ambient),
+            ChatLogin::NoneYet => {}
         }
         let settings = self.store.hub_settings()?;
         let default = settings.account_defaults.unwrap_or_default().into_iter().find(|choice| choice.agent == agent);

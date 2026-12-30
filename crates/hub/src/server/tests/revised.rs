@@ -19,9 +19,6 @@ fn revisions(frame: &HubFrame) -> Vec<(String, Rev)> {
         HubFrame::Notice { notice, .. } => of_notice(notice),
         HubFrame::Listed { listed, .. } => of_listed(listed),
         HubFrame::Reply { outcome: ReplyOutcome::Error(_), .. }
-        | HubFrame::Event { .. }
-        | HubFrame::Tail { .. }
-        | HubFrame::Delta { .. }
         | HubFrame::Terminal { .. }
         | HubFrame::TerminalPicture { .. } => Vec::new(),
     }
@@ -57,29 +54,13 @@ fn of_notice(notice: &HubNotice) -> Vec<(String, Rev)> {
 fn of_records(records: &Records) -> Vec<(String, Rev)> {
     let mut revisions: Vec<_> = records.clone().into_records().map(|copy| record(&copy)).collect();
     revisions.extend(records.observations.iter().map(observation));
-    revisions.push(list("every record", records.rev));
+    revisions.push(list("hub records", records.rev));
     revisions
 }
 
 fn of_listed(listed: &Listed) -> Vec<(String, Rev)> {
     match listed {
         Listed::Hub(records) => of_records(records),
-        Listed::Session(session) => {
-            let mut revisions: Vec<_> = (session.subagents.iter().cloned().map(Record::Subagent))
-                .chain(session.open_questions.iter().cloned().map(Record::OpenQuestion))
-                .chain(session.proposals.iter().cloned().map(Record::Proposal))
-                .chain(session.replies_heard.iter().cloned().map(Record::ReplyHeard))
-                .map(|copy| record(&copy))
-                .collect();
-            revisions.extend(session.observations.iter().map(observation));
-            revisions.push(list("a session's records", session.rev));
-            revisions
-        }
-        Listed::Workspace(workspace) => {
-            let mut revisions: Vec<_> = workspace.observations.iter().map(observation).collect();
-            revisions.push(list("a workspace's observations", workspace.rev));
-            revisions
-        }
         Listed::Reference(reference) => {
             let mut revisions: Vec<_> = reference.observations.iter().map(observation).collect();
             revisions.push(list("a reference's observations", reference.rev));
@@ -100,12 +81,11 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         C::HubSettings(settings) => vec![Record::HubSettings(settings.clone())],
         C::NewWorkspaceDraft(draft) => vec![Record::NewWorkspaceDraft(draft.clone())],
         C::NewWorkspaceMade(made) => {
-            vec![Record::Workspace(made.workspace.clone()), Record::Session(made.session.clone())]
+            vec![Record::Workspace(made.workspace.clone())]
         }
         C::Repo(repo) => vec![Record::Project(repo.clone())],
         C::Workspace(workspace) => vec![Record::Workspace(workspace.clone())],
         C::Comment(comment) => vec![Record::Comment(comment.clone())],
-        C::Session(session) => vec![Record::Session(session.clone())],
         C::OpenQuestion(q) => vec![Record::OpenQuestion(q.clone())],
         C::Proposal(proposal) => vec![Record::Proposal(proposal.clone())],
         C::Account(account)
@@ -136,7 +116,6 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         | C::Agents(_)
         | C::FileDiff(_)
         | C::SetupLog(_)
-        | C::Events(_)
         | C::References(_)
         | C::Attachment(_)
         | C::AttachmentData(_)

@@ -5,7 +5,7 @@ use protocol::capability::conversation::{ConversationIds, HistoryFormat, Resume}
 use protocol::capability::settings::{Effort, Speed};
 use protocol::model::{AgentDescription, AgentKind, ModelName, RunId};
 use protocol::prompt::{ModelSelection, Prompt, PromptFrom};
-use protocol::worker::sessions::{AgentRun, Execution, Foreground, Input};
+use protocol::worker::executions::{AgentRun, Execution, Foreground, Input};
 
 use crate::{Submission, Timing};
 
@@ -17,13 +17,17 @@ pub fn submission(id: &str, timing: Timing) -> Submission {
 pub fn run() -> AgentRun {
     let mut capabilities = protocol::fixtures::claude_claims();
     capabilities.prompts.steer = Some(Claimed {});
-    let session = protocol::fixtures::session("s");
     AgentRun {
         id: RunId::new(1),
-        selection: ModelSelection::execution(&session),
+        selection: ModelSelection {
+            agent: AgentKind::Claude,
+            model: ModelName::named("opus"),
+            effort: Effort::Xhigh,
+            speed: Speed::Standard,
+        },
         capabilities: Some(capabilities),
-        mode: session.mode,
-        interaction: session.interaction.mode(),
+        mode: protocol::fixtures::full_access(),
+        interaction: protocol::model::InteractionMode::Typing,
         pid: Some(1),
     }
 }
@@ -61,7 +65,7 @@ pub fn starting() -> Execution {
 }
 
 pub fn running() -> Execution {
-    Execution { run: Some(run()), foreground: Foreground::Running { turn: None }, ..Execution::without_an_agent() }
+    Execution { run: Some(run()), foreground: Foreground::Running { turn: 1 }, ..Execution::without_an_agent() }
 }
 
 /// Mid-turn, while the agent can't take a prompt.

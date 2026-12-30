@@ -1,20 +1,22 @@
-// Goes at client protocol 8. Clients on 6 rely on the order of requests on the control stream.
-mod chat_views;
+mod chat_commands;
+mod chat_lists;
+
 mod chats;
 mod github_logins;
+mod prompts;
+mod voice;
+// Goes at client protocol 8. Clients on 6 rely on the order of requests on the control stream.
 mod in_order;
 mod lists;
 mod machines;
-mod marks;
+
 mod outline;
 mod projects;
 mod proposals;
 mod providers;
-// Goes at client protocol 8. The JSON session feed sends events and live output through this pump.
-mod pump;
 mod readers;
+mod related_records;
 mod roundhouse_link;
-mod session_records;
 mod sidebar;
 mod status;
 // Goes at client protocol 8. Clients on 6 can send JSON calls on independent streams.
@@ -28,11 +30,13 @@ mod terminals;
 mod titles;
 mod transcripts;
 mod updates;
+mod watch_rows;
+mod workspace_detail;
 mod workspaces;
 
 mod connection;
 use connection::{Closer, Connection, Outgoing};
-pub(crate) use connection::{PUMP_PAGE_EVENTS, serve_dialed, serve_local};
+pub(crate) use connection::{serve_dialed, serve_local};
 
 mod account_limits;
 mod activity;

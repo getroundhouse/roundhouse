@@ -2,8 +2,8 @@ use std::future::pending;
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
 
-use protocol::model::SessionId;
-use protocol::worker::sessions::SessionsClient;
+use protocol::model::ChatId;
+use protocol::worker::executions::ExecutionsClient;
 use rrpc::{Cursor, ProcessedWatch};
 use tokio::sync::{mpsc, oneshot, watch};
 
@@ -11,8 +11,8 @@ use super::dispatch::{Sent, SentCommand};
 use super::link::{self, Link, Lost};
 use super::owner::Change;
 use super::preview::Preview;
+use crate::chat::Transcript;
 use crate::hub::{Hub, WorkerDial};
-use crate::session::Transcript;
 use crate::tool_servers::ServersAsSent;
 use crate::worker_link::{WorkerLink, WorkerLinkId};
 
@@ -21,14 +21,14 @@ type Opening = Pin<Box<dyn Future<Output = Result<ProcessedWatch, Lost>> + Send>
 /// An admitted worker can already speak for a chat before its workspace holds the link.
 pub(super) struct Connecting {
     pub(super) id: WorkerLinkId,
-    client: SessionsClient,
+    client: ExecutionsClient,
     worker: Option<WorkerDial>,
     build: Option<String>,
     tool_servers: Option<watch::Receiver<ServersAsSent>>,
 }
 
 impl Connecting {
-    pub(super) fn on(link: &WorkerLink, client: SessionsClient) -> Self {
+    pub(super) fn on(link: &WorkerLink, client: ExecutionsClient) -> Self {
         Self {
             id: link.id(),
             client,
@@ -39,7 +39,7 @@ impl Connecting {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub(super) fn standalone(id: WorkerLinkId, client: SessionsClient) -> Self {
+    pub(super) fn standalone(id: WorkerLinkId, client: ExecutionsClient) -> Self {
         Self { id, client, worker: None, build: None, tool_servers: None }
     }
 }
@@ -68,7 +68,7 @@ struct Commands {
 
 impl Connection {
     pub(super) fn open(
-        chat: SessionId,
+        chat: ChatId,
         cursor: Result<Option<Cursor>, Lost>,
         connecting: Connecting,
         hub: Option<&Arc<Hub>>,

@@ -147,7 +147,7 @@ impl<S> ListWatch<S> {
 
     /// Nothing while reconnecting, when the hub may have changed it since.
     pub fn fresh(&self) -> Result<Option<Arc<S>>> {
-        Ok(self.current()?.filter(|list| list.fresh).map(|list| list.value))
+        self.0.view().fresh()
     }
 
     pub fn changed(&self) -> &flume::Receiver<()> {
@@ -186,8 +186,31 @@ impl ListWatch<Heard> {
 mod tests {
     use protocol::client::projects::ProjectsClient;
     use protocol::client::providers::ProvidersClient;
+    use protocol::client::workspaces::WorkspacesClient;
 
     use super::*;
+
+    #[test]
+    fn a_known_chat_and_each_list_share_only_their_own_scope_even_before_dialing() {
+        let hub = crate::Hub::of(Arc::new(crate::hub::Kept::new()));
+        let chat = hub.open_chat(&"s".into());
+        let list = hub.chat_list(&"w".into());
+        let workspaces: WorkspacesClient = hub.client();
+        let index = ListWatch::new(workspaces.list());
+
+        chat.0.view().invalidate(Error::Expired);
+        assert_eq!(hub.open_chat(&"s".into()).current(), Err(Error::Expired));
+        assert_eq!(hub.open_chat(&"other".into()).current(), Ok(None));
+        assert_eq!(list.current(), Ok(None));
+
+        list.0.view().invalidate(Error::Unavailable);
+        assert_eq!(hub.chat_list(&"w".into()).current(), Err(Error::Unavailable));
+        assert_eq!(hub.chat_list(&"other".into()).current(), Ok(None));
+        assert_eq!(index.current(), Ok(None));
+
+        index.0.view().invalidate(Error::Unauthorized);
+        assert_eq!(ListWatch::new(workspaces.list()).current(), Err(Error::Unauthorized));
+    }
 
     #[test]
     fn only_the_same_call_with_the_same_arguments_is_shared() {

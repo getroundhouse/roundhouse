@@ -172,6 +172,8 @@ fn hidden_hubs_leave_focus_and_dialogs_with_the_selected_hub(cx: &mut TestAppCon
     cx.run_until_parked();
     let hub = test_hub::TestHub::new();
     connect_to(&other, &hub, cx);
+    let feed = cx.read(|cx| other.read(cx).feed().unwrap());
+    waiting::thread::wait("the workspace directory before opening search", || feed.snapshot().workspaces_loaded());
     let finish_earlier = cx.read(|cx| hub.hold_search(&other.read(cx).linked));
     let held = hub.wire().hold_next_seven_handler("Transcripts.search");
     in_window(window, cx, |window, cx| {
@@ -227,12 +229,27 @@ fn background_hub_changes_notify_the_selected_hubs_view(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn clicking_a_notification_of_a_hub_not_showing_switches_to_it(cx: &mut TestAppContext) {
+    use protocol::client::chat_lists::{ChatNeed, ChatNeeds};
+    use protocol::model::Rev;
+
     let (_dir, _runtime, window, host) = host(cx);
     let paired = pick(Some(remote("other")), window, &host, cx);
-    let mut records = client_core::records::HubRecords::default();
-    let sessions = vec![protocol::fixtures::session("a-chat")];
-    records.apply_list(protocol::model::Records { sessions, ..Default::default() });
-    paired.update(cx, |view, _| view.records = records.snapshot());
+    let needs = ChatNeeds {
+        through: Rev::new(2),
+        chats: [(
+            "a-chat".into(),
+            ChatNeed {
+                workspace: "w".into(),
+                title: None,
+                unread_since: Some(Rev::new(2)),
+                waiting_since: None,
+                stopped_since: None,
+                workspace_label: "alder".into(),
+            },
+        )]
+        .into(),
+    };
+    paired.update(cx, |view, _| view.telling.needs = Some(std::sync::Arc::new(needs)));
     pick(None, window, &host, cx);
 
     cx.update(|cx| {
@@ -258,7 +275,7 @@ fn hub_source_with_direct_connects_to_in_process_test_hub() {
     .unwrap();
     let runtime = client_dial::ClientRuntime::new("test-client").unwrap();
     let mut source =
-        HubSource::direct(runtime.handle().clone(), paths, protocol::Build::UNSTAMPED, test_hub.connector());
+        HubSource::direct(runtime.handle().clone(), paths, protocol::Build::UNSTAMPED, test_hub.connector_with_seven());
 
     let Ok((client, status)) = source.connect() else {
         panic!("direct connector reaches in-process test hub");

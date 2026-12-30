@@ -2,21 +2,22 @@
 
 use std::path::PathBuf;
 
+use client_core::Connection;
 use client_core::calls::typed::output as said;
-use client_core::{ClientError, Connection};
 use protocol::capability::approvals::{Asks, Decision};
 use protocol::capability::calls::{CallKind, CallOutput};
-use protocol::client::ErrorCode;
-use protocol::event::{ContentBlock, Denied, EventBody, SessionEvent};
+use protocol::client::chat_controls::ChatStatus;
+use protocol::client::chats::ChatRefusal;
+use protocol::event::{ChatEvent, ContentBlock, Denied, EventBody};
 use protocol::fixtures::{allow_once, deny};
-use protocol::model::{ApprovalId, SessionId, SessionStatus};
+use protocol::model::{ApprovalId, ChatId};
 
-use crate::support::{TestDaemon, read_all, wait_for_approval, wait_for_status, wait_for_turn_end};
+use crate::support::{TestDaemon, wait_for_approval, wait_for_status};
 
 struct Planning {
     daemon: TestDaemon,
     client: Connection,
-    chat: SessionId,
+    chat: ChatId,
     worktree: PathBuf,
 }
 
@@ -29,18 +30,12 @@ impl Planning {
         Self { daemon, client, chat: chat.id, worktree }
     }
 
-    fn run(
-        &self,
-        client: &Connection,
-        turn: usize,
-        command: &str,
-        decision: Decision,
-    ) -> (ApprovalId, Vec<SessionEvent>) {
-        let before = read_all(client, &self.chat).len();
-        client.session_prompt(&self.chat, &format!("tool:{command}"), None).unwrap();
+    fn run(&self, client: &Connection, turn: usize, command: &str, decision: Decision) -> (ApprovalId, Vec<ChatEvent>) {
+        let before = self.daemon.events(&self.chat).len();
+        client.chat_prompt(&self.chat, &format!("tool:{command}"), None).unwrap();
         let approval = wait_for_approval(client, &self.chat);
-        client.session_decide(&self.chat, &approval, decision).unwrap();
-        (approval, wait_for_turn_end(client, &self.chat, turn)[before..].to_vec())
+        crate::support::answer_approval(client, &self.chat, &approval, decision).unwrap();
+        (approval, self.daemon.wait_for_turn_end(client, &self.chat, turn)[before..].to_vec())
     }
 }
 
@@ -57,16 +52,16 @@ fn an_approval_is_answered_and_recorded_as_it_was_given_however_it_was_given() {
 fn allowed_by_a_different_client_once(chat: &Planning) {
     let Planning { daemon, chat: id, worktree, .. } = chat;
     let first = daemon.client();
-    first.session_prompt(id, "tool:echo approved > approved.txt", None).unwrap();
+    first.chat_prompt(id, "tool:echo approved > approved.txt", None).unwrap();
     let approval = wait_for_approval(&first, id);
-    wait_for_status(&first, id, SessionStatus::WaitingApproval);
+    wait_for_status(&first, id, &ChatStatus::WaitingApproval);
     assert!(!worktree.join("approved.txt").exists(), "must not run before it's approved");
     drop(first);
 
     let other = daemon.client();
-    other.session_decide(id, &approval, allow_once()).unwrap();
-    let events = wait_for_turn_end(&other, id, 1);
-    let twice = other.session_decide(id, &approval, allow_once());
+    crate::support::answer_approval(&other, id, &approval, allow_once()).unwrap();
+    let events = daemon.wait_for_turn_end(&other, id, 1);
+    let twice = crate::support::answer_approval(&other, id, &approval, allow_once());
 
     assert!(worktree.join("approved.txt").exists(), "it ran once the other client allowed it");
     let allowed = |body: &EventBody| {
@@ -74,10 +69,10 @@ fn allowed_by_a_different_client_once(chat: &Planning) {
         (approval_id, &**decision) == (&approval, &allow_once())
     };
     assert!(events.iter().any(|e| allowed(&e.body)), "recorded as allowed");
-    assert!(matches!(&twice, Err(ClientError::Api(e)) if e.code == ErrorCode::Conflict), "answered twice: {twice:?}");
+    assert!(matches!(&twice, Err(ChatRefusal::Conflict(_))), "answered twice: {twice:?}");
 }
 
-fn denials(events: &[SessionEvent]) -> Vec<(String, Option<Denied>)> {
+fn denials(events: &[ChatEvent]) -> Vec<(String, Option<Denied>)> {
     let blocks = events.iter().flat_map(|e| match &e.body {
         EventBody::AgentUser { blocks, .. } => blocks.as_slice(),
         _ => &[],

@@ -1,5 +1,5 @@
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{ModelName, SessionId, Subagent, SubagentId, SubagentStatus, TouchedSubagents};
+use protocol::event::{ChatEvent, EventBody};
+use protocol::model::{ChatId, ModelName, Subagent, SubagentId, SubagentStatus, TouchedSubagents};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
 
@@ -16,33 +16,29 @@ columns! {
 }
 
 impl Store {
-    pub fn get_subagent(&self, session_id: &SessionId, subagent: &SubagentId) -> Result<Option<Subagent>, StoreError> {
+    pub fn get_subagent(&self, chat_id: &ChatId, subagent: &SubagentId) -> Result<Option<Subagent>, StoreError> {
         let conn = lock(&self.reader);
         let sql = format!("SELECT {} FROM subagents WHERE session_id = ? AND id = ?", SubagentColumns::LIST);
-        Ok(conn.query_row(&sql, params![session_id.as_str(), subagent.as_str()], subagent_from_row).optional()?)
+        Ok(conn.query_row(&sql, params![chat_id.as_str(), subagent.as_str()], subagent_from_row).optional()?)
     }
 
     /// The one with that ID, or else the one the call it names started, since a client names a subagent by its call
     /// until it has the subagent's record. One that names neither is taken as it is, and reads no events.
-    pub fn subagent_named(&self, session_id: &SessionId, named: &SubagentId) -> Result<SubagentId, StoreError> {
-        Ok(self.recorded_subagent(session_id, named)?.unwrap_or_else(|| named.clone()))
+    pub fn subagent_named(&self, chat_id: &ChatId, named: &SubagentId) -> Result<SubagentId, StoreError> {
+        Ok(self.recorded_subagent(chat_id, named)?.unwrap_or_else(|| named.clone()))
     }
 
-    pub fn recorded_subagent(
-        &self,
-        session_id: &SessionId,
-        named: &SubagentId,
-    ) -> Result<Option<SubagentId>, StoreError> {
-        Ok(Self::recorded_child(&lock(&self.reader), session_id, named)?)
+    pub fn recorded_subagent(&self, chat_id: &ChatId, named: &SubagentId) -> Result<Option<SubagentId>, StoreError> {
+        Ok(Self::recorded_child(&lock(&self.reader), chat_id, named)?)
     }
 
     pub(in crate::store) fn recorded_child(
         conn: &Connection,
-        session_id: &SessionId,
+        chat_id: &ChatId,
         named: &SubagentId,
     ) -> rusqlite::Result<Option<SubagentId>> {
         let sql = "SELECT id FROM subagents WHERE session_id = ?1 AND (id = ?2 OR call = ?2) ORDER BY id = ?2 DESC";
-        let found = conn.query_row(sql, params![session_id.as_str(), named.as_str()], OneValue::read::<String>);
+        let found = conn.query_row(sql, params![chat_id.as_str(), named.as_str()], OneValue::read::<String>);
         Ok(found.optional()?.map(SubagentId::from))
     }
 
@@ -50,39 +46,39 @@ impl Store {
     pub(crate) fn seed_subagent(&self, subagent: &Subagent) -> Result<Subagent, StoreError> {
         {
             let conn = lock(&self.writer);
-            match self.get_subagent(&subagent.session_id, &subagent.id)? {
+            match self.get_subagent(&subagent.chat_id, &subagent.id)? {
                 Some(was) => update(&conn, &was, subagent)?,
                 None => insert(&conn, subagent)?,
             }
         }
-        self.get_subagent(&subagent.session_id, &subagent.id)?
+        self.get_subagent(&subagent.chat_id, &subagent.id)?
             .ok_or_else(|| StoreError::NotFound { kind: "subagent", id: subagent.id.to_string() })
     }
 }
 
 /// Oldest first.
-pub(in crate::store) fn subagents_of(conn: &Connection, session_id: &SessionId) -> Result<Vec<Subagent>, StoreError> {
+pub(in crate::store) fn subagents_of(conn: &Connection, chat_id: &ChatId) -> Result<Vec<Subagent>, StoreError> {
     let sql =
         format!("SELECT {} FROM subagents WHERE session_id = ? ORDER BY started_at_ms, rowid", SubagentColumns::LIST);
     let mut statement = conn.prepare_cached(&sql)?;
-    let subagents = statement.query_map([session_id.as_str()], subagent_from_row)?;
+    let subagents = statement.query_map([chat_id.as_str()], subagent_from_row)?;
     Ok(subagents.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// Notes how `event` changes the session's subagents, in the transaction that records it, as `protocol`'s
+/// Notes how `event` changes the chat's subagents, in the transaction that records it, as `protocol`'s
 /// `Subagent::note` says. Reads only the records `Subagent::touched_by` says the event can change, and writes back only
 /// what the rule changed, so one left as it was keeps its revision, and what a newer build stored that this one can't
 /// read is kept.
-pub(in super::super) fn note_subagents(tx: &Connection, event: &SessionEvent) -> Result<Vec<SubagentId>, StoreError> {
+pub(in super::super) fn note_subagents(tx: &Connection, event: &ChatEvent) -> Result<Vec<SubagentId>, StoreError> {
     let Some(touched) = Subagent::touched_by(event) else { return Ok(Vec::new()) };
-    let mut held = touched_records(tx, &event.session_id, &touched)?;
+    let mut held = touched_records(tx, &event.chat_id, &touched)?;
     let read = held.clone();
     let mut changed = Subagent::note(&mut held, event);
     for now in &mut changed {
         if matches!(event.body, EventBody::SubagentEnded { .. })
             && let Some(report) = &now.report
         {
-            now.report_repeats = repeated_by(report, tx, &now.session_id, &now.id)?;
+            now.report_repeats = repeated_by(report, tx, &now.chat_id, &now.id)?;
         }
         match read.iter().find(|was| was.id == now.id) {
             Some(was) => update(tx, was, now)?,
@@ -92,11 +88,7 @@ pub(in super::super) fn note_subagents(tx: &Connection, event: &SessionEvent) ->
     Ok(changed.iter().map(|subagent| subagent.id.clone()).collect())
 }
 
-fn touched_records(
-    tx: &Connection,
-    session: &SessionId,
-    touched: &TouchedSubagents,
-) -> Result<Vec<Subagent>, StoreError> {
+fn touched_records(tx: &Connection, chat: &ChatId, touched: &TouchedSubagents) -> Result<Vec<Subagent>, StoreError> {
     let read = |which: &str, values: &[&dyn ToSql]| -> rusqlite::Result<Vec<Subagent>> {
         tx.prepare_cached(&format!(
             "SELECT {} FROM subagents WHERE session_id = ?1 AND {which}",
@@ -105,13 +97,13 @@ fn touched_records(
         .query_map(values, subagent_from_row)?
         .collect()
     };
-    let session = session.as_str();
+    let chat = chat.as_str();
     Ok(match touched {
-        TouchedSubagents::One(id) => read("id = ?2", params![session, id.as_str()])?,
+        TouchedSubagents::One(id) => read("id = ?2", params![chat, id.as_str()])?,
         TouchedSubagents::Starting { subagent, call } => {
-            read("(id = ?2 OR call = ?3)", params![session, subagent.as_str(), call.as_str()])?
+            read("(id = ?2 OR call = ?3)", params![chat, subagent.as_str(), call.as_str()])?
         }
-        TouchedSubagents::Working => read("status = ?2", params![session, text_of(&SubagentStatus::Working)])?,
+        TouchedSubagents::Working => read("status = ?2", params![chat, text_of(&SubagentStatus::Working)])?,
     })
 }
 
@@ -121,7 +113,7 @@ fn insert(tx: &Connection, subagent: &Subagent) -> Result<(), StoreError> {
              report, model, context_tokens, lately, report_repeats)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     tx.prepare_cached(sql)?.execute(params![
-        subagent.session_id.as_str(),
+        subagent.chat_id.as_str(),
         subagent.id.as_str(),
         subagent.call.as_str(),
         subagent.kind,
@@ -159,7 +151,7 @@ const UPDATE: &str = "UPDATE subagents SET
 
 fn update(tx: &Connection, was: &Subagent, now: &Subagent) -> Result<(), StoreError> {
     tx.prepare_cached(UPDATE)?.execute(params![
-        now.session_id.as_str(),
+        now.chat_id.as_str(),
         now.id.as_str(),
         was.in_background != now.in_background,
         now.in_background,
@@ -192,7 +184,7 @@ fn lately_column(subagent: &Subagent) -> Result<Option<String>, StoreError> {
 fn subagent_from_row(row: &Row<'_>) -> rusqlite::Result<Subagent> {
     let c = SubagentColumns::at(0);
     Ok(Subagent {
-        session_id: row.at::<String>(c.session_id)?.into(),
+        chat_id: row.at::<String>(c.session_id)?.into(),
         id: row.at::<String>(c.id)?.into(),
         call: row.at::<String>(c.call)?.into(),
         kind: repaired_text_at(row, c.kind)?,
@@ -216,7 +208,7 @@ fn subagent_from_row(row: &Row<'_>) -> rusqlite::Result<Subagent> {
 
 /// Half of a surrogate pair, which JavaScript writes, comes out of SQLite as three bytes that aren't UTF-8 in records
 /// filled in from the CLI's own lines. The adapter makes each half U+FFFD, and so does this, so a record can't fail its
-/// session's list.
+/// chat's list.
 fn repaired_text_at(row: &Row<'_>, column: Column) -> rusqlite::Result<Option<String>> {
     let ValueRef::Text(mut bytes) = row.borrowed_at(column)? else { return row.at(column) };
     let mut text = String::with_capacity(bytes.len());

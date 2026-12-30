@@ -3,18 +3,17 @@ use std::sync::Arc;
 
 use github::{BRANCHES_A_QUERY, Unread};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{GithubToken, PullRequestFound, Workspace};
+use protocol::model::{GithubToken, PrState, PullRequestFound, Workspace, WorkspaceStatus};
 use tokio::time::Instant;
 use tracing::debug;
 
-use crate::hub::Followed;
 use crate::hub::github_observed::{Heard, ReadWent};
 use crate::hub::pull_requests::own::WorkspaceRead;
 use crate::hub::pull_requests::reading::{ReadsHeld, Taking, couldnt_read};
 use crate::hub::pull_requests::remote::{ReadsAs, waited};
 use crate::hub::pull_requests::{Asked, Hub, schedule};
 use crate::jobs::{self, Ended, JobKind, Limits};
-use crate::store::Store;
+use crate::store::{PollWorkspace, Store};
 
 /// The queries a read of workspaces' pull requests makes at most, for every [`BRANCHES_A_QUERY`] of its workspaces and
 /// of the pull requests their waits watch, each given the time the hub gives a call to GitHub: one to ask which pull
@@ -37,27 +36,44 @@ impl Hub {
         }
     }
 
-    /// The workspaces whose pull requests are read in turn. While no client follows the hub or a workspace, they're
-    /// only those an agent waits on, since nobody would see the rest.
-    pub(in crate::hub) async fn to_read_in_turn(&self) -> Vec<Workspace> {
-        // A store that fails says why as it does, and those waited on wait their turn with the rest meanwhile.
+    pub(in crate::hub) async fn to_read_in_turn(&self) -> Vec<PollWorkspace> {
         let waited = self.blocking(Store::workspaces_with_follows).await.unwrap_or_default();
         let shown = self.followers.workspaces();
-        let seen = !shown.is_empty() || self.followers.follows(&Followed::Hub);
-        if !seen && waited.is_empty() {
+        // Detail and agent waits can outlive the directory or cover a workspace it hasn't received yet.
+        let ids: Vec<_> = {
+            let listed = self.listed_workspaces(WorkspaceStatus::Ready);
+            let schedules = self.pull_requests.schedules.lock();
+            let now = Instant::now();
+            listed
+                .iter()
+                .map(|row| &row.id)
+                .chain(&shown)
+                .chain(&waited)
+                .filter(|id| {
+                    schedules
+                        .get(*id)
+                        .is_none_or(|schedule| schedule.due_at(waited.contains(*id), shown.contains(*id)) <= now)
+                })
+                .cloned()
+                .collect()
+        };
+        if ids.is_empty() {
             return Vec::new();
         }
-        let Ok(mut workspaces) = self.workspace_list(false).await else { return Vec::new() };
-        workspaces.retain(|workspace| seen || waited.contains(&workspace.id));
+        let Ok(workspaces) = self.blocking(move |store| store.poll_workspaces(&ids)).await else { return Vec::new() };
         // One whose pull request the cache has forgotten, as after it was emptied, is known as none until it's read.
         let listed: Vec<_> = workspaces
             .into_iter()
             .map(|workspace| {
-                let state = self
-                    .known_of(&workspace)
-                    .and_then(|found| found.pull_request)
-                    .map(|own| own.pull_request.said().state);
-                let branches = self.branches_of(&workspace.id);
+                let state = workspace
+                    .pull_request_link
+                    .as_ref()
+                    .and_then(|linked| linked.link.as_ref())
+                    .and_then(|link| self.github_cache.linked_state(link));
+                let branches = match state {
+                    Some(PrState::Closed | PrState::Merged) => self.branches_of(&workspace.id),
+                    Some(PrState::Open | PrState::Unknown) | None => None,
+                };
                 (workspace, state, branches)
             })
             .collect();
@@ -65,7 +81,7 @@ impl Hub {
         due.into_iter().cloned().collect()
     }
 
-    async fn waited_in(&self, workspaces: &[Workspace]) -> usize {
+    async fn waited_in(&self, workspaces: &[PollWorkspace]) -> usize {
         let waits = self.blocking(Store::remote_follows).await.unwrap_or_default();
         let mut waited = waited(waits.into_iter().map(|wait| self.as_read(wait)).collect());
         let mut theirs = workspaces.iter().filter_map(|workspace| waited.remove(&workspace.id));
@@ -77,7 +93,7 @@ impl Hub {
     /// out of it isn't said to be current.
     async fn start_due_own_reads(self: &Arc<Self>) {
         let listed_at = Instant::now();
-        let mut by_token: Vec<(ReadsAs, Vec<Workspace>)> = Vec::new();
+        let mut by_token: Vec<(ReadsAs, Vec<PollWorkspace>)> = Vec::new();
         for workspace in self.to_read_in_turn().await {
             let Ok((reads_as, _)) = self.reading_as(Some(&workspace.project_id)) else {
                 // So it doesn't come up again at once, ahead of the rest.
@@ -107,7 +123,7 @@ impl Hub {
 
     /// Starts one read of the workspaces' pull requests. Once it ends, each workspace it didn't finish waits longer for
     /// its next, and says so on its waits.
-    async fn start_own_read(self: &Arc<Self>, reads_as: ReadsAs, workspaces: Vec<Workspace>, listed_at: Instant) {
+    async fn start_own_read(self: &Arc<Self>, reads_as: ReadsAs, workspaces: Vec<PollWorkspace>, listed_at: Instant) {
         if workspaces.is_empty() {
             return;
         }
@@ -137,7 +153,7 @@ impl Hub {
 
     /// A project's account may have changed while the batch waited for its turn. Leave those workspaces for
     /// a batch on their new account.
-    fn still_read_as(&self, reads_as: &ReadsAs, workspaces: &mut Vec<Workspace>) -> Option<GithubToken> {
+    fn still_read_as(&self, reads_as: &ReadsAs, workspaces: &mut Vec<PollWorkspace>) -> Option<GithubToken> {
         let mut token = None;
         workspaces.retain(|workspace| {
             if let Ok((current, login)) = self.reading_as(Some(&workspace.project_id))
@@ -157,13 +173,10 @@ impl Hub {
     async fn read_own_in_turn(
         self: &Arc<Self>,
         reads_as: &ReadsAs,
-        mut workspaces: Vec<Workspace>,
+        mut workspaces: Vec<PollWorkspace>,
         listed_at: Instant,
     ) {
-        let mut token = self.still_read_as(reads_as, &mut workspaces);
-        if self.asking(workspaces.clone()).await.first_asked().is_none() {
-            token = None;
-        }
+        let token = self.still_read_as(reads_as, &mut workspaces);
         let reading = self.turns_of(workspaces, listed_at).await;
         let read_at = Instant::now();
         let last: HashMap<_, _> = {
@@ -177,14 +190,12 @@ impl Hub {
                 .collect()
         };
         let asking = self.asking(reading.iter().map(|(_, workspace, _)| workspace.clone()).collect()).await;
-        let read = match token {
+        let read = match token.filter(|_| asking.needs_github()) {
             Some(token) => {
                 let read = self.read_own(reads_as, &token, asking, Asked::InTurn).await;
                 self.github_said(reads_as, read.rate_limit);
                 read.found
             }
-            // One pushed since it was listed waits for the next read, rather than this one fetching a token while it
-            // holds every workspace's turn.
             None => asking.settled(),
         };
         let reads_as = reads_as.clone();
@@ -217,7 +228,7 @@ impl Hub {
 
     async fn turns_of(
         &self,
-        workspaces: Vec<Workspace>,
+        workspaces: Vec<PollWorkspace>,
         listed_at: Instant,
     ) -> Vec<(Option<PullRequestFound>, Workspace, ReadsHeld)> {
         let mut reading = Vec::new();
@@ -229,7 +240,12 @@ impl Hub {
                 continue;
             }
             match self.workspace(&listed.id).await {
-                Ok(workspace) => reading.push((self.known_of(&workspace), workspace, held)),
+                Ok(workspace)
+                    if schedule::read_in_turn(workspace.status) && workspace.project_id == listed.project_id =>
+                {
+                    reading.push((self.known_of(&workspace), workspace, held));
+                }
+                Ok(_) => {}
                 Err(e) => {
                     debug!(
                         name: "pull_requests.workspace_unread",

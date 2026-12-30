@@ -60,7 +60,7 @@ mod tests {
     use protocol::client::ClientRequest;
     use protocol::client::accounts::{AgentAccountsClient, Choice};
     use protocol::client::github_accounts::GithubLoginsClient;
-    use protocol::client::titles::RenameOutcome;
+    use protocol::client::titles::RenameRefusal;
     use protocol::client::v7::ClientToHub;
     use protocol::client::workspaces::{WorkspaceRename, WorkspacesClient};
     use protocol::model::{AgentKind, GhLogin};
@@ -98,7 +98,7 @@ mod tests {
         (stand_in_hub::sending_to(ClientToHub::client(Hears(send))), heard)
     }
 
-    fn rename() -> impl FnOnce(WorkspacesClient) -> Command<RenameOutcome> {
+    fn rename() -> impl FnOnce(WorkspacesClient) -> Command<std::result::Result<(), RenameRefusal>> {
         |api| api.rename(WorkspaceRename { id: "ws".into(), title: "Alpha".into() })
     }
 
@@ -120,7 +120,7 @@ mod tests {
         let (connection, mut heard) = connect();
         let hub = Hub::caught_up_on(&connection);
 
-        for answer in [Ok(RenameOutcome::Renamed), Ok(RenameOutcome::Missing), Err(Error::Timeout)] {
+        for answer in [Ok(Ok(())), Ok(Err(RenameRefusal::Missing)), Err(Error::Timeout)] {
             let reply = hub.send(rename());
             let sent = heard.try_recv().expect("sent before `send` returned");
             assert_eq!(sent.thread, std::thread::current().id());
@@ -137,13 +137,13 @@ mod tests {
         let hub = Hub::caught_up_on(&first);
         let (renaming, reading) = (hub.send(rename()), hub.send(gh_login()));
         let [rename, read] = [heard.try_recv().unwrap(), heard.try_recv().unwrap()];
-        rename.reply.send(rrpc::encode(RenameOutcome::Renamed)).unwrap();
+        rename.reply.send(rrpc::encode(Ok::<_, RenameRefusal>(()))).unwrap();
         read.reply.send(rrpc::encode(GhLogin::LoggedOut)).unwrap();
 
         let (next, heard_next) = connect();
         hub.carry_on_to(&next);
 
-        assert_eq!(renaming.wait(), Ok(RenameOutcome::Renamed));
+        assert_eq!(renaming.wait(), Ok(Ok(())));
         assert_eq!(reading.wait(), Err(Error::Disconnected));
         assert!(heard.is_empty() && heard_next.is_empty());
     }

@@ -3,11 +3,12 @@
 use std::path::Path;
 
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
+use protocol::client::chat_controls::ChatStatus;
 use protocol::event::{ContentBlock, EventBody};
-use protocol::model::{MessageId, SessionStatus, WorkspaceStatus};
+use protocol::model::{MessageId, WorkspaceStatus};
 use protocol::tail::BlockKind;
-use test_hub::TestHub;
 use test_hub::events::{finished_turn, text, thought, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::made_up::{in_a_workspace, thought_then_answered};
 use crate::menus::{SETTINGS, choose};
@@ -78,7 +79,7 @@ fn settings_shows_in_place_of_the_workspace_and_each_way_back_leaves_it_as_it_wa
     assert!(!settings_showing(&mut ui), "Cmd-W goes back");
     ui.wait_for_commands();
     assert_eq!(ui.open_chats().len(), 1, "Cmd-W leaves the chat open");
-    assert_eq!(hub.asked().count("session_close"), 0, "and asked the hub to close nothing");
+    assert_eq!(hub.asked().count("Chats.close"), 0, "and asked the hub to close nothing");
     assert_eq!(ui.view().latest_error(), None);
 }
 
@@ -88,9 +89,9 @@ fn a_workspace_selected_behind_settings_has_the_keys_once_settings_goes(cx: &mut
     let hub = TestHub::new();
     let project = hub.project("signals");
     let other = hub.workspace(&project, "ledger");
-    hub.chat(&other, SessionStatus::Idle, Vec::new());
+    hub.chat(&other, Turn::Idle, Vec::new());
     let showing = hub.workspace(&project, "points");
-    hub.chat(&showing, SessionStatus::Idle, Vec::new());
+    hub.chat(&showing, Turn::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.view().selected() == Some(&showing) && ui.pane().is_some());
     open_settings(&mut ui);
@@ -167,7 +168,7 @@ fn a_saved_setting_is_in_force_from_the_start_and_thinking_streams_in_full(cx: &
     let hub = TestHub::scripted();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
     let (_dir, source) = support::direct_source(&hub);
     std::fs::write(source.paths.data_dir.join("settings.json"), r#"{"always_expand_thinking": true}"#).unwrap();
     // Thinking that goes on until the test has seen it shown while it streams.
@@ -210,7 +211,7 @@ fn a_saved_setting_is_in_force_from_the_start_and_thinking_streams_in_full(cx: &
     // The chat's record says it's idle on the hub's feed, apart from its events, so the recorded thinking is waited
     // for, with the end of its turn, rather than read as soon as the chat is idle.
     ui.wait("the thinking to finish, and its turn to be drawn to its end", |ui| {
-        ui.session_status() == Some(SessionStatus::Idle) && ui.turn_drawn_to_its_end()
+        ui.chat_status() == Some(ChatStatus::Idle) && ui.turn_drawn_to_its_end()
     });
     assert_eq!(thinking_open(&mut ui), [true]);
     assert_eq!(thinking_shown(&mut ui), streaming, "the same text, recorded");

@@ -20,7 +20,7 @@ mod linked_images;
 mod metrics;
 mod replacing;
 mod serve;
-pub use worker_session as session;
+
 mod settling;
 pub mod setup;
 mod terminals;
@@ -36,8 +36,8 @@ pub use claim::{ClaimError, InstanceClaim, claim_instance, claim_to_serve};
 pub use deleting::{Deleter, delete_trees};
 pub use git_environment::{CredentialHelper, answer_credential_request};
 pub use metrics::Metrics;
-pub use serve::{Config, DialFailed, HubLinkV7, WorkerToolsV7, serve_dialing_v7};
+pub use serve::{Config, DialFailed, HubLinkV8, WorkerToolsV8, serve_dialing_v8};
 pub use timers::Timers;
 pub use tools::ComputerHelper;
 #[cfg(any(test, feature = "testing"))]
-pub use tools::TestToolsV7;
+pub use tools::TestToolsV8;

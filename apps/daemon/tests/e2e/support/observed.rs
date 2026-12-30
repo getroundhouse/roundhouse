@@ -1,67 +1,17 @@
-use std::collections::HashMap;
-use std::time::Instant;
+use client_core::Connection;
+use protocol::capability::setup::ToolServerState;
+use protocol::client::reader::ItemId;
+use protocol::client::window::{Filter, Window};
+use protocol::event::ChatEvent;
+use protocol::model::{Branches, ChatId, Observation, Observed, Seq, WorkspaceId};
 
-use client_core::{Connection, Subscription, SubscriptionItem};
-use protocol::client::HubNotice;
-use protocol::client::listed::Listed;
-use protocol::client::subscriptions::Subject;
-use protocol::model::{Branches, Observation, ObservationKey, Observed, WorkspaceId};
-
-use super::test_daemon::TIMEOUT;
-
-pub(crate) struct Observing {
-    followed: Subscription,
-    held: HashMap<ObservationKey, Observation>,
-}
-
-impl Observing {
-    pub(crate) fn at(client: &Connection, level: Subject) -> Self {
-        Self { followed: client.follow(level).unwrap(), held: HashMap::new() }
-    }
-
-    /// Fails the test after [`TIMEOUT`].
-    pub(crate) fn until<T>(
-        &mut self,
-        what: &str,
-        pick: impl Fn(&Observation) -> Option<T>,
-        holds: impl Fn(Option<&T>) -> bool,
-    ) -> Option<T> {
-        let deadline = Instant::now() + TIMEOUT;
-        loop {
-            let now = self.held.values().find_map(&pick);
-            if holds(now.as_ref()) {
-                return now;
-            }
-            let left = deadline.checked_duration_since(Instant::now()).unwrap_or_else(|| panic!("waiting for {what}"));
-            let item = self.followed.items.recv_timeout(left).unwrap_or_else(|_| panic!("waiting for {what}"));
-            self.take(item);
-        }
-    }
-
-    fn take(&mut self, item: SubscriptionItem) {
-        match item {
-            SubscriptionItem::Listed(listed) => {
-                let observations = match *listed {
-                    Listed::Hub(records) => records.observations,
-                    Listed::Workspace(listed) => listed.observations,
-                    Listed::Session(records) => records.observations,
-                    Listed::Reference(listed) => listed.observations,
-                    Listed::Proposal(_) | Listed::Unknown => Vec::new(),
-                };
-                self.held = observations.into_iter().map(|observation| (observation.key(), observation)).collect();
-            }
-            SubscriptionItem::Notice(notice) => match *notice {
-                HubNotice::Observation(observation) => {
-                    self.held.insert(observation.key(), observation);
-                }
-                HubNotice::ObservationRemoved { observation, .. } => {
-                    self.held.remove(&observation);
-                }
-                _ => {}
-            },
-            _ => {}
-        }
-    }
+pub(crate) fn hub_servers(client: &Connection, chat: &ChatId) -> Vec<ToolServerState> {
+    let listed = super::related_records(client, chat).observations.into_iter().map(Observation::from);
+    let servers = listed.filter_map(|observation| match observation {
+        Observation::ChatToolServers { servers: Observed::AsOf { value, .. }, .. } => Some(value),
+        _ => None,
+    });
+    servers.flatten().filter(|server| server.hubs.is_some()).collect()
 }
 
 pub(crate) fn known<T>(observed: &Observed<T>) -> Option<&T> {
@@ -77,13 +27,35 @@ pub(crate) fn branches_once(
     what: &str,
     holds: impl Fn(Option<&Branches>) -> bool,
 ) -> Option<Branches> {
-    let branches = |observation: &Observation| match observation {
-        Observation::WorkspaceBranches { workspace_id, branches, .. } if workspace_id == id => known(branches).cloned(),
-        _ => None,
-    };
-    Observing::at(client, Subject::Workspace { id: id.clone() }).until(what, branches, holds)
+    let feed = client_core::RecordsFeed::start(client);
+    let _watching = feed.follow_workspace(id);
+    let mut branches = None;
+    super::wait_until(what, || {
+        let snapshot = feed.snapshot();
+        let Some(detail) = snapshot.workspace_detail(id) else { return false };
+        branches = known(&detail.branches).cloned();
+        holds(branches.as_ref())
+    });
+    branches
 }
 
 pub(crate) fn at_the_hub<T>(client: &Connection, pick: impl Fn(&Observation) -> Option<T>) -> Option<T> {
     client.records().unwrap().observations.iter().find_map(pick)
+}
+
+pub(crate) fn writing(open: &client_core::TranscriptReader) -> String {
+    open.read(|log| log.tail().messages.iter().flat_map(|m| &m.blocks).map(|b| b.text.as_str()).collect())
+}
+
+pub(crate) fn reply_at(daemon: &super::TestDaemon, chat: &ChatId, seq: Seq) -> ChatEvent {
+    let hub = daemon.hub();
+    let open = hub.hub().open_transcript(chat, client_core::View::Own);
+    let item = ItemId { seq, member: 0 };
+    let window = Window::Around { item, before: 0, after: 0, filter: Filter::Conversation };
+    open.move_window(window);
+    super::wait_until("the reply alone", || open.read(|log| log.complete() && log.window() == Some(window)));
+    let page = open.version();
+    let [item] = page.loaded_items() else { panic!("only the reply") };
+    assert_eq!(item.order.id.seq, seq);
+    item.event(&open.document())
 }

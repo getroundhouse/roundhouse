@@ -1,6 +1,5 @@
-use protocol::model::SessionStatus;
-use test_hub::TestHub;
 use test_hub::events::{first_turn, replied, text, turn_ending_with, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::frame::CHAT;
 use super::screens::FOCUS;
@@ -42,13 +41,13 @@ fn prompts() -> TestHub {
     let asked = "When the sidebar is narrow, let the workspace's name shrink and end in an ellipsis. Keep the pull \
                  request badge at its own width, with enough room between it and the name to read both clearly.";
     turn_ending_with(&mut events, user_prompt(asked), [text("msg-2", second)], replied(second, 12, 0.04));
-    chat_world(SessionStatus::Idle, events)
+    chat_world(Turn::Idle, events)
 }
 
 fn code_reply() -> TestHub {
     let reply = "```python\ndef greet(name):\n    return f\"Hello, {name}!\"\n\nprint(greet(\"Roundhouse\"))\n```";
     chat_world(
-        SessionStatus::Idle,
+        Turn::Idle,
         first_turn(user_prompt("Show a Python greeting."), [text("msg-1", reply), replied(reply, 4, 0.01)]),
     )
 }

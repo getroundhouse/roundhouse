@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
-use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{Refusal, Session, StartedBy, WorkspaceId};
+use protocol::client::{ApiError, ErrorCode};
+use protocol::model::{Refusal, StartedBy, WorkspaceId};
 use protocol::prompt::Prompt;
 use tracing::{Instrument as _, error, warn};
 
 use super::super::super::Hub;
 use super::asking::Making;
 use crate::attachment_files::FileFor;
-use crate::session::ChatSettings;
+use crate::chat::ChatSettings;
 use crate::spans;
-use crate::store::{PendingStart, Store};
+use crate::store::{Chat, PendingStart, Store};
 
 impl Hub {
     /// Making it failed, the follow of its start ends saying why, in the commit that removes it.
@@ -56,8 +56,8 @@ impl Hub {
             Err(e) => return self.start_not_carried_on(workspace, &e).await,
         };
         if let Err(why) = self.give_asked(&chat, &start).await {
-            let (owned, session) = (workspace.clone(), chat.id.clone());
-            let refused = self.blocking(move |store| store.start_settings_refused(&owned, &session, &why)).await;
+            let (owned, chat) = (workspace.clone(), chat.id.clone());
+            let refused = self.blocking(move |store| store.start_settings_refused(&owned, &chat, &why)).await;
             return match refused {
                 Ok(told) => self.after_judging(told).await,
                 Err(e) => self.start_not_carried_on(workspace, &e).await,
@@ -76,7 +76,7 @@ impl Hub {
             // It went meanwhile, so nothing names the bytes just given to the chat.
             Ok(false) => {
                 let given: Vec<_> = start.files.iter().map(|file| file.id.clone()).collect();
-                self.let_go_of_bytes(&FileFor::Session(chat.id), &given).await;
+                self.let_go_of_bytes(&FileFor::Chat(chat.id), &given).await;
             }
             Err(e) => self.start_not_carried_on(workspace, &e).await,
         }
@@ -88,31 +88,25 @@ impl Hub {
         self: &Arc<Self>,
         workspace: &WorkspaceId,
         start: &PendingStart,
-    ) -> Result<Option<Session>, ApiError> {
-        if let Some(id) = &start.session {
-            return self.session_get(id.clone()).await.map(Some);
+    ) -> Result<Option<Chat>, ApiError> {
+        if let Some(id) = &start.chat {
+            let id = id.clone();
+            return self.blocking(move |store| store.chat(&id)).await.map(Some);
         }
         let chat = self.ensure_open_chat(workspace.clone(), start.agent, |s| s.started_by == StartedBy::Person).await?;
-        if chat.agent != start.agent {
-            let message = format!("the workspace already has a chat with {}", chat.agent.as_str());
+        let id = chat.clone();
+        let agent = self.blocking(move |store| store.chat_selection(&id)).await?.agent;
+        if agent != start.agent {
+            let message = format!("the workspace already has a chat with {}", agent.as_str());
             return Err(ApiError::new(ErrorCode::Conflict, message));
         }
-        let (owned, follow, session) = (workspace.clone(), start.follow.clone(), chat.id.clone());
-        let Some(kept) = self.blocking(move |store| store.start_chat_made(&owned, &follow, &session)).await? else {
-            return Ok(None);
-        };
-        if start.follow_chat
-            && let StartedBy::Session { session_id, .. } = &kept.session.started_by
-        {
-            self.announce_follows(session_id).await;
-        }
-        self.notify(HubNotice::Session(kept.session.clone()));
-        Ok(Some(kept.session))
+        let (owned, follow) = (workspace.clone(), start.follow.clone());
+        self.blocking(move |store| store.start_chat_made(&owned, &follow, &chat)).await
     }
 
     /// Setup can outlast a catalog refresh. Recheck the captured model and effort and use the
     /// nearest available speed. Never resolve the level again for a pending start.
-    async fn give_asked(self: &Arc<Self>, chat: &Session, start: &PendingStart) -> Result<(), String> {
+    async fn give_asked(self: &Arc<Self>, chat: &Chat, start: &PendingStart) -> Result<(), String> {
         if start.model.is_none() && start.effort.is_none() && start.mode.is_none() && start.speed.is_none() {
             return Ok(());
         }
@@ -129,14 +123,19 @@ impl Hub {
         {
             asked.speed = Some(offer.preferred_speed(speed));
         }
-        let now = ChatSettings::of(chat);
-        let configured = if now.clone().changed(&asked) == now {
-            chat.clone()
-        } else {
-            self.session_configure(chat.id.clone(), asked).await.map_err(|e| e.message)?
-        };
+        let id = chat.id.clone();
+        let (selection, mode) = self.blocking(move |store| store.chat_settings(&id)).await.map_err(|e| e.message)?;
+        if selection.agent != start.agent {
+            return Err("the agent changed while starting the workspace".into());
+        }
+        let now = ChatSettings::from_choice(selection, mode);
+        if now.clone().changed(&asked) != now {
+            self.configure_chat(chat.id.clone(), start.agent, asked, None).await.map_err(|e| e.message)?;
+        }
         if let Some(origin) = start.origin {
-            self.seed_origin(configured, origin).await.map_err(|e| e.message)?;
+            let id = chat.id.clone();
+            let selection = self.blocking(move |store| store.chat_selection(&id)).await.map_err(|e| e.message)?;
+            self.seed_origin(chat.id.clone(), selection, origin).await.map_err(|e| e.message)?;
         }
         Ok(())
     }

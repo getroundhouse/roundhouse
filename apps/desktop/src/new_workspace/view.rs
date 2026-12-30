@@ -64,6 +64,7 @@ impl NewWorkspacePane {
             v_flex().id("new-workspace").test_support().w_full().bg(background).border(look::EDGE).border_color(edge);
         let composer = NewPrompt {
             layout: PromptLayout::NewWorkspace,
+            readonly: false,
             field: &self.prompt,
             files: &self.attached,
             links: &self.links,

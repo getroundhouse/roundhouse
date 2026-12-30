@@ -7,7 +7,7 @@ use tracing::{debug, warn};
 use super::failing::{self, Keeping};
 use super::file::Write;
 use super::kept::{Change, Changed, Said, Step, Table};
-use super::kinds::{GoesWith, Kind, SessionKey};
+use super::kinds::{ChatKey, GoesWith, Kind};
 use super::tables::Gone;
 use crate::hub::Hub;
 use crate::store::{Record, Store};
@@ -248,14 +248,14 @@ impl Hub {
         }
     }
 
-    pub(crate) async fn session_observations_gone(&self, key: &SessionKey) {
+    pub(crate) async fn chat_observations_gone(&self, key: &ChatKey) {
         let _changing = self.observations.lock_changing().await;
-        if let Err(e) = self.forget_observations_of(&|goes_with| goes_with == GoesWith::Session(key)).await {
+        if let Err(e) = self.forget_observations_of(&|goes_with| goes_with == GoesWith::Chat(key)).await {
             warn!(
-                name: "observation.session_unforgotten",
-                session_id = %key.session_id,
+                name: "observation.chat_unforgotten",
+                chat_id = %key.chat_id,
                 error = e.message,
-                "Couldn't forget the observations of a session that's gone"
+                "Couldn't forget the observations of a chat that's gone"
             );
         }
     }
@@ -356,12 +356,22 @@ impl Hub {
     pub(super) fn keep_changed<K: Kind>(&self, of: &K::Of, changed: Changed<K::Value>, rev: Rev) {
         let observations = &self.observations;
         let notice = K::table(&mut observations.tables.lock()).change(of, changed, rev, &observations.writer);
+        if let Some(super::subjects::GoesWith::Chat(chat)) = K::goes_with(of)
+            && matches!(K::key(of), Some(protocol::model::ObservationKey::ChatCache { .. }))
+        {
+            self.store.chats_changed(&chat.workspace_id);
+        }
         if let Some(notice) = notice {
             self.tell_of_observation(notice);
         }
     }
 
     pub(super) fn tell_of_observation(&self, notice: ObservationNotice) {
+        use protocol::model::ObservationKey::{WorkspaceLines, WorkspacePullRequest};
+
+        if let WorkspaceLines { workspace_id } | WorkspacePullRequest { workspace_id } = notice.key() {
+            self.store.workspace_observations_changed(&workspace_id);
+        }
         self.notify(notice.into());
     }
 }

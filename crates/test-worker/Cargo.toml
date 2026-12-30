@@ -1,6 +1,6 @@
 [package]
 name = "test-worker"
-description = "Dev-only in-memory stand-in worker speaking Worker 7, with worktree patching, fake git diffs, optional Ghostty terminals, and scripted agents."
+description = "Dev-only in-memory stand-in worker speaking Worker 8, with worktree patching, fake git diffs, optional Ghostty terminals, and scripted agents."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -25,7 +25,7 @@ serde_json.workspace = true
 terminal-state = { workspace = true, optional = true }
 tokio.workspace = true
 # Runs the scripted agents as a worker runs a CLI.
-worker-session = { workspace = true, features = ["testing"] }
+worker-execution = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

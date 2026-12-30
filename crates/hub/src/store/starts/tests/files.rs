@@ -2,7 +2,7 @@
 //! before that returns them for the hub to let go of.
 
 use protocol::attachment::Attachment;
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::started::{
     archive, chat, lisbon_id, made, notes, pending, start, started_carrying_notes, unfollow, with_its_chat,
@@ -21,10 +21,10 @@ fn its_files_become_its_chats_as_its_prompt_is_sent_carrying_them() {
 
     assert!(sent);
     assert_eq!(judged.files, FilesLetGo { starts: vec![lisbon_id()], chats: Vec::new() }, "copied into the chat's");
-    let [prompt] = store.saved_session(&chat()).unwrap().queue.try_into().unwrap();
+    let [prompt] = store.saved_schedule(&chat()).unwrap().queue.try_into().unwrap();
     assert_eq!(prompt.prompt.files, [notes()]);
     assert_eq!(kept(&store), Some(notes()));
-    let kept_for = FileFor::Session(chat());
+    let kept_for = FileFor::Chat(chat());
     assert!(!store.added_by_agent(&kept_for, &notes().id).unwrap(), "as a person's, which is let go of");
     store.stops("s-lisbon");
     assert_eq!(kept(&store), Some(notes()), "the log still shows them");
@@ -46,7 +46,7 @@ fn a_start_kept_without_files_carries_none() {
 }
 
 /// The folder of a start cleared before its prompt was sent, with what its chat may have been given.
-fn its_folder(chat: Option<SessionId>) -> FilesLetGo {
+fn its_folder(chat: Option<ChatId>) -> FilesLetGo {
     FilesLetGo { starts: vec![lisbon_id()], chats: chat.into_iter().map(|chat| (chat, vec![notes().id])).collect() }
 }
 
@@ -66,7 +66,7 @@ fn ends() -> [End; 7] {
         ("archived before its chat", made, archive, false),
         ("archived before its prompt", with_its_chat, archive, true),
         ("chat closed", with_its_chat, |store| store.closes("s-lisbon", true).told, true),
-        ("chat deleted", with_its_chat, |store| store.delete_unused_session(&chat()).unwrap().expect("unused").2, true),
+        ("chat deleted", with_its_chat, |store| store.delete_unused_chat(&chat()).unwrap().expect("unused").2, true),
     ]
 }
 

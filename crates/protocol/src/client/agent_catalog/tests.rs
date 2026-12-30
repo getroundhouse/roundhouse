@@ -7,9 +7,7 @@ use crate::capability::approvals::{ApprovalMode, Sandbox};
 use crate::capability::context::CacheKind;
 use crate::capability::settings::{Effort, ModelCatalog};
 use crate::capability::{Capabilities, Claimed, asking};
-use crate::model::{
-    AccountSource, AgentDescription, AgentKind, ModelListKey, ModelName, ModelService, ProviderName, Rev,
-};
+use crate::model::{AgentDescription, AgentKind, ModelListKey, ModelName, ModelService, ProviderName, Rev};
 
 fn described(kind: AgentKind) -> AgentDescription {
     let mut description = crate::fixtures::claude();
@@ -121,18 +119,17 @@ fn catalog_resolves_static_direct_and_preflight_entries_uniformly() {
     assert_eq!(catalog.for_new_chat(AgentKind::Antigravity, &local), unavailable);
     assert_eq!(catalog.for_new_chat(AgentKind::Unknown, &local), Resolved::Missing);
 
-    let mut session = crate::fixtures::session("s1");
-    session.agent = AgentKind::Codex;
-    assert_eq!(catalog.for_session(&session, &local), expected_codex);
-    session.account_source = Some(AccountSource::Ambient);
-    assert_eq!(catalog.for_session(&session, &local), Resolved::Loading { agent: &codex, entry: &ambient });
-    assert_eq!(catalog.for_session(&session, &cloud), Resolved::Missing);
-    session.account_source = Some(AccountSource::Hub);
-    session.account = Some("api-key".into());
+    assert_eq!(
+        catalog.for_login(AgentKind::Codex, &local, &DefaultLogin::Ambient),
+        Resolved::Loading { agent: &codex, entry: &ambient }
+    );
+    assert_eq!(catalog.for_login(AgentKind::Codex, &cloud, &DefaultLogin::Ambient), Resolved::Missing);
     let cloud_err = Resolved::Failed { agent: &codex, entry: &cloud_failed, message: "logged out" };
-    assert_eq!(catalog.for_session(&session, &cloud), cloud_err);
-    session.account = Some("empty".into());
-    assert_eq!(catalog.for_session(&session, &local), Resolved::Empty { agent: &codex, entry: &empty });
+    assert_eq!(catalog.for_login(AgentKind::Codex, &cloud, &DefaultLogin::Account("api-key".into())), cloud_err);
+    assert_eq!(
+        catalog.for_login(AgentKind::Codex, &local, &DefaultLogin::Account("empty".into())),
+        Resolved::Empty { agent: &codex, entry: &empty }
+    );
 }
 
 #[test]
@@ -242,10 +239,6 @@ fn unavailable_choices_round_trip_and_resolve_as_unavailable() {
     };
     let expected = Resolved::Unavailable { agent: &antigravity, reason: "needs a local login" };
     assert_eq!(catalog.for_new_chat(AgentKind::Antigravity, &sandbox), expected);
-    let mut session = crate::fixtures::session("s1");
-    session.agent = AgentKind::Antigravity;
-    session.account_source = Some(AccountSource::Ambient);
-    assert_eq!(catalog.for_session(&session, &sandbox), expected);
 }
 
 #[test]
@@ -343,11 +336,8 @@ fn a_level_uses_the_current_agents_login_and_the_selected_provider() {
         defaults: vec![AgentDefault { agent: AgentKind::Codex, login: DefaultLogin::Ambient }],
         availability: None,
     };
-    let mut chat = crate::fixtures::session("chat");
-    chat.agent = AgentKind::Codex;
-    chat.account_source = Some(AccountSource::Hub);
-    chat.account = Some("plan".into());
-    assert_eq!(catalog.resolve_level(start_level_id, &cloud, Some(&chat), |_| true).unwrap().agent, AgentKind::Codex);
+    let bound = (AgentKind::Codex, &DefaultLogin::Account("plan".into()));
+    assert_eq!(catalog.resolve_level(start_level_id, &cloud, Some(bound), |_| true).unwrap().agent, AgentKind::Codex);
     assert_eq!(catalog.resolve_level(start_level_id, &cloud, None, |_| true).unwrap().agent, AgentKind::Claude);
     assert_eq!(catalog.resolve_level(start_level_id, &local, None, |_| true).unwrap().agent, AgentKind::Codex);
     assert_eq!(

@@ -4,8 +4,8 @@ use protocol::model::{AttachmentId, Draft, DraftToKeep, StoppedBy};
 use protocol::prompt::{Prompt, PromptFrom};
 
 use super::id;
-use crate::scheduling::{Refusal, SessionControl, Submission, Timing};
-use crate::store::tests::store_with_session;
+use crate::scheduling::{Refusal, ScheduleControl, Submission, Timing};
+use crate::store::tests::store_with_chat;
 use crate::store::{AddedBy, Schedule, StoreError};
 
 fn log_file(id: &str, name: &str) -> Attachment {
@@ -21,22 +21,23 @@ fn with_files(files: &[Attachment]) -> DraftToKeep {
 }
 
 #[test]
-fn a_drafts_files_are_named_as_the_session_has_them_and_one_it_hasnt_been_given_is_left_out() {
+fn a_drafts_files_are_named_as_the_chat_has_them_and_one_it_hasnt_been_given_is_left_out() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_attachment(&id(), &log_file("a1", "build.log"), AddedBy::Client).unwrap();
 
-    let kept =
+    let (kept, changed) =
         store.set_draft(&id(), &with_files(&[log_file("a1", "build.log"), log_file("a2", "never.log")]), None).unwrap();
 
-    assert_eq!(kept.session.session.draft.files, [log_file("a1", "build.log")]);
-    assert_eq!(store.get_session(&id()).unwrap().session.draft.files, [log_file("a1", "build.log")]);
+    assert!(changed);
+    assert_eq!(kept.draft.files, [log_file("a1", "build.log")]);
+    assert_eq!(store.draft(&id()), kept.draft);
 }
 
 #[test]
 fn a_file_nothing_will_send_is_let_go_of() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_attachment(&id(), &log_file("a1", "build.log"), AddedBy::Client).unwrap();
 
     assert!(store.let_go_of_attachment(&id(), &"a1".into()).unwrap());
@@ -48,15 +49,17 @@ fn a_file_nothing_will_send_is_let_go_of() {
 #[test]
 fn a_draft_names_no_more_files_than_a_prompt_can_carry() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let files: Vec<Attachment> = (0..=MAX_PER_PROMPT).map(|n| log_file(&format!("a{n}"), "build.log")).collect();
     for file in &files {
         store.add_attachment(&id(), file, AddedBy::Client).unwrap();
     }
 
-    let kept = store.set_draft(&id(), &with_files(&files), None).unwrap();
+    let (kept, changed) = store.set_draft(&id(), &with_files(&files), None).unwrap();
 
-    assert_eq!(kept.session.session.draft.files, files[..MAX_PER_PROMPT]);
+    assert!(changed);
+    assert_eq!(kept.draft.files, files[..MAX_PER_PROMPT]);
+    assert_eq!(store.draft(&id()), kept.draft);
 }
 
 fn add_files(store: &crate::store::Store, ids: &[&str]) {
@@ -76,7 +79,7 @@ fn prompt_carrying(file: &str) -> EventBody {
 #[test]
 fn a_file_the_draft_or_a_sent_prompt_names_is_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     add_files(&store, &["drafted", "sent", "placed"]);
     store.set_draft(&id(), &with_files(&[log_file("drafted", "build.log")]), None).unwrap();
     store.append(&id(), None, &prompt_carrying("sent")).unwrap();
@@ -91,7 +94,7 @@ fn a_file_the_draft_or_a_sent_prompt_names_is_kept() {
 #[test]
 fn an_image_from_the_agent_is_never_let_go_of() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let screenshot = Attachment { media_type: MediaType::Png, ..log_file("shot", "screenshot.png") };
     store.add_attachment(&id(), &screenshot, AddedBy::Agent).unwrap();
 
@@ -102,7 +105,7 @@ fn an_image_from_the_agent_is_never_let_go_of() {
 #[test]
 fn closing_a_chat_takes_its_draft_and_lets_go_of_the_files_only_the_draft_named() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     add_files(&store, &["drafted", "sent", "queued"]);
     let files = ["drafted", "sent", "queued"].map(|file| log_file(file, "build.log"));
     store.set_draft(&id(), &with_files(&files), None).unwrap();
@@ -115,17 +118,17 @@ fn closing_a_chat_takes_its_draft_and_lets_go_of_the_files_only_the_draft_named(
     assert_eq!(closed.told.files.chats, [(id(), vec!["drafted".into()])]);
     let kept = ["drafted", "sent", "queued"].map(|file| store.attachment(&id(), &file.into()).unwrap().is_some());
     assert_eq!(kept, [false, true, true]);
-    let typed_late = store.set_draft(&id(), &DraftToKeep::new("typed as it closed"), None).unwrap();
-    assert!(!typed_late.changed, "a closed chat keeps none");
+    let (_, typed_late) = store.set_draft(&id(), &DraftToKeep::new("typed as it closed"), None).unwrap();
+    assert!(!typed_late, "a closed chat keeps none");
     store.closes("s", false);
-    assert_eq!(store.get_session(&id()).unwrap().session.draft, Draft::default(), "none comes back as it opens again");
+    assert_eq!(store.draft(&id()), Draft::default(), "none comes back as it opens again");
 }
 
 #[test]
 fn a_scheduled_prompt_that_lost_a_file_before_submission_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.stop_session(&mut Schedule::new(id()), StoppedBy::Person, false).unwrap();
+    let store = store_with_chat(dir.path());
+    store.stop_chat(&mut Schedule::new(id()), StoppedBy::Person, false).unwrap();
     let file = log_file("gone", "build.log");
     store.add_attachment(&id(), &file, AddedBy::Client).unwrap();
     assert!(store.let_go_of_attachment(&id(), &file.id).unwrap());
@@ -137,6 +140,6 @@ fn a_scheduled_prompt_that_lost_a_file_before_submission_changes_nothing() {
         assert!(matches!(refused, Err(StoreError::Refused(Refusal::MissingFile))), "{refused:?}");
         assert_eq!(store.scheduled_prompt(&id(), &submission.id), None);
         assert_eq!(store.submitted(&id(), &submission.id).unwrap(), None);
-        assert_eq!(store.saved_session(&id()).unwrap().control, SessionControl::Stopped);
+        assert_eq!(store.saved_schedule(&id()).unwrap().control, ScheduleControl::Stopped);
     }
 }

@@ -1,11 +1,10 @@
 use protocol::capability::calls::call::Runs;
 use protocol::event::{AgentTask, EventBody, TaskKind};
-use protocol::model::SessionStatus;
-use test_hub::TestHub;
 use test_hub::events::{
     command, first_turn, in_background, launched, monitor, printed, replied, said, subagent, subagent_started, task,
     text, undescribed, user_prompt,
 };
+use test_hub::{TestHub, Turn};
 
 use super::frame::{CHAT, Frame, Part};
 use super::screens::FOCUS;
@@ -37,7 +36,7 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "background-undescribed",
-        hub: Some(|| chat_world(SessionStatus::Background, left_undescribed())),
+        hub: Some(|| chat_world(Turn::Idle, left_undescribed())),
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
@@ -142,5 +141,5 @@ fn left_going(kinds: &[(TaskKind, usize)]) -> TestHub {
     let reply = "They're all at work. I'll pick up again as each one reports, or sooner if a check fails.";
     let mut events = started(kinds);
     events.extend([text("msg-2", reply), replied(reply, 48, 0.37)]);
-    chat_world(SessionStatus::Background, events)
+    chat_world(Turn::Idle, events)
 }

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{DeviceId, RunId, SessionId};
+use crate::model::{ChatId, DeviceId, RunId};
 
 crate::model::ids!(
     /// Made when a person lets a hub use this computer. Turning access off and on makes another, which none of the
@@ -35,7 +35,7 @@ pub struct CommandContext {
     #[n(1)]
     pub target: ClientTarget,
     #[n(2)]
-    pub chat: SessionId,
+    pub chat: ChatId,
     #[n(3)]
     pub run: RunId,
 }

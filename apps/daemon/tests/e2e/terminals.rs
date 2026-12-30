@@ -85,8 +85,8 @@ fn open_terminal(daemon: &TestDaemon, client: &Connection, workspace: &Workspace
     (hub, open)
 }
 
-fn terminals_open(client: &Connection) -> usize {
-    client.records().unwrap().terminals.len()
+fn terminals_open(client: &Connection, workspace: &WorkspaceId) -> usize {
+    test_hub::listed_terminals(client, workspace).len()
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn a_terminal_runs_a_shell_in_its_worktree_until_it_is_closed() {
     let daemon = test_daemon();
     let client = daemon.client();
     let (workspace, _) = daemon.workspace(&client);
-    let worktree = support::workspace(&client, &workspace.id).path.unwrap();
+    let worktree = test_hub::workspace_detail(&client, &workspace.id).path.unwrap();
 
     let (_hub, open) = open_terminal(&daemon, &client, &workspace.id);
     type_in(&client, &open, "pwd -P; echo is-$((6*7))\r");
@@ -103,12 +103,12 @@ fn a_terminal_runs_a_shell_in_its_worktree_until_it_is_closed() {
 
     let worktree = std::fs::canonicalize(worktree).unwrap();
     assert!(shown.contains(worktree.to_str().unwrap()), "{shown:?}");
-    assert_eq!(terminals_open(&client), 1);
+    assert_eq!(terminals_open(&client, &workspace.id), 1);
     client.terminal_close(open.id()).unwrap();
     wait_until("the terminal to end", || open.ended());
     wait_until("its shell to end", || !is_alive(pid));
     // Once the shell's end has reached the hub, which the close doesn't wait for.
-    wait_until("its record to go", || terminals_open(&client) == 0);
+    wait_until("its record to go", || terminals_open(&client, &workspace.id) == 0);
 }
 
 /// Its client goes as quitting the app does, and its hub restarts as for an update, and neither ends what's running in
@@ -131,7 +131,7 @@ fn a_terminal_outlasts_its_client_and_its_hub() {
     let client = daemon.client();
 
     assert!(is_alive(pid), "the restart left the shell running");
-    assert_eq!(terminals_open(&client), 1, "the next hub carries on with it");
+    assert_eq!(terminals_open(&client, &workspace.id), 1, "the next hub carries on with it");
     let hub = OnHub::connect({
         let paths = daemon.paths();
         let runtime = daemon.runtime().clone();
@@ -164,12 +164,14 @@ fn the_job_a_killed_workers_terminal_ran_in_front_is_stopped() {
 
 /// Leave the transfer half written. No code that waits on its bytes can produce either feed.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_chat_and_a_terminal_each_have_a_stream_while_a_transfer_is_stalled() {
+async fn two_terminals_each_have_a_stream_while_a_transfer_is_stalled() {
     let daemon = test_daemon();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
-    let terminal = TerminalId::from("terminal");
-    client.terminal_open(&workspace.id, &terminal, SIZE).unwrap();
+    let (workspace, _) = daemon.workspace(&client);
+    let terminals = [TerminalId::from("left"), TerminalId::from("right")];
+    for terminal in &terminals {
+        client.terminal_open(&workspace.id, terminal, SIZE).unwrap();
+    }
 
     let address = daemon.paths().data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE);
     let endpoint = client_endpoint::ClientEndpoint::bind(&local_hub::paired_key().unwrap()).await.unwrap();
@@ -177,23 +179,22 @@ async fn a_chat_and_a_terminal_each_have_a_stream_while_a_transfer_is_stalled() 
     let follow = async {
         let (mut stalled, _reply) = peer.connection.open_bi().await.unwrap();
         // The control stream must be first on this connection.
-        subscribe(&mut peer, workspace.id, session.id.clone(), terminal.clone(), &mut stalled).await;
-        client.session_prompt(&session.id, "say:hello", None).unwrap();
-        let chat = peer.connection.accept_uni().await.unwrap();
-        let terminal = peer.connection.accept_uni().await.unwrap();
-        let (one, two) = tokio::join!(next_update(chat), next_update(terminal));
+        subscribe(&mut peer, terminals.clone(), &mut stalled).await;
+        let first = peer.connection.accept_uni().await.unwrap();
+        let second = peer.connection.accept_uni().await.unwrap();
+        let (one, two) = tokio::join!(next_update(first), next_update(second));
         assert!(matches!((one, two), (1, 2) | (2, 1)));
         stalled.reset(0u32.into()).unwrap();
     };
     tokio::time::timeout(support::TIMEOUT, follow).await.expect("both subscriptions made progress");
-    client.terminal_close(&terminal).unwrap();
+    for terminal in &terminals {
+        client.terminal_close(terminal).unwrap();
+    }
 }
 
 async fn subscribe(
     peer: &mut client_endpoint::Dialed,
-    workspace: protocol::model::WorkspaceId,
-    session: protocol::model::SessionId,
-    terminal: TerminalId,
+    [first, second]: [TerminalId; 2],
     stalled: &mut connection_iroh::SendStream,
 ) {
     use protocol::client::subscriptions::{Subject, Subscribe, Subscription};
@@ -217,28 +218,28 @@ async fn subscribe(
         matches!(reply, HubFrame::Reply { id: 1, outcome: Outcome::Response(ClientResponse::Hello(answer)) } if answer.streams)
     );
     stalled.write_all(br#"{"method":"attachment_add","#).await.unwrap();
-    // A workspace list stays on control. Even enough lists to fill the feed limit shouldn't take a stream
-    // from the chat or the terminal. Follow one workspace under distinct IDs to avoid creating dozens.
-    let mut start: Vec<_> = (0..connection_rpc::feeds::MAX_FEEDS)
-        .map(|i| Subscription::new(i as u64 + 3, Subject::Workspace { id: workspace.clone() }))
-        .collect();
+    // The hub list stays on control. Even enough lists to fill the feed limit shouldn't take a stream
+    // from either terminal.
+    let mut start: Vec<_> =
+        (0..connection_rpc::feeds::MAX_FEEDS).map(|i| Subscription::new(i as u64 + 3, Subject::Hub)).collect();
+    let mut pending: std::collections::HashSet<_> = start.iter().map(|s| s.subscription_id).collect();
     start.extend([
-        Subscription::new(1, Subject::Session { id: session, from: None }),
-        Subscription::new(2, Subject::Terminal { id: terminal }),
+        Subscription::new(1, Subject::Terminal { id: first }),
+        Subscription::new(2, Subject::Terminal { id: second }),
     ]);
     let request = ClientRequest::Subscribe(Subscribe { start, stop: vec![] });
     connection_iroh::write_frame(&mut peer.send, &ClientFrame { id: 2, request }).await.unwrap();
     let mut lines = BufReader::new(&mut peer.recv).lines();
-    let mut lists = 0;
-    loop {
+    // Each hub subscription sends its list from a separate task. The reply can arrive first.
+    let mut subscribed = false;
+    while !subscribed || !pending.is_empty() {
         let line = lines.next_line().await.unwrap().unwrap();
         match protocol::frame::decode::<HubFrame>(line.as_bytes()).unwrap() {
-            HubFrame::Listed { subscription_id: 3.., .. } => lists += 1,
+            HubFrame::Listed { subscription_id, .. } => assert!(pending.remove(&subscription_id)),
             HubFrame::Notice { subscription_id: 3.., .. } => {}
             HubFrame::Reply { id: 2, outcome: Outcome::Response(ClientResponse::Subscribed(answer)) } => {
                 assert!(answer.refused.is_empty());
-                assert_eq!(lists, connection_rpc::feeds::MAX_FEEDS);
-                return;
+                subscribed = true;
             }
             other => panic!("unexpected frame on control: {other:?}"),
         }
@@ -251,11 +252,8 @@ async fn next_update(stream: connection_iroh::RecvStream) -> u64 {
     let mut lines = BufReader::new(stream).lines();
     while let Some(line) = lines.next_line().await.unwrap() {
         let frame: HubFrame = protocol::frame::decode(line.as_bytes()).unwrap();
-        if matches!(frame, HubFrame::Event { subscription_id: 1, .. }) {
-            return 1;
-        }
-        if matches!(frame, HubFrame::TerminalPicture { subscription_id: 2, .. }) {
-            return 2;
+        if let HubFrame::TerminalPicture { subscription_id, .. } = frame {
+            return subscription_id;
         }
     }
     panic!("a feed ended before its first update")

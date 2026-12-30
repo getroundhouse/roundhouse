@@ -18,6 +18,7 @@ members = [
     "crates/protocol-macros",
     "crates/diagnostics",
     "crates/patching",
+    "crates/agent-interface",
     "crates/agents",
     "crates/agents-managed",
     "crates/providers",
@@ -32,7 +33,7 @@ members = [
     "crates/credential-command",
     "crates/aws-sts",
     "crates/worker-endpoint",
-    "crates/worker-session",
+    "crates/worker-execution",
     "crates/worker",
     "crates/github",
     "crates/tool-sign-in",
@@ -137,6 +138,7 @@ default-members = [
     "crates/protocol",
     "crates/protocol-macros",
     "crates/patching",
+    "crates/agent-interface",
     "crates/agents",
     "crates/agents-managed",
     "crates/providers",
@@ -151,7 +153,7 @@ default-members = [
     "crates/credential-command",
     "crates/aws-sts",
     "crates/worker-endpoint",
-    "crates/worker-session",
+    "crates/worker-execution",
     "crates/worker",
     "crates/github",
     "crates/tool-sign-in",
@@ -255,6 +257,7 @@ protocol = { path = "crates/protocol" }
 protocol-macros = { path = "crates/protocol-macros" }
 diagnostics = { path = "crates/diagnostics" }
 patching = { path = "crates/patching" }
+agent-interface = { path = "crates/agent-interface" }
 agents = { path = "crates/agents" }
 agents-managed = { path = "crates/agents-managed" }
 providers = { path = "crates/providers" }
@@ -270,7 +273,7 @@ credential-command = { path = "crates/credential-command" }
 aws-sts = { path = "crates/aws-sts" }
 worker-endpoint = { path = "crates/worker-endpoint" }
 worker = { path = "crates/worker" }
-worker-session = { path = "crates/worker-session" }
+worker-execution = { path = "crates/worker-execution" }
 github = { path = "crates/github" }
 tool-sign-in = { path = "crates/tool-sign-in" }
 tool-server-http = { path = "crates/tool-server-http" }

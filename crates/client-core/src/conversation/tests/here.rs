@@ -1,8 +1,9 @@
-use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, ReplyOutcome};
-use protocol::fixtures::session;
-use protocol::model::{ClientDevice, Interaction, Session};
+use protocol::client::chats::ChatRefusal;
+use protocol::client::v7::ClientToHub;
+use protocol::client::voice::VoiceChat;
 
 use super::voice::FakeVoice;
+use crate::client::queries::{Answering, schedule};
 use crate::conversation::{Conversation, FromVoice};
 use crate::stand_in_hub::{Does, StandIn};
 use crate::{Connection, Hub, Introduction};
@@ -12,39 +13,32 @@ use crate::{Connection, Hub, Introduction};
 struct Here {
     connection: Connection,
     hub: Hub,
-    chat: Session,
+    chat: VoiceChat,
     conversation: Conversation,
     ended: flume::Receiver<()>,
     changed: flume::Sender<()>,
     _say: flume::Sender<FromVoice>,
 }
 
-/// Where the hub ends the mode.
+type Answer = rrpc::Result<std::result::Result<(), ChatRefusal>>;
+
 fn here() -> Here {
-    here_where_ending_does(ends)
+    here_where_ending_does(|| Ok(Ok::<_, ChatRefusal>(())))
 }
 
-/// The hub's answer that ends the mode, given the chat's record with it ended.
-fn ends(typing: Session) -> Does {
-    Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Session(typing))))
-}
-
-/// Where the hub answers each end with what `does` makes of the chat's record with the mode ended.
-fn here_where_ending_does(does: impl Fn(Session) -> Does + Send + 'static) -> Here {
-    let this = ClientDevice { id: "mac".into(), name: "Mac".into() };
-    let chat = Session { interaction: Interaction::Conversation { device: Box::new(this) }, ..session("s") };
+fn here_where_ending_does(does: impl Fn() -> Answer + Send + Sync + 'static) -> Here {
+    let chat = VoiceChat { id: "s".into(), device: "mac".into(), closed: false };
     let (tell, ended) = flume::unbounded();
-    let typing = Session { interaction: Interaction::Typing, ..chat.clone() };
     let (connection, _) = StandIn::default()
         .dialed_as("mac")
-        .connect_pipe(Introduction::on("desktop", "Mac"), move |request| {
-            if !matches!(request, ClientRequest::SessionConversationEnd(_)) {
-                return Does::Nothing;
-            }
-            tell.send(()).unwrap();
-            does(typing.clone())
-        })
+        .connect_pipe(Introduction::on("desktop", "Mac"), |_| Does::Nothing)
         .unwrap();
+    let peer = Answering(move |request: rrpc::Request| {
+        assert_eq!(request.method.name, "Voice.end");
+        tell.send(()).unwrap();
+        rrpc::encode(does()?)
+    });
+    connection.use_client_seven(ClientToHub::client(peer), schedule).unwrap();
     let hub = Hub::caught_up_on(&connection);
     let (given, _) = flume::unbounded();
     let (say, says) = flume::unbounded();
@@ -52,6 +46,18 @@ fn here_where_ending_does(does: impl Fn(Session) -> Does + Send + 'static) -> He
     let mut conversation = Conversation::new(chat.id.clone());
     conversation.follow(&hub, &chat, || FakeVoice { given, says }, &changed);
     Here { connection, hub, chat, conversation, ended, changed, _say: say }
+}
+
+#[test]
+fn closing_an_unseen_chat_ends_the_conversation_once_on_its_speaking_device() {
+    let Here { hub, mut chat, mut conversation, ended, changed, _say, .. } = here();
+    chat.closed = true;
+    for _ in 0..2 {
+        conversation.follow(&hub, &chat, || -> FakeVoice { unreachable!() }, &changed);
+        assert!(!conversation.is_here());
+    }
+    ended.recv_timeout(waiting::LIMIT).unwrap();
+    assert!(ended.is_empty());
 }
 
 /// The person talks, and asks twice to end the mode before what they said is sent, while a record of the chat closing
@@ -63,7 +69,7 @@ fn an_end_asked_while_the_person_talks_waits_until_what_they_said_has_been_answe
 
     conversation.talk();
     let first = conversation.end(&hub);
-    let closed = Session { closed_at_ms: Some(1), ..chat.clone() };
+    let closed = VoiceChat { closed: true, ..chat.clone() };
     conversation.follow(&hub, &closed, || -> FakeVoice { unreachable!("it's read out already") }, &changed);
     let second = conversation.end(&hub);
     hub.commands().finished().recv_timeout(waiting::LIMIT).expect("unexpected command in flight while talking");
@@ -102,17 +108,19 @@ fn an_end_asked_while_the_person_talks_goes_once_what_they_said_settles_to_nothi
 /// the voice has stopped, and one that isn't, as before the chat's record has come, calls the hub straight away.
 #[test]
 fn a_prompt_written_after_the_end_waits_until_the_hub_has_answered_it() {
-    type Answer = fn(Session) -> Does;
-    let refuses =
-        |_: Session| Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::Conflict, "already off"))));
-    let hangs_up = |_: Session| Does::HangsUp;
-    let answers: [(&str, Answer, bool); 3] =
-        [("ends it", ends, true), ("refuses", refuses, false), ("hangs up", hangs_up, false)];
+    type Case = (&'static str, fn() -> Answer, bool);
+    let answers: [Case; 3] = [
+        ("ends it", || Ok(Ok::<_, ChatRefusal>(())), true),
+        ("refuses", || Ok(Err(ChatRefusal::Conflict("already off".into()))), false),
+        ("hangs up", || Err(rrpc::Error::Disconnected), false),
+    ];
     for (how, answer, ended_it) in answers {
         for reading_out in [true, false] {
             let (answer_now, answering) = flume::unbounded();
-            let Here { connection, hub, chat, conversation, ended, _say, .. } =
-                here_where_ending_does(move |typing| Does::After(answering.clone(), Box::new(answer(typing))));
+            let Here { connection, hub, chat, conversation, ended, _say, .. } = here_where_ending_does(move || {
+                answering.recv_timeout(waiting::LIMIT).unwrap();
+                answer()
+            });
             let mut conversation = if reading_out { conversation } else { Conversation::new(chat.id.clone()) };
             let ending = conversation.end(&hub);
             let later = connection.line_up(&chat.id);

@@ -1,8 +1,7 @@
-use protocol::client::HubNotice;
 use protocol::client::switches::Switch;
 use protocol::event::EventBody;
 use protocol::event::titles::{Outcome, Reason, WorkspaceTitleCheck};
-use protocol::model::{Seq, SessionId, TitleSource};
+use protocol::model::{ChatId, Seq};
 use protocol::prompt::Prompt;
 use protocol::worker::one_off::{CheckTitle, TitleReply};
 use test_worker::WorkerAnswer;
@@ -31,28 +30,18 @@ async fn batch(reply: &'static str, outcome: Outcome, reason: Option<Reason>) {
     named.hub.set_test_switch(Switch::KeepTitlesUpToDate, true).await;
     answer_titles(&named, reply);
     // Advancing the clock during either delivery can time out the command and disconnect the worker.
-    let start = async |chat: &SessionId, text: &str| {
+    let start = async |chat: &ChatId, text: &str| {
         let prompt = sends(&named.hub, chat, Prompt::new(text)).await;
         the_agent_says(&named.hub, &named.asked, chat, [EventBody::PromptTaken { prompt }]).await;
     };
     start(&named.chat.id, "Export CSV").await;
     named.generated(&named.chat.id).await;
     let second = named.another_chat().await;
-    let mut feed = named.hub.subscribe_feed();
     start(&second.id, "Import CSV").await;
-    // The database can already show the title while the hub is still scheduling its timer.
-    let mut announced = async |id: &SessionId| {
-        waiting::task::for_signal("the hub to announce a title", async {
-            loop {
-                if let HubNotice::Session(chat) = feed.recv().await.unwrap().as_ref()
-                    && chat.id == *id
-                    && chat.title_source == TitleSource::Generated
-                {
-                    break;
-                }
-            }
-        })
-        .await;
+    // The title commits before the scheduler adds it to the batch. Its next command runs after both.
+    let announced = async |id: &ChatId| {
+        named.generated(id).await;
+        named.hub.scheduler(id).await.unwrap().change(|_, _| Ok(())).await.unwrap();
     };
     announced(&second.id).await;
     let third = named.another_chat().await;
@@ -83,7 +72,7 @@ async fn batch(reply: &'static str, outcome: Outcome, reason: Option<Reason>) {
     assert!(!serde_json::to_string(&batch[0]).unwrap().contains("CSV"));
 }
 
-fn checks(named: &Named, id: &SessionId) -> Vec<WorkspaceTitleCheck> {
+fn checks(named: &Named, id: &ChatId) -> Vec<WorkspaceTitleCheck> {
     named
         .hub
         .store

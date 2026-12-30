@@ -3,7 +3,7 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::test_runner::{Config, RngSeed};
 use protocol::model::{
-    Account, HubSettings, NewWorkspaceDraft, Record, Session, SessionId, Title, ToolServer, ToolServerName,
+    Account, HubSettings, NewWorkspaceDraft, Project, ProjectId, Record, ToolServer, ToolServerName,
 };
 
 use super::*;
@@ -21,22 +21,22 @@ enum Delivery {
     List(usize),
 }
 
-fn session(id: &SessionId, title: u8, rev: u64) -> Session {
-    Session { title: Title::tidied(&title.to_string()), rev: Rev::new(rev), ..protocol::fixtures::session(id.as_str()) }
+fn project(id: &ProjectId, title: u8, rev: u64) -> Project {
+    Project { name: title.to_string(), rev: Rev::new(rev), ..protocol::fixtures::project(id.as_str()) }
 }
 
 impl Hub {
     /// Few records, so changes land on the same ones often. A removed record never comes back, as an
     /// ID is never reused.
     fn run(changes: &[(u8, u8)]) -> Hub {
-        let mut held: Vec<Session> = Vec::new();
-        let mut removed: Vec<SessionId> = Vec::new();
+        let mut held: Vec<Project> = Vec::new();
+        let mut removed: Vec<ProjectId> = Vec::new();
         // From 1, as a hub's counter starts.
         let rev_at = |count: usize| u64::try_from(count).unwrap() + 1;
         let mut hub =
             Hub { notices: Vec::new(), lists: vec![Records { rev: Rev::new(rev_at(0)), ..Records::default() }] };
         for &(which, what) in changes {
-            let id = SessionId::from(format!("s{which}"));
+            let id = ProjectId::from(format!("s{which}"));
             if removed.contains(&id) {
                 continue;
             }
@@ -47,14 +47,14 @@ impl Hub {
                 }
                 held.retain(|s| s.id != id);
                 removed.push(id.clone());
-                hub.notices.push(HubNotice::Removed { record: RecordKey::Session { id }, rev: Rev::new(rev) });
+                hub.notices.push(HubNotice::Removed { record: RecordKey::Project { id }, rev: Rev::new(rev) });
             } else {
-                let put = session(&id, what, rev);
+                let put = project(&id, what, rev);
                 held.retain(|s| s.id != id);
                 held.push(put.clone());
-                hub.notices.push(HubNotice::Session(put));
+                hub.notices.push(HubNotice::Project(put));
             }
-            hub.lists.push(Records { sessions: held.clone(), rev: Rev::new(rev), ..Records::default() });
+            hub.lists.push(Records { projects: held.clone(), rev: Rev::new(rev), ..Records::default() });
         }
         hub
     }
@@ -66,17 +66,17 @@ impl Hub {
         };
     }
 
-    fn now(&self) -> Vec<Session> {
+    fn now(&self) -> Vec<Project> {
         let mut now = HubRecords::default();
         now.apply_list(self.lists.last().unwrap().clone());
-        sessions(&now)
+        projects(&now)
     }
 }
 
-fn sessions(records: &HubRecords) -> Vec<Session> {
-    let mut sessions: Vec<Session> = records.snapshot().every_session().cloned().collect();
-    sessions.sort_by(|a, b| a.id.cmp(&b.id));
-    sessions
+fn projects(records: &HubRecords) -> Vec<Project> {
+    let mut projects: Vec<Project> = records.snapshot().projects().to_vec();
+    projects.sort_by(|a, b| a.id.cmp(&b.id));
+    projects
 }
 
 fn changes() -> impl Strategy<Value = Vec<(u8, u8)>> {
@@ -122,7 +122,7 @@ proptest! {
             hub.deliver(&mut records, delivery);
         }
 
-        prop_assert_eq!(sessions(&records), hub.now());
+        prop_assert_eq!(projects(&records), hub.now());
     }
 
     #[test]
@@ -134,7 +134,7 @@ proptest! {
         }
         hub.deliver(&mut records, Delivery::List(hub.lists.len() - 1));
 
-        prop_assert_eq!(sessions(&records), hub.now());
+        prop_assert_eq!(projects(&records), hub.now());
     }
 }
 
@@ -188,9 +188,6 @@ fn listed(records: impl IntoIterator<Item = Record>, rev: u64) -> Records {
         match record {
             Record::Project(project) => list.projects.push(project),
             Record::Repository(repository) => list.repositories.push(repository),
-            Record::Workspace(workspace) => list.workspaces.push(workspace),
-            Record::Session(session) => list.sessions.push(session),
-            Record::Comment(comment) => list.comments.push(comment),
             Record::HubSettings(settings) => list.hub_settings = Some(settings),
             Record::Account(account) => list.accounts.push(account),
             Record::NewWorkspaceDraft(draft) => list.new_workspace_draft = Some(draft),
@@ -198,14 +195,14 @@ fn listed(records: impl IntoIterator<Item = Record>, rev: u64) -> Records {
             Record::GithubSignIn(sign_in) => list.github_sign_ins.push(sign_in),
             Record::GithubApp(app) => list.github_apps.push(app),
             Record::ToolServer(server) => list.tool_servers.push(server),
-            Record::Terminal(terminal) => list.terminals.push(terminal),
             Record::Provider(provider) => list.providers.push(provider),
             Record::ModelList(model_list) => list.model_lists.push(model_list),
-            Record::Subagent(_) => panic!("a subagent is listed with its session, not in a list of everything"),
-            Record::Proposal(_) => panic!("a proposal is listed with its session, not in a list of everything"),
+            Record::Workspace(_) | Record::Terminal(_) | Record::Comment(_) => panic!("workspace details are scoped"),
+            Record::Subagent(_) => panic!("a subagent is listed with its chat, not in a list of everything"),
+            Record::Proposal(_) => panic!("a proposal is listed with its chat, not in a list of everything"),
             Record::OpenQuestion(_) => panic!("open questions are listed with their chat"),
             Record::ReplyHeard(_) => {
-                panic!("how a reply was heard is listed with its session, not in a list of everything")
+                panic!("how a reply was heard is listed with its chat, not in a list of everything")
             }
         }
     }
@@ -213,7 +210,7 @@ fn listed(records: impl IntoIterator<Item = Record>, rev: u64) -> Records {
 }
 
 #[test]
-fn every_kind_of_record_keeps_its_newest_copy_as_a_session_does() {
+fn every_kind_of_record_keeps_its_newest_copy() {
     for Kind { name, copy, other, shown } in kinds() {
         let mut held = HubRecords::default();
         let other = other.map(|other| other(3));

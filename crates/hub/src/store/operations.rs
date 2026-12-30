@@ -5,7 +5,7 @@
 use std::time::Instant;
 
 use parking_lot::MutexGuard;
-use protocol::model::{CommentId, FollowId, ProposalId, SessionId, WorkspaceId};
+use protocol::model::{ChatId, CommentId, FollowId, ProposalId, WorkspaceId};
 use rusqlite::{OptionalExtension as _, Transaction, params};
 use serde::{Deserialize, Serialize};
 
@@ -38,11 +38,12 @@ pub(crate) enum Saved {
     NeedsForce(String),
     ArchiveAfterTurn(WorkspaceId),
     Workspace(WorkspaceId),
-    Session(SessionId),
+    #[serde(rename = "session")]
+    Chat(ChatId),
     Draft,
     Sent(protocol::model::Seq),
-    Queued(SessionId),
-    FollowedChat(SessionId, FollowId),
+    Queued(ChatId),
+    FollowedChat(ChatId, FollowId),
     FollowedMessage(protocol::model::ClientMessageId, FollowId),
     Message(protocol::model::ClientMessageId),
     Question(protocol::model::ApprovalId),
@@ -175,12 +176,12 @@ impl Store {
 mod tests {
     use super::*;
     use crate::clock::Clock;
-    use crate::store::tests::store_with_session;
+    use crate::store::tests::store_with_chat;
 
     #[test]
     fn a_failed_receipt_rolls_back_the_edit_and_expiry_starts_at_commit() {
         let dir = tempfile::tempdir().unwrap();
-        let mut store = store_with_session(dir.path());
+        let mut store = store_with_chat(dir.path());
         let clock = Clock::fixed(1);
         store.clock = clock.clone();
         let op = Operation::new([1; 32], [2; 32]);
@@ -209,7 +210,7 @@ mod tests {
         use protocol::capability::settings::{Effort, Settings};
 
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let id = "s".into();
         let op = Operation::new([1; 32], [2; 32]);
         let begin = || CURRENT.sync_scope(op, || store.save_control(Saved::Unconfirmed(Pending::Control)));
@@ -217,7 +218,7 @@ mod tests {
             let settings = Settings { effort: Some(effort), ..Settings::default() };
             CURRENT.sync_scope(operation, || store.configures(&id, &settings))
         };
-        let read = || store.get_session(&id).unwrap().session.effort;
+        let read = || store.chat_selection(&id).unwrap().effort;
         let before = read();
         begin().unwrap();
         assert!(begin().is_err());
@@ -226,7 +227,7 @@ mod tests {
         assert_eq!(read(), before);
         let confirming = op.confirming(Pending::Control);
         change(confirming, Effort::High).unwrap();
-        assert!(matches!(store.previous(op).unwrap(), Previous::Same(Saved::Session(chat)) if chat == id));
+        assert!(matches!(store.previous(op).unwrap(), Previous::Same(Saved::Chat(chat)) if chat == id));
         assert!(change(confirming, Effort::Low).is_err());
         assert_eq!(read(), Effort::High);
     }
@@ -234,7 +235,7 @@ mod tests {
     #[test]
     fn the_receipt_for_a_workspace_waits_until_it_is_ready() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let op = Operation::new([3; 32], [4; 32]);
         let mut workspace = protocol::fixtures::workspace("birch");
         workspace.status = protocol::model::WorkspaceStatus::Creating;

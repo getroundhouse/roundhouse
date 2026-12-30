@@ -9,7 +9,8 @@ use gpui_kit::{
     Styled as _, Subscription, UniformListScrollHandle, Window, div,
 };
 use look::{IconSize, IconSizing as _, Lined as _, LinesKind, RowSize, Space, Type, Typeset as _};
-use protocol::model::{Head, Observed, Workspace, WorkspaceStatus};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::{Head, Observed, WorkspaceStatus};
 
 use super::files::Listing;
 use super::reader::Reader;
@@ -17,9 +18,12 @@ use crate::chat::ChatView;
 use crate::chat::over::Front;
 use crate::chrome;
 
-pub(crate) struct ReturnToChat;
+pub(crate) enum ChangesEvent {
+    ReturnToChat,
+    Retry,
+}
 
-impl EventEmitter<ReturnToChat> for Changes {}
+impl EventEmitter<ChangesEvent> for Changes {}
 
 pub(crate) struct Changes {
     following: FollowedWorkspace,
@@ -69,7 +73,7 @@ pub(super) const FILTER: &str = "Filter changed files";
 
 impl Changes {
     pub(crate) fn new(
-        workspace: &Workspace,
+        workspace: &WorkspaceRow,
         hub: Hub,
         feed: &RecordsFeed,
         window: &mut Window,
@@ -100,7 +104,21 @@ impl Changes {
         view
     }
 
-    pub(super) fn workspace(&self) -> Option<&Workspace> {
+    pub(super) fn base(&self) -> Option<&str> {
+        self.records.workspace_detail(self.following.workspace())?.base_ref.as_deref()
+    }
+
+    pub(in crate::chat) fn warning(
+        &self,
+        retry: impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut gpui_kit::App) + 'static,
+    ) -> Option<look::Banner> {
+        let error = self.records.workspace_detail_error(self.following.workspace())?;
+        let again =
+            look::button("retry-workspace-detail", look::ButtonKind::Main, chrome::TAPPED, "Try again").on_click(retry);
+        Some(chrome::workspace_error("refresh this workspace", error).answer(again))
+    }
+
+    fn workspace(&self) -> Option<&WorkspaceRow> {
         self.records.workspace(self.following.workspace())
     }
 
@@ -159,11 +177,9 @@ impl Changes {
         let ready = records.workspace(id).is_some_and(|w| w.status == WorkspaceStatus::Ready);
         self.source.update(cx, |source, cx| source.set_worktree_readable(active && ready, cx));
         // Keep the last list while the new subscription catches up.
-        if records.workspace_changes(id).is_some() {
-            self.records = records.clone();
-            if relisted {
-                self.list_again(cx);
-            }
+        self.records = records.clone();
+        if relisted && records.workspace_changes(id).is_some() {
+            self.list_again(cx);
         }
         if self.reader.is_some() && self.position(cx).is_none() {
             self.close_file(cx);
@@ -214,14 +230,15 @@ impl Changes {
     pub(super) fn chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         window.blur(cx);
         self.source.update(cx, |source, cx| source.set_worktree_readable(false, cx));
-        cx.emit(ReturnToChat);
+        cx.emit(ChangesEvent::ReturnToChat);
     }
 }
 
 impl Render for Changes {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let insets = crate::safe_area::insets(window, cx);
-        let screen = crate::safe_area::screen(window, cx).pt(insets.safe_area.top);
+        let warning = self.warning(cx.listener(|_, _, _, cx| cx.emit(ChangesEvent::Retry)));
+        let screen = crate::safe_area::screen(window, cx).pt(insets.safe_area.top).children(warning);
         if self.reader.is_some() {
             let back = chrome::back(cx, |view: &mut Self, _, cx| {
                 view.close_file(cx);

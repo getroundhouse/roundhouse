@@ -1,4 +1,4 @@
-use client_core::session_log::SessionLog;
+use client_core::transcript_log::TranscriptLog;
 use protocol::capability::calls::call::{
     CellEdit, Command, CommandPart, Fetch, FilePatch, FindFiles, NotebookEdit, Patch, PatchChange, PatchHunk, Read,
     Search, Shows, WebSearch,
@@ -6,7 +6,7 @@ use protocol::capability::calls::call::{
 use protocol::capability::calls::output::{Ended, FileOutcome, Found, FoundLine, Lines, Paths, WebResult};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::client::reader::{Body, Delivery, Document, Invocation, Item, ItemId, Reply};
-use protocol::event::{ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineMark, SessionEvent};
+use protocol::event::{ChatEvent, ContentBlock, EventBody, FileChange, Hunk, HunkLine, LineMark};
 use protocol::find::Needle;
 use protocol::model::{Place, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
@@ -38,11 +38,11 @@ fn printed(id: &str, text: &str) -> EventBody {
 }
 
 /// An event at `place`, with a `seq` far from it, as the agent's are once a subagent has worked.
-fn placed(place: u64, body: EventBody) -> SessionEvent {
-    SessionEvent { place: Place::new(place), ..event(Seq::new(place * 3), body) }
+fn placed(place: u64, body: EventBody) -> ChatEvent {
+    ChatEvent { place: Place::new(place), ..event(Seq::new(place * 3), body) }
 }
 
-fn local(log: &SessionLog, text: &str) -> Counts {
+fn local(log: &TranscriptLog, text: &str) -> Counts {
     let mut query = Query::new(needle(text), log.through());
     query.count_held(log, &Model::default(), 0..log.row_count());
     query.counts
@@ -113,7 +113,7 @@ fn assistant(seq: u64, member: u32, block: ContentBlock) -> Item {
 
 fn counted(items: Vec<Item>) -> Counts {
     let document = Document { chat: "chat".into(), child: None };
-    local(&SessionLog::from_items(&document, items), "parser")
+    local(&TranscriptLog::from_items(&document, items), "parser")
 }
 
 #[test]

@@ -121,7 +121,7 @@ async fn a_seed_of_what_goes_with_a_record_that_isn_t_there_is_refused_naming_bo
         lines: Observed::Current { value: LineCounts { added: 3, removed: 1 } },
         rev: Rev::default(),
     };
-    let context = ObservationKey::SessionContext { session_id: "nobody's".into() };
+    let context = ObservationKey::ChatContext { chat_id: "nobody's".into() };
 
     let refused = hub.seed_observation(lines).await.unwrap_err();
     let unknown = hub.seed_observation_removed(context).await.unwrap_err();

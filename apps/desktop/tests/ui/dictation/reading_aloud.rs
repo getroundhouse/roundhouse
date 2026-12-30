@@ -3,9 +3,8 @@
 use client_core::conversation::Readiness;
 use desktop::reading_aloud::{READ_ALOUD_CARD, READ_ALOUD_NOT_NOW, READ_ALOUD_TURN_ON};
 use gpui_kit::{SharedString, TestAppContext};
-use protocol::model::SessionStatus;
-use test_hub::TestHub;
 use test_hub::events::{first_turn, replied, text, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use super::support::ready;
 use crate::support::{Ui, one_chat, open_on_the_chat};
@@ -16,7 +15,7 @@ fn a_finished_turn(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, SharedString) {
     let events =
         first_turn(user_prompt("Fix the flaky test"), [text("msg-1", "All done."), replied("All done.", 4, 0.01)]);
     let button = SharedString::from(format!("read-aloud/event/{}/0", events.len()));
-    let (hub, chat) = one_chat(SessionStatus::Idle, events);
+    let (hub, chat) = one_chat(Turn::Idle, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ready(&mut ui);
     ui.cx.update(desktop::conversing::use_a_silent_voice);

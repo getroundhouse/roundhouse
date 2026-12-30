@@ -3,8 +3,8 @@
 use protocol::event::EventBody;
 use protocol::fixtures::events::{first_turn, replied, text, turn_ending_with, user_prompt};
 use protocol::model::{
-    Follow, FollowNews, FollowUntil, GithubRepositoryName, PullRequestNumber, PullRequestSelection, QueueState,
-    Reference, SessionId, ToldBy, WaitRead, WorkspaceId,
+    ChatId, Follow, FollowNews, FollowUntil, GithubRepositoryName, PullRequestNumber, PullRequestSelection, QueueState,
+    Reference, ToldBy, WaitRead, WorkspaceId,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 
@@ -17,9 +17,9 @@ fn number() -> PullRequestNumber {
 }
 
 /// Open, having told the chat of the check that failed.
-pub fn follow(session: SessionId, workspace: WorkspaceId) -> Follow {
+pub fn follow(chat: ChatId, workspace: WorkspaceId) -> Follow {
     let mut follow = Follow {
-        session_id: session,
+        chat_id: chat,
         workspace_id: workspace,
         call: None,
         told_by: ToldBy::Prompt,
@@ -102,7 +102,7 @@ fn told(count: u32, news: FollowNews, said: &str) -> EventBody {
 
 /// Each PR has its own follow. Give one a failed check to show it first even on a narrow screen.
 pub fn several(
-    chat: &SessionId,
+    chat: &ChatId,
     workspace: &WorkspaceId,
     repository: &GithubRepositoryName,
     count: u64,

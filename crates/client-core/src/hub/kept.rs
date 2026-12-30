@@ -78,7 +78,10 @@ impl Kept {
     }
 
     pub(crate) fn records(&self) -> Option<RecordsFeed> {
-        self.uses_records_feed.load(Ordering::SeqCst).then(|| self.feed.clone())
+        self.uses_records_feed.load(Ordering::SeqCst).then(|| {
+            self.feed.read_directory();
+            self.feed.clone()
+        })
     }
 
     /// Whether or not there's been a connection.
@@ -146,7 +149,7 @@ impl Kept {
         self.round.load(Ordering::SeqCst)
     }
 
-    /// The records go on to `connection` before everything open, since what follows a session takes what it's sent
+    /// The records go on to `connection` before everything open, since what follows a chat takes what it's sent
     /// into the records.
     pub(crate) fn connected(&self, connection: &Connection) -> Option<RecordsFeed> {
         connection.share(&self.lasting);
@@ -205,7 +208,7 @@ impl Kept {
     ) -> T {
         let mut opened = self.opened.lock();
         opened.each.retain(|open| !open.gone());
-        // The carried sessions, logs and terminals still follow the JSON records feed.
+        // The carried chats, logs and terminals still follow the JSON records feed.
         let open = start(opened.connection.as_ref().filter(|c| c.has_control()));
         opened.each.push(carried(&open));
         open

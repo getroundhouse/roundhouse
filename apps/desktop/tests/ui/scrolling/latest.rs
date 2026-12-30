@@ -197,8 +197,8 @@ fn the_wheel_over_the_button_scrolls_the_chat(cx: &mut TestAppContext) {
 }
 
 fn button(ui: &Ui<'_>) -> ElementId {
-    let session = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.session_id().to_string());
-    ElementId::from((ElementId::Name(session.into()), "jump-to-latest"))
+    let chat = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.chat_id().to_string());
+    ElementId::from((ElementId::Name(chat.into()), "jump-to-latest"))
 }
 
 /// Whether the button to jump to the latest shows, once everything has come to rest.

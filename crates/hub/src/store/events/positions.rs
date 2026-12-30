@@ -1,13 +1,13 @@
 use hub_transcript::placement::Fact;
 use protocol::event::EventBody;
-use protocol::model::{Place, Seq, SessionId, Settlement, SubagentId};
+use protocol::model::{ChatId, Place, Seq, Settlement, SubagentId};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::store::StoreError;
 
 pub(super) fn index(
     db: &Connection,
-    id: &SessionId,
+    id: &ChatId,
     seq: Seq,
     place: Place,
     subagent: Option<&SubagentId>,

@@ -5,15 +5,14 @@
 
 use client_core::Connection;
 use hub::GithubPullRequestState::{Merged, Open};
-use protocol::capability::settings::Settings;
-use protocol::event::{EventBody, SessionEvent};
-use protocol::fixtures::pull_requests_of;
-use protocol::model::{Account, AgentKind, LoginToken, SessionId, SessionStatus};
+use protocol::client::chat_controls::{ChatControlsClient, ChatStatus};
+use protocol::event::{ChatEvent, EventBody};
+use protocol::model::{Account, AgentKind, ChatId, FollowOf, LoginToken};
 use protocol::prompt::PromptFrom;
 
 use crate::accounts::log_out;
 use crate::support::github::{StandInGithub, wait_for_link};
-use crate::support::{TestDaemon, assistant_text, read_all, wait_for_turn_end};
+use crate::support::{TestDaemon, assistant_text};
 
 const TOKEN: &str = "env:CLAUDE_CODE_OAUTH_TOKEN";
 const FOLLOW: &str = r#"mcp:follow_pull_requests {"pull_requests":[7],"until":"merged"}"#;
@@ -24,7 +23,7 @@ const READ: &str = r#"mcp:get_pull_requests {"pull_requests":[7]}"#;
 struct TwoAccounts {
     daemon: TestDaemon,
     personal: Account,
-    session: SessionId,
+    chat: ChatId,
 }
 
 impl TwoAccounts {
@@ -37,9 +36,17 @@ impl TwoAccounts {
         let client = daemon.client();
         connect(&client, "Work");
         let personal = connect(&client, "Personal");
-        let (_, session) = daemon.workspace(&client);
-        assert_eq!(token_in_turn(&client, &session.id, 1, "say:hello"), "work-token");
-        TwoAccounts { daemon, personal, session: session.id }
+        let (_, chat) = daemon.workspace(&client);
+        assert_eq!(token_in_turn(&daemon, &client, &chat.id, 1, "say:hello"), "work-token");
+        TwoAccounts { daemon, personal, chat: chat.id }
+    }
+
+    fn move_to_personal(&self, client: &Connection) {
+        client
+            .send(|api: ChatControlsClient| api.assign_account(self.chat.clone(), self.personal.id.clone(), None))
+            .wait()
+            .unwrap()
+            .unwrap();
     }
 
     fn client(&self) -> Connection {
@@ -47,9 +54,9 @@ impl TwoAccounts {
     }
 
     /// Makes another chat in the same workspace, which is on no account until its agent first starts.
-    fn another_chat(&self, client: &Connection) -> SessionId {
-        let workspace = test_hub::listed_session(client, &self.session).workspace_id;
-        client.session_create(&workspace, AgentKind::Claude, Settings::default(), None).unwrap().id
+    fn another_chat(&self, client: &Connection) -> ChatId {
+        let workspace = test_hub::listed_chat(client, &self.chat).workspace_id;
+        test_hub::create_chat(client, &workspace, AgentKind::Claude)
     }
 }
 
@@ -58,14 +65,14 @@ fn connect(client: &Connection, name: &str) -> Account {
     client.account_connect(AgentKind::Claude, name, token, None).unwrap()
 }
 
-fn token_in_turn(client: &Connection, session: &SessionId, turn: usize, then: &str) -> String {
-    client.session_prompt(session, &format!("{then};{TOKEN}"), None).unwrap();
-    let text = assistant_text(&wait_for_turn_end(client, session, turn));
+fn token_in_turn(daemon: &TestDaemon, client: &Connection, chat: &ChatId, turn: usize, then: &str) -> String {
+    client.chat_prompt(chat, &format!("{then};{TOKEN}"), None).unwrap();
+    let text = assistant_text(&daemon.wait_for_turn_end(client, chat, turn));
     text.rsplit("CLAUDE_CODE_OAUTH_TOKEN=").next().unwrap().to_string()
 }
 
-fn launches(events: &[SessionEvent]) -> Vec<bool> {
-    let resumed = |e: &SessionEvent| match e.body {
+fn launches(events: &[ChatEvent]) -> Vec<bool> {
+    let resumed = |e: &ChatEvent| match e.body {
         EventBody::AgentStarted { resumed, .. } => Some(resumed),
         _ => None,
     };
@@ -76,11 +83,11 @@ fn launches(events: &[SessionEvent]) -> Vec<bool> {
 #[test]
 fn a_chat_stays_on_the_account_it_was_moved_to_once_the_hub_restarts() {
     let mut chat = TwoAccounts::start();
-    chat.client().session_assign_account(&chat.session, &chat.personal.id, false).unwrap();
+    chat.move_to_personal(&chat.client());
 
     chat.daemon.stop_hub();
     chat.daemon.start_hub();
-    let under = token_in_turn(&chat.client(), &chat.session, 2, "say:after the restart");
+    let under = token_in_turn(&chat.daemon, &chat.client(), &chat.chat, 2, "say:after the restart");
 
     assert_eq!(under, "personal-token");
 }
@@ -95,24 +102,25 @@ fn a_chat_only_following_a_pull_request_moves_without_asking_and_is_told_under_i
     let chat = TwoAccounts::on(daemon);
     let client = chat.client();
     wait_for_link(&client);
-    client.session_prompt(&chat.session, FOLLOW, None).unwrap();
-    wait_for_turn_end(&client, &chat.session, 2);
+    crate::support::prompt_and_wait(&client, &chat.chat, FOLLOW);
 
-    let moved = client.session_assign_account(&chat.session, &chat.personal.id, false).unwrap();
-    let following = test_hub::listed_session(&client, &chat.session);
+    chat.move_to_personal(&client);
+    let following = test_hub::listed_chat(&client, &chat.chat);
+    let work = test_hub::background(&client, &chat.chat);
     github.say(7, Merged);
     // Another chat's read finds the pull request merged, which ends the follow.
-    client.session_prompt(&chat.another_chat(&client), READ, None).unwrap();
-    let told = wait_for_turn_end(&client, &chat.session, 3);
-    let under = token_in_turn(&client, &chat.session, 4, "say:still here");
+    client.chat_prompt(&chat.another_chat(&client), READ, None).unwrap();
+    let told = chat.daemon.wait_for_turn_end(&client, &chat.chat, 3);
+    let under = token_in_turn(&chat.daemon, &client, &chat.chat, 4, "say:still here");
 
-    assert_eq!(moved.status, SessionStatus::Idle, "it was moved without asking");
-    assert_eq!(following.follows.first().map(|follow| pull_requests_of(follow).number), Some(7));
-    let merged = |event: &SessionEvent| match &event.body {
+    assert_eq!(following.activity.status, ChatStatus::Idle, "it was moved without asking");
+    let FollowOf::PullRequests(request) = &work.follows[0].of else { panic!("a pull request follow") };
+    assert_eq!(request.number, 7);
+    let merged = |event: &ChatEvent| match &event.body {
         EventBody::UserPrompt { prompt, from: PromptFrom::Follow { .. }, .. } => prompt.text.starts_with("#7 merged"),
         _ => false,
     };
     assert!(told.iter().any(merged), "told it merged");
     assert_eq!(under, "personal-token");
-    assert_eq!(launches(&read_all(&client, &chat.session)), [false, true], "started again once, after the move");
+    assert_eq!(launches(&chat.daemon.events(&chat.chat)), [false, true], "started again once, after the move");
 }

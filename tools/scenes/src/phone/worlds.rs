@@ -4,11 +4,11 @@ use protocol::capability::Claimed;
 use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::fixtures::observed;
 use protocol::model::{
-    AgentDescription, AgentKind, CheckState, Local, OwnPullRequest, PrState, SessionId, SessionStatus, Summary, Title,
-    WorkspaceId, WorkspaceStatus,
+    AgentDescription, AgentKind, ChatId, CheckState, Local, OwnPullRequest, PrState, Summary, Title, WorkspaceId,
+    WorkspaceStatus,
 };
 use spec_screens::{chats, directed_chats, follow_chats, model_chats, proposal_chats, question_chats, subagent_chats};
-use test_hub::{AgentOffer, GithubAnswer, GithubPullRequests, GithubScript, TestHub};
+use test_hub::{AgentOffer, GithubAnswer, GithubPullRequests, GithubScript, TestHub, Turn};
 
 /// The fourth workspace made, which each screen about a chat opens.
 pub(super) const FOCUS_ROW: &str = "workspace-ws-4";
@@ -48,22 +48,22 @@ pub(super) fn workspaces() -> (TestHub, WorkspaceId) {
 fn workspaces_in(hub: TestHub) -> (TestHub, WorkspaceId) {
     let roundhouse = hub.project("roundhouse");
     let signal_box = hub.project("signal-box");
-    let made = |hub: &TestHub, project, name: &str, title: Option<&str>, status| {
+    let made = |project, name: &str, title: Option<&str>| {
         let id = hub.workspace(project, name);
         hub.update_workspace(&id, |w| w.title = title.and_then(Title::tidied));
-        if let Some(status) = status {
-            hub.chat(&id, status, Vec::new());
-        }
         id
     };
-    let alder = made(&hub, &roundhouse, "alder", Some("Fix the login redirect"), Some(SessionStatus::Idle));
-    made(&hub, &roundhouse, "birch", Some("Speed up opening a large diff"), Some(SessionStatus::Running));
-    let cedar =
-        made(&hub, &roundhouse, "cedar", Some("Ask before deleting files"), Some(SessionStatus::WaitingApproval));
-    let focus = made(&hub, &roundhouse, "aspen", Some("Show PR state in the sidebar"), None);
-    made(&hub, &signal_box, "elm", Some("Retry a failed setup"), Some(SessionStatus::Interrupted));
-    made(&hub, &signal_box, "fir", None, Some(SessionStatus::Idle));
-    let archived = made(&hub, &signal_box, "hazel", None, None);
+    let alder = made(&roundhouse, "alder", Some("Fix the login redirect"));
+    hub.chat(&alder, Turn::Idle, Vec::new());
+    let birch = made(&roundhouse, "birch", Some("Speed up opening a large diff"));
+    hub.chat(&birch, Turn::Working, Vec::new());
+    let cedar = made(&roundhouse, "cedar", Some("Ask before deleting files"));
+    hub.chat(&cedar, Turn::Working, chats::sidebar_approval());
+    let focus = made(&roundhouse, "aspen", Some("Show PR state in the sidebar"));
+    let elm = made(&signal_box, "elm", Some("Retry a failed setup"));
+    hub.chat(&elm, Turn::Interrupted, Vec::new());
+    hub.chat(&made(&signal_box, "fir", None), Turn::Idle, Vec::new());
+    let archived = made(&signal_box, "hazel", None);
     hub.update_workspace(&archived, |w| w.status = WorkspaceStatus::Archived);
 
     hub.update_workspace(&focus, |w| w.branch = "sidebar-pr-state".into());
@@ -90,9 +90,8 @@ pub(super) fn every_agent() -> TestHub {
 }
 
 fn finished_chat((hub, focus): (TestHub, WorkspaceId)) -> TestHub {
-    let chat = hub.chat(&focus, SessionStatus::Idle, chats::finished());
+    let chat = hub.chat(&focus, Turn::Idle, chats::finished());
     hub.last_turn_took(&chat, 108_000);
-    hub.read_reply(&chat);
     hub
 }
 
@@ -119,8 +118,11 @@ pub(super) fn rerouted() -> TestHub {
     let hub = TestHub::builder().agent_offers(offers).build();
     let (hub, focus) = workspaces_in(hub);
     let change = model_chats::Change::AfterFirstReply;
-    let chat = hub.chat(&focus, SessionStatus::Idle, model_chats::finished(change));
-    hub.update_session(&chat, |s| change.on_codex(s));
+    let chat = hub.chat(&focus, Turn::Idle, model_chats::finished(change));
+    hub.set_agent(&chat, |s| {
+        s.selection.agent = AgentKind::Codex;
+        s.selection.model = change.codex_model();
+    });
     hub.last_turn_took(&chat, 108_000);
     hub
 }
@@ -128,8 +130,8 @@ pub(super) fn rerouted() -> TestHub {
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 pub(super) fn planning() -> TestHub {
     let hub = self::hub();
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |s| s.mode = protocol::fixtures::plan_mode());
+    let chat = hub.last_chat_id().unwrap();
+    hub.set_agent(&chat, |s| s.mode = protocol::fixtures::plan_mode());
     hub
 }
 
@@ -140,9 +142,9 @@ pub(super) fn working() -> TestHub {
 }
 
 /// The agent works, and has yet to begin its reply.
-pub(super) fn before_a_reply() -> (TestHub, SessionId) {
+pub(super) fn before_a_reply() -> (TestHub, ChatId) {
     let (hub, focus) = workspaces();
-    let chat = hub.chat(&focus, SessionStatus::Running, chats::streaming());
+    let chat = hub.chat(&focus, Turn::Working, chats::streaming());
     hub.working_for(&chat, 12_000);
     (hub, chat)
 }
@@ -150,44 +152,44 @@ pub(super) fn before_a_reply() -> (TestHub, SessionId) {
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 pub(super) fn working_with_steps() -> TestHub {
     let hub = working();
-    let chat = hub.last_session_id().unwrap();
+    let chat = hub.last_chat_id().unwrap();
     hub.say_todos(&chat, chats::steps_active());
     hub
 }
 
 pub(super) fn question_in_chat() -> TestHub {
     let (hub, focus) = workspaces();
-    hub.chat(&focus, SessionStatus::Idle, question_chats::in_chat());
+    hub.chat(&focus, Turn::Idle, question_chats::in_chat());
     hub
 }
 
 pub(super) fn answered_in_chat() -> TestHub {
     let (hub, focus) = workspaces();
-    hub.chat(&focus, SessionStatus::Idle, question_chats::answered_in_chat());
+    hub.chat(&focus, Turn::Idle, question_chats::answered_in_chat());
     hub
 }
 
 pub(super) fn questions_further_up() -> TestHub {
     let (hub, focus) = workspaces();
-    hub.chat(&focus, SessionStatus::Running, question_chats::further_up());
+    hub.chat(&focus, Turn::Working, question_chats::further_up());
     hub
 }
 
 pub(super) fn asking() -> TestHub {
     let (hub, focus) = workspaces();
-    hub.chat(&focus, SessionStatus::WaitingApproval, question_chats::question());
+    hub.chat(&focus, Turn::Working, question_chats::question());
     hub
 }
 
 pub(super) fn asking_to_run() -> TestHub {
     let (hub, focus) = workspaces();
-    hub.chat(&focus, SessionStatus::WaitingApproval, chats::approval());
+    hub.chat(&focus, Turn::Working, chats::approval());
     hub
 }
 
 pub(super) fn subagents() -> TestHub {
     let (hub, focus) = workspaces();
-    hub.chat(&focus, SessionStatus::Idle, subagent_chats::subagents(false));
+    hub.chat(&focus, Turn::Idle, subagent_chats::subagents(false));
     hub
 }
 
@@ -203,13 +205,12 @@ pub(super) fn replied(note_only: bool) -> TestHub {
     with_proposal(proposal_chats::replied_proposal(note_only))
 }
 
-#[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn with_proposal(revision: protocol::model::ProposalRevision) -> TestHub {
     let (hub, focus) = workspaces();
-    let chat = hub.chat(&focus, SessionStatus::Idle, proposal_chats::events());
-    let session = hub.session(&chat).unwrap();
+    let chat = hub.chat(&focus, Turn::Idle, proposal_chats::events());
+    let record = hub.chat_row(&chat);
     let revisions = vec![revision];
-    let proposal = proposal_chats::proposal(&session, revisions.clone());
+    let proposal = proposal_chats::proposal(&record, revisions.clone());
     hub.add_proposal_revisions(&proposal, &revisions);
     hub
 }
@@ -234,7 +235,7 @@ fn reading_checks() -> (TestHub, WorkspaceId) {
 /// Idle once the agent fixed the check the hub told it had failed, as #182's new checks run.
 pub(super) fn following() -> TestHub {
     let (hub, focus) = reading_checks();
-    let chat = hub.chat(&focus, SessionStatus::Idle, follow_chats::following());
+    let chat = hub.chat(&focus, Turn::Idle, follow_chats::following());
     on_github(&hub, &focus, false);
     let follow = follow_chats::follow(chat.clone(), focus);
     hub.add_wait(&follow);
@@ -245,7 +246,7 @@ pub(super) fn following() -> TestHub {
 /// #182's required checks passed, which ended the follow, and the agent queued it.
 pub(super) fn followed() -> TestHub {
     let (hub, focus) = workspaces();
-    hub.chat(&focus, SessionStatus::Idle, follow_chats::followed());
+    hub.chat(&focus, Turn::Idle, follow_chats::followed());
     on_github(&hub, &focus, true);
     hub
 }
@@ -255,18 +256,18 @@ pub(super) fn links() -> TestHub {
     use spec_screens::{proposal_chats as proposals, question_chats};
     let (hub, focus) = workspaces();
     let birch = hub.find_workspace("birch").unwrap();
-    let other = hub.chat(&birch, SessionStatus::WaitingApproval, question_chats::question());
-    hub.update_session(&other, |s| s.title = protocol::model::Title::tidied("Late arrivals"));
-    let session = hub.session(&other).unwrap();
-    for proposal in proposals::linked_proposals(&session) {
+    let other = hub.chat(&birch, Turn::Working, question_chats::question());
+    hub.set_title(&other, Title::tidied("Late arrivals"));
+    let record = hub.chat_row(&other);
+    for proposal in proposals::linked_proposals(&record) {
         hub.add_proposal(&proposal);
     }
-    hub.update_workspace(&birch, |w| w.title = protocol::model::Title::tidied("Timetables"));
+    hub.update_workspace(&birch, |w| w.title = Title::tidied("Timetables"));
     hub.update_workspace(&focus, |w| {
         w.title = Title::tidied("Train delays");
         w.branch = "train-delays".into();
     });
-    hub.chat(&focus, SessionStatus::Idle, proposals::linked(&session, hub.project("archive")));
+    hub.chat(&focus, Turn::Idle, proposals::linked(&record, hub.project("archive")));
     hub
 }
 
@@ -275,8 +276,8 @@ pub(super) fn links() -> TestHub {
 pub(super) fn directed() -> TestHub {
     let (hub, focus) = workspaces();
     let birch = hub.find_workspace("birch").unwrap();
-    let directing = hub.chat(&birch, SessionStatus::Running, directed_chats::directing());
-    hub.chat(&focus, SessionStatus::Idle, directed_chats::directed(&directing));
+    let directing = hub.chat(&birch, Turn::Working, directed_chats::directing());
+    hub.chat(&focus, Turn::Idle, directed_chats::directed(&directing));
     hub
 }
 
@@ -289,18 +290,17 @@ fn on_github(hub: &TestHub, focus: &WorkspaceId, queued: bool) {
 
 pub(super) fn several_chats() -> TestHub {
     let (hub, focus) = workspaces();
-    let working = hub.chat(&focus, SessionStatus::Running, Vec::new());
-    let closed = hub.chat(&focus, SessionStatus::Idle, Vec::new());
+    let working = hub.chat(&focus, Turn::Working, Vec::new());
+    let closed = hub.chat(&focus, Turn::Idle, Vec::new());
     hub.close(&closed, 60);
-    let shown = hub.chat(&focus, SessionStatus::Idle, chats::finished());
+    let shown = hub.chat(&focus, Turn::Idle, chats::finished());
     hub.last_turn_took(&shown, 108_000);
-    hub.read_reply(&shown);
     for (chat, title) in [
         (&shown, "Where would the sidebar's PR state come from?"),
         (&working, "Which colours does GitHub use for a PR's state?"),
         (&closed, "Why does the hub warn on every reconnect?"),
     ] {
-        hub.update_session(chat, |s| s.title = Title::tidied(title));
+        hub.set_title(chat, Title::tidied(title));
     }
     hub
 }
@@ -322,7 +322,7 @@ pub(super) fn several_follows() -> TestHub {
     let (hub, focus) = reading_checks();
     let chat = hub.chat(
         &focus,
-        SessionStatus::Idle,
+        Turn::Idle,
         chats::answered("Keep an eye on the five parser PRs.", "I’ll follow each PR until its required checks pass."),
     );
     let project = hub.workspaces().into_iter().find(|w| w.id == focus).unwrap().project_id;
@@ -337,18 +337,18 @@ pub(super) fn several_follows() -> TestHub {
 
 pub(super) fn mcp_workspace() -> TestHub {
     let (hub, focus) = workspaces();
-    hub.chat(&focus, SessionStatus::Idle, spec_screens::mcp_output::workspace());
+    hub.chat(&focus, Turn::Idle, spec_screens::mcp_output::workspace());
     hub
 }
 
 pub(super) fn mcp_stations() -> TestHub {
     let (hub, focus) = workspaces();
-    hub.chat(&focus, SessionStatus::Idle, spec_screens::mcp_output::stations());
+    hub.chat(&focus, Turn::Idle, spec_screens::mcp_output::stations());
     hub
 }
 
 pub(super) fn repeated_calls() -> TestHub {
     let (hub, focus) = workspaces();
-    hub.chat(&focus, SessionStatus::Idle, spec_screens::repeated_calls::workspaces());
+    hub.chat(&focus, Turn::Idle, spec_screens::repeated_calls::workspaces());
     hub
 }

@@ -7,6 +7,7 @@ use protocol::model::{ApprovalId, Seq};
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
+use super::handoff::script::heard;
 use super::harness::Harness;
 use super::script::{item, message, turn};
 use crate::codex::claims::plan;
@@ -54,10 +55,18 @@ async fn a_revision_replaces_the_same_chats_plan_before_approval_and_implementat
         finished(3, "implementation", &message("thread", "implementation", "Done"), "completed")
     ]));
     let agent = start(&mut h).await;
+    assert_eq!(
+        heard(&mut h.rx, "during asking, not ready").await,
+        ["idle, ready", "begin working, ready", "1 accepted", "during working, not ready", "during asking, not ready"]
+    );
     let (id, file) = approval(&mut h, original).await;
     assert_eq!(file, ".context/plans/codex-test.md");
     let revise = Decision::KeepPlanning { words: Some("Include tests".into()) };
     agent.control(&Control::Decide { approval: id, decision: revise }).await.unwrap();
+    assert_eq!(
+        heard(&mut h.rx, "during asking, not ready").await,
+        ["during working, ready", "during working, not ready", "during asking, not ready"]
+    );
     let (id, second) = approval(&mut h, revised).await;
     assert_eq!(file, second);
     let approve = Decision::ApprovePlan { context: PlanContext::Kept };
@@ -65,7 +74,36 @@ async fn a_revision_replaces_the_same_chats_plan_before_approval_and_implementat
     let request = h.request("turn/start").await;
     assert_eq!(request["params"]["collaborationMode"]["mode"], "default");
     assert!(request["params"]["input"][0]["text"].as_str().unwrap().contains(&file));
+    assert_eq!(
+        heard(&mut h.rx, "idle, ready").await,
+        ["during working, ready", "turn ended: Success on gpt-6-luna", "idle, ready"]
+    );
     agent.stop().await;
+}
+
+#[tokio::test]
+async fn cancelling_a_held_plan_or_refusing_its_continuation_ends_it_once_and_leaves_codex_ready() {
+    for cancel in [true, false] {
+        let mut h = Harness::new(&json!([
+            finished(1, "plan", &submission("plan", "Build it"), "completed"),
+            {"on":"turn/start","at":2,"actions":[{"error":{"code":-32600,"message":"busy"}}]}
+        ]));
+        let agent = start(&mut h).await;
+        let (approval, _) = approval(&mut h, "Build it").await;
+
+        if cancel {
+            agent.cancel().await.unwrap();
+            assert_eq!(end(&mut h).await, (TurnOutcome::Cancelled, None, vec![]));
+        } else {
+            let decision = Decision::ApprovePlan { context: PlanContext::Kept };
+            assert!(agent.control(&Control::Decide { approval, decision }).await.is_err());
+            assert_eq!(end(&mut h).await, (TurnOutcome::Error, None, vec!["busy".into()]));
+        }
+
+        assert!(!agent.is_gone());
+        agent.stop().await;
+        assert_eq!(heard(&mut h.rx, "exited").await, ["idle, ready", "exited"]);
+    }
 }
 
 async fn end(h: &mut Harness) -> (TurnOutcome, Option<String>, Vec<String>) {

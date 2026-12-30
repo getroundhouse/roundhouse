@@ -9,21 +9,21 @@ pub(super) use crate::hub::tools::mcp::values::{optional, time};
 pub(super) fn starter(s: &StartedBy) -> String {
     match s {
         StartedBy::Person => "person".into(),
-        StartedBy::Session { session_id, .. } => Link::Session(session_id.clone()).to_string(),
+        StartedBy::Chat { chat_id, .. } => Link::Chat(chat_id.clone()).to_string(),
         StartedBy::Unknown => "unknown".into(),
     }
 }
 
 pub(super) fn sender(from: &PromptFrom) -> String {
     match from {
-        PromptFrom::Session { session } | PromptFrom::ProposalResponse { by: Some(session), .. } => {
-            Link::Session(session.clone()).to_string()
+        PromptFrom::Chat { chat } | PromptFrom::ProposalResponse { by: Some(chat), .. } => {
+            Link::Chat(chat.clone()).to_string()
         }
         PromptFrom::Follow { .. } | PromptFrom::ProposalResponse { .. } | PromptFrom::FreshContext => {
             "roundhouse".into()
         }
         PromptFrom::QuestionReply { reply, .. } => {
-            reply.by.as_ref().map_or_else(|| "person".to_owned(), |id| Link::Session(id.clone()).to_string())
+            reply.by.as_ref().map_or_else(|| "person".to_owned(), |id| Link::Chat(id.clone()).to_string())
         }
         PromptFrom::Person => "person".into(),
         PromptFrom::Unknown => "unknown".into(),

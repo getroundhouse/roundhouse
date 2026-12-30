@@ -1,7 +1,7 @@
 //! What a mode change, a failed request and a turn's end say of the events before them.
 
 use protocol::event::EventBody;
-use protocol::model::{Place, Seq, SessionId};
+use protocol::model::{ChatId, Place, Seq};
 use rusqlite::{Transaction, params};
 
 use crate::store::events::{earlier, links};
@@ -26,7 +26,7 @@ pub(super) fn describe(tx: &Transaction<'_>) -> Result<(), StoreError> {
         else {
             continue;
         };
-        earlier::At { conn: tx, session: &chat, seq, place, ts_ms }.describe(&mut body)?;
+        earlier::At { conn: tx, chat: &chat, seq, place, ts_ms }.describe(&mut body)?;
         tx.prepare_cached("UPDATE events SET body=? WHERE session_id=? AND seq=?")?.execute(params![
             serde_json::to_string(&body)?,
             chat.as_str(),
@@ -38,7 +38,7 @@ pub(super) fn describe(tx: &Transaction<'_>) -> Result<(), StoreError> {
 }
 
 /// A turn's last reply only matters where replies were read aloud.
-fn entries(tx: &Transaction<'_>) -> Result<Vec<(SessionId, Seq, Place, i64)>, StoreError> {
+fn entries(tx: &Transaction<'_>) -> Result<Vec<(ChatId, Seq, Place, i64)>, StoreError> {
     let mut select = tx.prepare(&format!(
         "SELECT {} FROM chats c CROSS JOIN events e INDEXED BY events_by_kind ON e.session_id=c.id
          WHERE e.subagent IS NULL AND (e.kind IN ('agent_mode','request_failed')
@@ -49,7 +49,7 @@ fn entries(tx: &Transaction<'_>) -> Result<Vec<(SessionId, Seq, Place, i64)>, St
     let c = Entry::at(0);
     let entries = select
         .query_map([], |row| {
-            let chat = SessionId::from(row.at::<String>(c.session_id)?);
+            let chat = ChatId::from(row.at::<String>(c.session_id)?);
             Ok((chat, seq_of(row, c.seq)?, place_of(row, c.place)?, row.at(c.ts_ms)?))
         })?
         .collect::<rusqlite::Result<_>>()?;

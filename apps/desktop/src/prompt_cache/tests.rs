@@ -1,16 +1,23 @@
+use std::sync::Arc;
+
+use client_core::SelectedChat;
 use client_core::records::{HubRecords, Snapshot};
-use protocol::fixtures::observed;
-use protocol::model::{
-    CacheTtl, ContextUsage, ConversationCache, Observation, PromptCache, Records, Seq, SessionStatus,
-};
+use protocol::client::chat_controls::ChatStatus;
+use protocol::client::chat_lists::{ChatRow, Expiration};
+use protocol::fixtures::{chat_meta, chat_row, observed, open_chat};
+use protocol::model::{CacheTtl, ContextUsage, ConversationCache, Observation, PromptCache, Records};
 
 use super::*;
 
 const MINUTE_MS: i64 = 60_000;
 const SENT_MS: i64 = 1_793_541_600_000;
 
-fn chat(id: &str) -> Session {
-    Session { last_seq: Seq::new(4), ..protocol::fixtures::session(id) }
+fn selected(id: &str) -> SelectedChat {
+    SelectedChat { controls: Arc::new(open_chat(id)), meta: Arc::new(chat_meta(id)) }
+}
+
+fn hour() -> Expiration {
+    Expiration { at_ms: after(60), ttl: CacheTtl::OneHour }
 }
 
 /// The chat's context and cache as the agent's newest request left them, sent at `sent_ms` with a 1h cache.
@@ -22,10 +29,9 @@ fn cache(id: &str, used_tokens: u64, sent_ms: i64) -> Vec<Observation> {
     vec![observed::context(id, context), observed::cache(id, cache)]
 }
 
-fn holding<'a>(chats: impl IntoIterator<Item = &'a Session>, caches: &[Vec<Observation>]) -> Snapshot {
+fn holding(caches: &[Vec<Observation>]) -> Snapshot {
     let mut held = HubRecords::default();
-    let sessions = chats.into_iter().cloned().collect();
-    held.apply_list(Records { sessions, observations: caches.concat(), ..Records::default() });
+    held.apply_list(Records { observations: caches.concat(), ..Records::default() });
     held.snapshot()
 }
 
@@ -34,42 +40,48 @@ fn after(minutes: i64) -> i64 {
 }
 
 #[test]
-fn a_big_chat_says_its_cache_expires_soon_only_once_its_about_to() {
-    let big = chat("a");
-    let records = holding([&big], &[cache("a", 313_500, SENT_MS)]);
+fn a_tab_warns_only_about_an_expiring_cache() {
+    let big = ChatRow { expiration: Some(hour()), ..chat_row("a") };
 
-    assert_eq!(expiring_in_ms(&records, &big, after(44)), None, "warm");
-    assert_eq!(expiring_in_ms(&records, &big, after(51)), Some(9 * MINUTE_MS));
+    assert_eq!(expiring_in_ms(&big, after(44)), None, "warm");
+    assert_eq!(expiring_in_ms(&big, after(51)), Some(9 * MINUTE_MS));
     assert_eq!(look::expires_in(9 * MINUTE_MS), "Cache expires in 9 min");
-    assert_eq!(expiring_in_ms(&records, &big, after(60)), None, "expired, which the tab and the row leave unsaid");
+    assert_eq!(expiring_in_ms(&big, after(60)), None, "expired");
+    assert_eq!(expiring_in_ms(&chat_row("b"), after(51)), None);
 }
 
 #[test]
 fn a_small_chat_or_one_whose_agent_works_says_nothing_of_its_cache() {
-    let small = chat("a");
-    let working = Session { status: SessionStatus::Running, ..chat("b") };
-    let closed = Session { closed_at_ms: Some(1), ..chat("c") };
+    let small = selected("a");
+    let mut working = selected("b");
+    Arc::make_mut(&mut working.controls).activity.status = ChatStatus::Working;
+    let mut closed = selected("c");
+    Arc::make_mut(&mut closed.meta).closed_at_ms = Some(1);
     let caches = [cache("a", 9_000, SENT_MS), cache("b", 313_500, SENT_MS), cache("c", 313_500, SENT_MS)];
-    let records = holding([&small, &working, &closed], &caches);
+    let records = holding(&caches);
 
-    assert_eq!(expiring_in_ms(&records, &small, after(51)), None);
-    assert_eq!(expiring_in_ms(&records, &working, after(51)), None);
-    assert_eq!(expired_line(&records, &small, after(72)), None);
-    assert_eq!(expiring_in_ms(&records, &closed, after(51)), None, "a closed chat");
+    for chat in [small, working, closed] {
+        assert_eq!(switching_note(&records, &chat, after(51)), None);
+        assert_eq!(expired_line(&records, &chat, after(72)), None);
+    }
 }
 
 #[test]
-fn the_soonest_to_expire_of_a_workspaces_chats_is_the_one_its_row_says() {
-    let (later, sooner) = (chat("b"), chat("a"));
-    let records = holding([&later, &sooner], &[cache("b", 313_500, after(5)), cache("a", 313_500, SENT_MS)]);
+fn each_clock_takes_over_when_its_cache_warns_or_an_earlier_one_expires() {
+    let short = Expiration { at_ms: after(55), ttl: CacheTtl::FiveMinutes };
+    let caches = [hour(), short];
 
-    assert_eq!(soonest_expiring(&records, [&later, &sooner], after(51)), Some(9 * MINUTE_MS));
+    assert_eq!(soonest_expiring(&caches, after(51)), Some(9 * MINUTE_MS));
+    assert_eq!(soonest_expiring(&caches, after(53)), Some(2 * MINUTE_MS));
+    assert_eq!(soonest_expiring(&caches, after(55)), Some(5 * MINUTE_MS));
+    assert_eq!(soonest_expiring(&caches, after(60)), None);
+    assert_eq!(next_change_in_ms(&[short], after(52)), Some(MINUTE_MS));
 }
 
 #[test]
 fn once_it_has_expired_the_composer_says_when_and_what_the_next_prompt_writes_again() {
-    let big = chat("a");
-    let records = holding([&big], &[cache("a", 313_500, SENT_MS)]);
+    let big = selected("a");
+    let records = holding(&[cache("a", 313_500, SENT_MS)]);
 
     assert_eq!(expired_line(&records, &big, after(59)), None);
     assert_eq!(
@@ -80,8 +92,8 @@ fn once_it_has_expired_the_composer_says_when_and_what_the_next_prompt_writes_ag
 
 #[test]
 fn the_picker_says_what_switching_costs_only_while_the_cache_is_warm() {
-    let big = chat("a");
-    let records = holding([&big], &[cache("a", 313_500, SENT_MS)]);
+    let big = selected("a");
+    let records = holding(&[cache("a", 313_500, SENT_MS)]);
 
     assert_eq!(
         switching_note(&records, &big, after(10)).as_deref(),
@@ -93,28 +105,19 @@ fn the_picker_says_what_switching_costs_only_while_the_cache_is_warm() {
 
 #[test]
 fn the_window_is_drawn_again_when_what_is_said_changes_and_not_before() {
-    let (big, small) = (chat("a"), chat("c"));
-    let records = holding([&big, &small], &[cache("a", 313_500, SENT_MS), cache("c", 9_000, SENT_MS)]);
-    let next = |now_ms| next_change_in_ms(&records, [&big], now_ms);
+    let next = |now_ms| next_change_in_ms(&[hour()], now_ms);
 
-    assert_eq!(next(after(40)), Some(5 * MINUTE_MS), "warm, until it's about to expire");
-    assert_eq!(next(after(50) + 1_000), Some(MINUTE_MS - 1_000), "about to expire, as each minute goes");
-    assert_eq!(next(after(61)), None, "expired, which the tabs, the sidebar and Home leave unsaid");
-    assert_eq!(next_change_in_ms(&records, [&small], after(40)), None, "a small chat says nothing");
-}
-
-#[test]
-fn it_waits_no_longer_than_a_few_minutes_since_a_sleeping_mac_stops_its_timers() {
-    let big = chat("a");
-    let records = holding([&big], &[cache("a", 313_500, SENT_MS)]);
-
-    assert_eq!(next_change_in_ms(&records, [&big], after(10)), Some(LONGEST_WAIT_MS));
+    assert_eq!(next(after(44)), Some(MINUTE_MS), "warm, until it's about to expire");
+    assert_eq!(next(after(50) + 1_000), Some(MINUTE_MS - 1_000), "as each minute goes");
+    assert_eq!(next(after(61)), None, "expired");
+    assert_eq!(next_change_in_ms(&[], after(40)), None);
+    assert_eq!(next(after(10)), Some(LONGEST_WAIT_MS), "a sleeping Mac stops its timers");
 }
 
 #[test]
 fn the_line_above_the_composer_changes_once_the_cache_expires_and_as_how_long_ago_it_did_changes() {
-    let (big, small) = (chat("a"), chat("c"));
-    let records = holding([&big, &small], &[cache("a", 313_500, SENT_MS), cache("c", 9_000, SENT_MS)]);
+    let (big, small) = (selected("a"), selected("c"));
+    let records = holding(&[cache("a", 313_500, SENT_MS), cache("c", 9_000, SENT_MS)]);
     let next = |now_ms| composer_line_changes_in_ms(&records, &big, now_ms);
 
     assert_eq!(next(after(58)), Some(2 * MINUTE_MS), "until it shows");

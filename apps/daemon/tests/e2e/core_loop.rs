@@ -4,15 +4,15 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use protocol::event::EventBody;
-use protocol::model::{Seq, WorkspaceStatus};
+use protocol::model::WorkspaceStatus;
 
-use crate::support::{Gate, TestDaemon, assert_gapless, assistant_text, git, wait_for_turn_end, wait_until};
+use crate::support::{Gate, TestDaemon, assert_gapless, assistant_text, git, wait_until};
 
 #[test]
-fn a_session_runs_in_a_real_worktree_with_the_worker_as_a_separate_process() {
+fn a_chat_runs_in_a_real_worktree_with_the_worker_as_a_separate_process() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
     assert_eq!(git(&worktree, &["branch", "--show-current"]), workspace.branch.as_str());
     assert_eq!(
@@ -22,8 +22,8 @@ fn a_session_runs_in_a_real_worktree_with_the_worker_as_a_separate_process() {
     );
     assert_eq!(workspace.status, WorkspaceStatus::Ready);
 
-    client.session_prompt(&session.id, "say:hello from the agent; tool:pwd && echo made > made.txt", None).unwrap();
-    let events = wait_for_turn_end(&client, &session.id, 1);
+    client.chat_prompt(&chat.id, "say:hello from the agent; tool:pwd && echo made > made.txt", None).unwrap();
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
     assert_gapless(&events);
     assert_eq!(assistant_text(&events), "hello from the agent");
 
@@ -52,14 +52,14 @@ fn a_session_runs_in_a_real_worktree_with_the_worker_as_a_separate_process() {
 }
 
 #[test]
-fn many_sessions_run_at_once_without_mixing_their_output() {
+fn many_chats_run_at_once_without_mixing_their_output() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let gates = Vec::from_fn(4, |i| Gate::new(&daemon, &format!("streaming-{i}")));
-    let sessions = Vec::from_fn(4, |i| {
-        let (workspace, session) = daemon.workspace(&client);
-        client.session_prompt(&session.id, &format!("slow-until:{}:s{i}-; tool:pwd", gates[i]), None).unwrap();
-        (workspace, session, format!("s{i}-"))
+    let chats = Vec::from_fn(4, |i| {
+        let (workspace, chat) = daemon.workspace(&client);
+        client.chat_prompt(&chat.id, &format!("slow-until:{}:s{i}-; tool:pwd", gates[i]), None).unwrap();
+        (workspace, chat, format!("s{i}-"))
     });
 
     wait_until("every agent to stream", || gates.iter().all(|gate| gate.said() > 0));
@@ -67,12 +67,12 @@ fn many_sessions_run_at_once_without_mixing_their_output() {
         gate.open();
     }
 
-    for (_, session, marker) in &sessions {
-        let events = wait_for_turn_end(&client, &session.id, 1);
+    for (_, chat, marker) in &chats {
+        let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
         assert_gapless(&events);
         let text = assistant_text(&events);
         assert!(text.contains(marker.as_str()), "{text}");
-        for (_, _, other) in &sessions {
+        for (_, _, other) in &chats {
             assert!(other == marker || !text.contains(other.as_str()), "{text}");
         }
     }
@@ -83,10 +83,9 @@ fn many_sessions_run_at_once_without_mixing_their_output() {
 fn raw_agent_lines_are_kept_so_the_log_can_be_rebuilt() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
-    let (events, _) = client.session_read(&session.id, Seq::new(1), 100, true).unwrap();
+    let (_, chat) = daemon.workspace(&client);
+    crate::support::prompt_and_wait(&client, &chat.id, "say:hello");
+    let events = daemon.events(&chat.id);
     let assistant = events.iter().find(|e| matches!(e.body, EventBody::Assistant { .. })).unwrap();
     let raw: serde_json::Value = serde_json::from_str(assistant.raw.as_ref().unwrap()).unwrap();
     assert_eq!(raw["message"]["content"][0]["text"], "hello");

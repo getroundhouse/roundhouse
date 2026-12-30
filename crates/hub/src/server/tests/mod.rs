@@ -1,5 +1,6 @@
 mod agent_accounts;
-mod chat_views;
+mod chat_controls;
+mod chat_lists;
 mod chats;
 mod connection;
 mod greeting;
@@ -18,6 +19,7 @@ pub(super) use connection::{Connection, WAIT, revocable_service, unread_connecti
 mod projects;
 mod titles;
 pub(super) mod transcript_scans;
+mod workspace_detail;
 mod writer;
 pub(super) use projects::summaries;
 pub(super) use streams::{Pause, application_session};

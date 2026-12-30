@@ -4,9 +4,9 @@ use std::net::Ipv4Addr;
 use std::sync::Arc;
 
 use agents::testing::Process;
-use hub::WorkerLinkV7;
+use hub::WorkerLinkV8;
 use hub_endpoint::HubEndpoint;
-use protocol::model::{RunId, SessionId, SessionStatus, WorkspaceId};
+use protocol::model::{ChatId, RunId, WorkspaceId};
 use protocol::worker::ToolsToken;
 use protocol::worker::connection::StopOutcome;
 use rrpc::Error;
@@ -15,13 +15,13 @@ use test_hub::TestHub;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::worker_seven::{BUILD, Running, WITHIN, accept, listen, next, start, ticket, within};
+use crate::worker_eight::{BUILD, Running, WITHIN, accept, listen, next, start, ticket, within};
 
 struct Example {
     dir: tempfile::TempDir,
     test: TestHub,
     workspace: WorkspaceId,
-    chat: SessionId,
+    chat: ChatId,
 }
 
 impl Example {
@@ -30,12 +30,12 @@ impl Example {
         std::fs::create_dir(dir.path().join("helpers")).unwrap();
         let test = TestHub::new();
         let workspace = test.workspace(&test.project("example"), "alder");
-        let chat = test.chat(&workspace, SessionStatus::Idle, vec![]);
+        let chat = test.chat(&workspace, test_hub::Turn::Idle, vec![]);
         test.update_hub_settings(|settings| settings.computer_on = Some(true));
         Self { dir, test, workspace, chat }
     }
 
-    async fn dial(&self, listener: &HubEndpoint) -> (Running, WorkerLinkV7) {
+    async fn dial(&self, listener: &HubEndpoint) -> (Running, WorkerLinkV8) {
         let hub = self.test.hub();
         let instance = self.test.workspace_record(&self.workspace).instance_id;
         let given = ticket(hub, listener, &instance).await;
@@ -98,18 +98,18 @@ fn only_the_current_launch_can_use_the_computer_on_the_workers_port() {
         let occupied = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let preferred = occupied.local_addr().unwrap().port();
         hub.store().set_tools_port(&e.workspace, preferred).unwrap();
-        let (port, session) = link.tools_for(&e.workspace, &e.chat).await.unwrap();
+        let (port, chat) = link.tools_for(&e.workspace, &e.chat).await.unwrap();
         let port = port.get();
         assert_ne!(port, preferred);
         assert_eq!(e.recorded(), Some(port));
         let run = RunId::new(41);
-        let launch = || worker.tools.launch(session.clone(), e.chat.clone(), run, Arc::new(Process::default()));
+        let launch = || worker.tools.launch(chat.clone(), e.chat.clone(), run, Arc::new(Process::default()));
         let (old, lease) = launch();
         drop(lease);
         let (token, current) = launch();
         assert_ne!(old, token);
         assert!(computer(port, &old).await.starts_with("HTTP/1.1 401"));
-        assert!(computer(port, &session).await.starts_with("HTTP/1.1 401"));
+        assert!(computer(port, &chat).await.starts_with("HTTP/1.1 401"));
         for path in ["/mcp", "/browser", "/tool-servers/test"] {
             assert!(post(port, path, &token, "localhost", "").await.starts_with("HTTP/1.1 401"));
         }
@@ -141,9 +141,9 @@ fn only_the_current_launch_can_use_the_computer_on_the_workers_port() {
 #[test]
 fn competing_chats_share_the_listener_and_only_the_same_chat_recovers_its_token() {
     let e = Example::new();
-    let second = e.test.chat(&e.workspace, SessionStatus::Idle, vec![]);
+    let second = e.test.chat(&e.workspace, test_hub::Turn::Idle, vec![]);
     let other = e.test.workspace(&e.test.project("other"), "oak");
-    let unrelated = e.test.chat(&other, SessionStatus::Idle, vec![]);
+    let unrelated = e.test.chat(&other, test_hub::Turn::Idle, vec![]);
     within(async {
         let hub = e.test.hub();
         let listener = listen(e.dir.path()).await;
@@ -230,7 +230,7 @@ fn a_chat_closed_or_a_key_revoked_during_listen_gets_no_token_or_port() {
         let hub = e.test.hub();
         let listener = listen(e.dir.path()).await;
         let (worker, link) = e.dial(&listener).await;
-        let chat = hub.scheduled_session(&e.chat).await.unwrap();
+        let chat = hub.scheduler(&e.chat).await.unwrap();
         for close_chat in [true, false] {
             let (served, resume) = link.pause_listen_reply();
             let mut late = std::pin::pin!(link.tools_for(&e.workspace, &e.chat));
@@ -263,7 +263,7 @@ fn a_chat_closed_or_a_key_revoked_during_listen_gets_no_token_or_port() {
 fn a_late_answer_cannot_overwrite_the_replacement_workers_port_or_authorize_the_old_chat() {
     let e = Example::new();
     let dir = tempfile::tempdir().unwrap();
-    let second = e.test.chat(&e.workspace, SessionStatus::Idle, vec![]);
+    let second = e.test.chat(&e.workspace, test_hub::Turn::Idle, vec![]);
     within(async {
         let hub = e.test.hub();
         let listener = listen(e.dir.path()).await;
@@ -311,7 +311,7 @@ fn a_redial_with_the_same_key_also_fences_a_delayed_port_write() {
             port = served => port.unwrap(),
             _ = &mut late => panic!("the reply was held"),
         };
-        let (admitted, current) = tokio::join!(worker.endpoint.dial_admitted_v7(&given.secret), accept(hub, &listener));
+        let (admitted, current) = tokio::join!(worker.endpoint.dial_admitted_v8(&given.secret), accept(hub, &listener));
         let (instance, _wire) = admitted.unwrap();
         assert_eq!(&instance, link.instance());
         let current = current.unwrap();

@@ -185,10 +185,15 @@ impl MobileApp {
             }
             let (records, hub_here) = (link.read(cx).snapshot(), link.read(cx).is_ready());
             if let (Some(open), Some(records)) = (&app.open.chat, records) {
-                open.chat.update(cx, |chat, cx| {
-                    chat.set_hub_here(hub_here, cx);
-                    chat.records_changed(&records, cx);
-                });
+                if records.workspace_missing(open.chat.read(cx).workspace()) {
+                    app.open.chat = None;
+                    app.left_on(None);
+                } else {
+                    open.chat.update(cx, |chat, cx| {
+                        chat.set_hub_here(hub_here, cx);
+                        chat.records_changed(&records, cx);
+                    });
+                }
             }
             app.reopen(window, cx);
             cx.notify();
@@ -277,12 +282,6 @@ impl MobileApp {
         feed.chips().unsaid(&feed.snapshot())
     }
 
-    /// The first connection gives the workspace screen a snapshot before the hub sends its list.
-    #[cfg(feature = "testing")]
-    pub fn has_snapshot(&self, cx: &App) -> bool {
-        self.link().is_some_and(|link| link.read(cx).snapshot().is_some())
-    }
-
     #[cfg(feature = "testing")]
     pub fn has_catalog(&self) -> bool {
         self.followed().is_some_and(|followed| followed.models.catalog().ok().flatten().is_some())
@@ -301,7 +300,6 @@ impl MobileApp {
         }
     }
 
-    #[cfg(feature = "testing")]
     pub fn connect_again(&mut self, cx: &mut Context<Self>) {
         if let Some(link) = self.link() {
             link.update(cx, HubLink::connect_now);
@@ -319,14 +317,13 @@ impl MobileApp {
     }
 
     #[cfg(feature = "testing")]
-    pub fn chat_shown(&self, cx: &App) -> Option<protocol::model::SessionId> {
-        self.open.chat.as_ref().and_then(|open| open.chat.read(cx).session().cloned())
+    pub fn chat_shown(&self, cx: &App) -> Option<protocol::model::ChatId> {
+        self.open.chat.as_ref().and_then(|open| open.chat.read(cx).chat().cloned())
     }
 
-    /// The phone's own record of the chat shown, which can be behind the hub's.
     #[cfg(feature = "testing")]
-    pub fn shown_record(&self, cx: &App) -> Option<protocol::model::Session> {
-        self.open.chat.as_ref().and_then(|open| open.chat.read(cx).shown_record().cloned())
+    pub fn shown_record(&self, cx: &App) -> Option<client_core::SelectedChat> {
+        self.open.chat.as_ref()?.chat.read(cx).shown_record().cloned()
     }
 
     #[cfg(feature = "testing")]

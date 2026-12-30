@@ -9,7 +9,7 @@ use super::super::sign_ins::Plans;
 use super::plans::{Service, asking, discoverable, given, opening};
 use crate::hub::tests::store_of;
 use crate::hub::{Hub, ModelContext};
-use crate::logins::plan_session;
+use crate::logins::plan_chat;
 
 #[tokio::test]
 async fn a_plan_has_one_catalog_across_projects_even_without_a_default_provider() {
@@ -48,8 +48,9 @@ async fn a_plan_has_one_catalog_across_projects_even_without_a_default_provider(
 
 #[tokio::test]
 async fn a_chats_plan_and_the_default_plan_get_separate_catalogs_for_the_same_workspace() {
-    use protocol::capability::settings::Settings;
-    use protocol::client::sessions::SessionAssignAccount;
+    use protocol::client::chat_controls::ChatControlsClient;
+
+    use crate::hub::stand_in_workers::create_chat;
 
     let dir = tempfile::tempdir().unwrap();
     let service = Arc::new(Service::default());
@@ -65,20 +66,20 @@ async fn a_chats_plan_and_the_default_plan_get_separate_catalogs_for_the_same_wo
     else {
         panic!("expected a login")
     };
-    let mut other = plan_session("other-workspace", "other-access");
+    let mut other = plan_chat("other-workspace", "other-access");
     other.expires_at_ms += hub.now_ms();
     let account = hub.logins.connect_plan(agent, None, other, hub.now_ms()).unwrap().account.id;
 
     hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
-    let chat = hub.session_create("w".into(), agent, Settings::default(), None).await.unwrap();
-    assert_eq!(chat.model, ModelName::named("apple"));
+    let chat = create_chat(&hub, &"w".into(), agent).await;
+    assert_eq!(hub.store.chat_selection(&chat.id).unwrap().model, ModelName::named("apple"));
     let first_key = ModelListKey::Direct { agent, service: ModelService::OpenAi, account: first_account.id };
     let second_key = ModelListKey::Direct { agent, service: ModelService::OpenAi, account: account.clone() };
     let pending = hub.model_list_asking(&first_key).await;
-    hub.session_assign_account(SessionAssignAccount { id: chat.id.clone(), account, force: false }).await.unwrap();
-    let (selected_desc, selected_models) = hub.agent_for(agent, ModelContext::Session(chat.id)).await.unwrap();
-    hub.model_list_settled(&first_key, pending, Ok(catalog("pear").unwrap())).await;
     let client = hub.seven_for_test("phone", tokio::runtime::Handle::current());
+    ChatControlsClient::new(client.clone()).assign_account(chat.id.clone(), account, None).await.unwrap().unwrap();
+    let (selected_desc, selected_models) = hub.agent_for(agent, ModelContext::Chat(chat.id)).await.unwrap();
+    hub.model_list_settled(&first_key, pending, Ok(catalog("pear").unwrap())).await;
     let current = AgentCatalogClient::new(client).current().snapshot().await.unwrap();
     let offered = |key| current.entry(key).unwrap().choices.catalog().unwrap().offered[0].model.clone();
     assert_eq!(offered(&first_key), ModelName::named("pear"));

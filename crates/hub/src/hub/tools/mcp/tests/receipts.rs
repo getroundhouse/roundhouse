@@ -34,7 +34,7 @@ async fn a_receipt_keeps_the_form_an_earlier_hub_saved_it_in() {
     let follow = json!({"pull_requests":[7],"until":"merged","timeout_seconds":600});
     let followed = call(follows::FOLLOW, follow).await;
 
-    let kept = &server.hub.session_records("s".into()).await.unwrap().proposals[0].id;
+    let kept = &server.hub.related_records("s".into()).await.unwrap().proposals[0].id;
     let revised = format!(r#"["{kept}",{PROPOSED},"Dropped B.","toolu_1"]"#);
     let follow = r#"{"method":"start_follow","pull_requests":[7],"until":"merged","timeout_seconds":600,"call":"toolu_1","key":"toolu_1"}"#;
     let id = followed["follow_id"].as_str().unwrap();

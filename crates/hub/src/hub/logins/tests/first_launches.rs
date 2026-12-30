@@ -6,9 +6,10 @@ use protocol::client::accounts::Choice;
 use protocol::model::{AccountId, AgentKind, TitleSource};
 use protocol::prompt::Prompt;
 
-use super::two_accounts::{Chats, TwoAccounts, announced_on};
+use super::two_accounts::{Chats, TwoAccounts};
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, sends, titling};
-use crate::store::SessionLogin;
+use crate::hub::tests::until_chat;
+use crate::store::ChatLogin;
 
 async fn used_after(feed: &mut crate::hub::Notices, id: &AccountId, after_ms: i64) -> i64 {
     loop {
@@ -29,12 +30,10 @@ async fn a_chat_is_put_on_the_default_as_it_first_launches_and_stays_on_it_when_
     let chats = &accounts.chats;
     let fresh = accounts.another_chat().await;
     let before = chats.on(&fresh);
-    let mut feed = chats.hub.subscribe_feed();
+    let mut watch = chats.watch(&fresh).await;
 
     sends(&chats.hub, &fresh, Prompt::new("work")).await;
-    let announced = announced_on(&mut feed, &fresh).await;
-    let given = || !chats.asked.prompts_given(&fresh).is_empty();
-    waiting::task::until(TIMEOUT, "the prompt to be given", given).await;
+    let placement = until_chat(&mut watch, |chat| chat.in_turn() && chat.agent.account.id.is_some()).await;
     chats.hub.select_for_test(AgentKind::Claude, Choice::Account(accounts.personal.id.clone())).await;
     chats.crash(&accounts.chat).await;
     let relaunched = chats.token_in_turn(&accounts.chat, None).await;
@@ -42,8 +41,7 @@ async fn a_chat_is_put_on_the_default_as_it_first_launches_and_stays_on_it_when_
     let under_new_default = chats.token_in_turn(&newer, None).await;
 
     assert_eq!(chats.on(&accounts.chat), Some(accounts.work.id.clone()), "its first launch put it on Work");
-    assert_eq!((before, announced), (None, accounts.work.id.clone()));
-    assert!(chats.record(&fresh).status.is_working(), "it was announced before its turn ended");
+    assert_eq!((before, placement.agent.account.id), (None, Some(accounts.work.id.clone())));
     assert_eq!(relaunched.as_deref(), Some("work-token"), "it stayed on Work");
     assert_eq!(chats.launches(&accounts.chat), [false, true], "it was launched again");
     assert_eq!(under_new_default.as_deref(), Some("personal-token"));
@@ -55,19 +53,20 @@ async fn a_chat_whose_account_was_disconnected_is_blocked_rather_than_left_to_th
     let dir = tempfile::tempdir().unwrap();
     let accounts = TwoAccounts::start(dir.path()).await;
     let (chats, chat) = (&accounts.chats, &accounts.chat);
-    chats.assign(chat, &accounts.personal.id, false).await.unwrap();
+    chats.assign(chat, &accounts.personal.id, None).await.unwrap();
     chats.hub.account_disconnect(accounts.personal.id.clone()).await.unwrap();
 
     let failed = chats.refused_launch(chat).await;
     let launched_while_blocked = chats.launches(chat);
     let asked_while_blocked = chats.asked.launches(chat).len();
-    let moved_back = chats.assign(chat, &accounts.work.id, false).await.unwrap();
+    chats.assign(chat, &accounts.work.id, None).await.unwrap();
+    let moved_back = chats.on(chat);
     let under_work = chats.token_in_turn(chat, None).await;
 
     assert!(failed.contains("this chat's account Personal needs a login"), "{failed}");
     assert_eq!(launched_while_blocked, [false], "nothing launched under the default meanwhile");
     assert_eq!(asked_while_blocked, 1, "no worker was asked to launch one");
-    assert_eq!(moved_back.hub_account(), Some(&accounts.work.id));
+    assert_eq!(moved_back.as_ref(), Some(&accounts.work.id));
     assert_eq!(under_work.as_deref(), Some("work-token"));
 }
 
@@ -103,7 +102,7 @@ async fn a_chat_moved_before_its_first_prompt_is_titled_under_its_accounts_login
     let chats = Chats::new(dir.path());
     let work = chats.connect("Work").await;
     let personal = chats.connect("Personal").await;
-    let default = chats.hub.login_for(AgentKind::Claude, SessionLogin::NoneYet).await.unwrap().unwrap();
+    let default = chats.hub.login_for(AgentKind::Claude, ChatLogin::NoneYet).await.unwrap().unwrap();
     assert_eq!(default.account, work.id);
     let (workspace, chat) = a_chat(&chats.hub).await;
     let titled_under = Arc::new(Mutex::new(Vec::new()));
@@ -113,12 +112,12 @@ async fn a_chat_moved_before_its_first_prompt_is_titled_under_its_accounts_login
         Ok("Under Personal".to_string())
     });
 
-    chats.assign(&chat.id, &personal.id, false).await.unwrap();
+    chats.assign(&chat.id, &personal.id, None).await.unwrap();
     let launched_under = chats.token_in_turn(&chat.id, None).await;
-    let titled = || chats.record(&chat.id).title_source == TitleSource::Generated;
+    let titled = || chats.hub.store.chat(&chat.id).unwrap().title_source == TitleSource::Generated;
     waiting::task::until(TIMEOUT, "the chat's generated title", titled).await;
 
-    assert_eq!(chats.record(&chat.id).title.as_deref(), Some("Under Personal"));
+    assert_eq!(chats.hub.store.chat(&chat.id).unwrap().title.as_deref(), Some("Under Personal"));
     assert_eq!(*titled_under.lock(), [Some("personal-token".to_string())]);
     assert_eq!(launched_under.as_deref(), Some("personal-token"));
     assert_eq!(chats.on(&chat.id), Some(personal.id));

@@ -1,5 +1,4 @@
-use protocol::client::conversation::{SessionReplyHeard, SessionSpeaking};
-use protocol::client::{ClientRequest, HubNotice};
+use protocol::client::HubNotice;
 use protocol::model::{Ending, RecordKey, ReplyHeard, ReplyPlace, Rev, SettledBy, SpokenThrough};
 use protocol::tail::Tail;
 
@@ -8,13 +7,7 @@ use super::keeps_its_form;
 const PLACE: ReplyPlace = ReplyPlace { block: 2, through: 140 };
 
 fn heard(ending: Ending) -> ReplyHeard {
-    ReplyHeard {
-        session_id: "s".into(),
-        message: "msg_1".into(),
-        ending,
-        settled_by: SettledBy::Device,
-        rev: Rev::new(7),
-    }
+    ReplyHeard { chat_id: "s".into(), message: "msg_1".into(), ending, settled_by: SettledBy::Device, rev: Rev::new(7) }
 }
 
 #[test]
@@ -29,23 +22,13 @@ fn each_ending_keeps_its_form() {
 }
 
 #[test]
-fn what_a_device_says_of_a_reply_and_the_list_of_a_sessions_keep_their_form() {
-    let said =
-        SessionReplyHeard { id: "s".into(), message: "msg_1".into(), ending: Ending::Stopped { through: PLACE } };
-    keeps_its_form(
-        &ClientRequest::SessionReplyHeard(said),
-        r#"{"method":"session_reply_heard","id":"s","message":"msg_1","ending":{"how":"stopped","through":{"block":2,"through":140}}}"#,
-    );
-}
-
-#[test]
 fn the_notice_of_a_reply_heard_keeps_its_form() {
     keeps_its_form(
         &HubNotice::ReplyHeard(heard(Ending::NotReadOut)),
         r#"{"notice":"reply_heard","session_id":"s","message":"msg_1","ending":{"how":"not_read_out"},"rev":7}"#,
     );
     keeps_its_form(
-        &RecordKey::ReplyHeard { session_id: "s".into(), message: "msg_1".into() },
+        &RecordKey::ReplyHeard { chat_id: "s".into(), message: "msg_1".into() },
         r#"{"kind":"reply_heard","session_id":"s","message":"msg_1"}"#,
     );
 }
@@ -68,10 +51,6 @@ fn who_settled_a_reply_keeps_its_form_and_the_device_is_left_out() {
 #[test]
 fn how_far_a_reply_has_been_read_out_keeps_its_form() {
     let through = SpokenThrough { message: "msg_1".into(), through: PLACE };
-    keeps_its_form(
-        &ClientRequest::SessionSpeaking(SessionSpeaking { id: "s".into(), through: through.clone() }),
-        r#"{"method":"session_speaking","id":"s","through":{"message":"msg_1","through":{"block":2,"through":140}}}"#,
-    );
     keeps_its_form(
         &Tail { speaking: Some(through), ..Tail::default() },
         r#"{"messages":[],"speaking":{"message":"msg_1","through":{"block":2,"through":140}}}"#,

@@ -1,9 +1,7 @@
 use client_core::{CameBack, FileToSend, FilesFor, NotTaken, ReadBack, Written};
 use gpui_kit::Context;
-use protocol::client::agent::SessionCompact;
+use protocol::client::prompts::PromptsClient;
 use protocol::client::reader::Body;
-use protocol::client::sessions::SessionRetryFresh;
-use protocol::client::waits::SessionCallOffWait;
 use protocol::model::{FollowId, Seq, ToldBy};
 use protocol::prompt::Prompt;
 
@@ -22,13 +20,7 @@ impl Transcript {
 
     /// A person can choose a different model before clicking Retry or asking for a pull request.
     fn action_prompt(&self, text: String) -> Prompt<FileToSend> {
-        let prompt = Prompt::new(text);
-        if let Some(feed) = self.hub.records()
-            && let Some(chat) = feed.snapshot().session(&self.session_id)
-        {
-            return prompt.with_composer(chat);
-        }
-        prompt
+        Prompt::new(text).with_selection(self.chat.composer_selection())
     }
 
     /// If it isn't taken, it stops showing and is handed back with [`TranscriptEvent::NotSent`]. Returns false if
@@ -46,6 +38,7 @@ impl Transcript {
         if self.read_only || !prompt.says_or_carries() {
             return false;
         }
+        let Some(reader) = self.reader.active() else { return false };
         let written = Written::new(prompt);
         {
             let mut m = self.model.borrow_mut();
@@ -59,17 +52,22 @@ impl Transcript {
                 m.pictures.insert(file.attachment.id.clone(), picture);
             }
         }
-        let sending = self.session.start_sending(written);
+        let sending = reader.start_sending(written);
+        self.demand.sends += 1;
         self.catch_up(cx);
         self.list.go_to_latest();
         cx.notify();
 
         cx.spawn(async move |this, cx| {
-            let Err(NotTaken { error, prompt }) = sending.recv().await else { return };
+            let result = sending.recv().await;
             let _ = this.update(cx, |t, cx| {
-                t.catch_up(cx);
-                cx.emit(refused(error.couldnt("send that"), prompt));
-                cx.notify();
+                t.demand.sends -= 1;
+                if let Err(NotTaken { error, prompt }) = result {
+                    t.catch_up(cx);
+                    cx.emit(refused(error.couldnt("send that"), prompt));
+                    cx.notify();
+                }
+                t.sync_reader(cx);
             });
         })
         .detach();
@@ -84,7 +82,7 @@ impl Transcript {
         }
         let Some(Body::UserPrompt { prompt, .. }) = self.log.item_of(prompt).map(|item| &item.body) else { return };
         let (text, files) = (prompt.text.clone(), prompt.files.clone());
-        let of = FilesFor::Chat(self.session_id.clone());
+        let of = FilesFor::Chat(self.chat_id.clone());
         let then = move |_: &mut Self, read: ReadBack, cx: &mut Context<Self>| {
             let Some(CameBack { files, unread }) = read.came_back(&files) else {
                 cx.emit(TranscriptEvent::Error("Couldn’t bring back that prompt’s files. Try again.".into()));
@@ -137,9 +135,9 @@ impl Transcript {
         cx.notify();
 
         let round = self.hub.round();
-        let asking = self.hub.ask(SessionRetryFresh { id: self.session_id.clone(), reply_seq });
+        let asking = self.hub.send(|api: PromptsClient| api.retry_fresh(self.chat_id.clone(), reply_seq));
         cx.spawn(async move |this, cx| {
-            let Err(e) = asking.recv().await else { return };
+            let Err(e) = client_core::refusals::edited(asking.await) else { return };
             let _ = this.update(cx, |t, cx| {
                 let mut m = t.model.borrow_mut();
                 if m.retrying_fresh == Some(card) {
@@ -165,11 +163,10 @@ impl Transcript {
         if self.read_only {
             return;
         }
-        let id = self.session_id.clone();
-        let asking =
-            self.hub.ask(SessionCompact { id, client_msg_id: Some(client_core::new_message_id()), keeping: None });
+        let id = self.chat_id.clone();
+        let asking = self.hub.send(|api: PromptsClient| api.compact(id, client_core::new_message_id(), None));
         cx.spawn(async move |this, cx| {
-            let Err(e) = asking.recv().await else { return };
+            let Err(e) = client_core::refusals::edited(asking.await) else { return };
             let message = client_core::refusals::couldnt("compact", &e);
             let _ = this.update(cx, |_, cx| cx.emit(TranscriptEvent::Error(message)));
         })
@@ -182,14 +179,14 @@ impl Transcript {
         if self.read_only {
             return;
         }
-        let id = self.session_id.clone();
-        let calling_off = self.hub.ask(SessionCallOffWait { id, wait: follow });
+        let id = self.chat_id.clone();
+        let calling_off = self.hub.send(|api: protocol::client::chats::ChatsClient| api.cancel_follow(id, follow));
         let doing = match told_by {
             ToldBy::Task => "stop the wait",
             ToldBy::Prompt | ToldBy::Unknown => "stop following",
         };
         cx.spawn(async move |this, cx| {
-            if let Err(e) = calling_off.recv().await {
+            if let Err(e) = client_core::refusals::edited(calling_off.await) {
                 let message = client_core::refusals::couldnt(doing, &e);
                 let _ = this.update(cx, |_, cx| cx.emit(TranscriptEvent::Error(message)));
             }

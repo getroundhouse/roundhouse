@@ -1,29 +1,38 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::client::chat_references::Reference;
 use protocol::client::listed::ProposalListing;
 use protocol::model::{
-    Account, AccountId, DiffComment, HubSettings, MessageId, ModelList, ModelListKey, NewWorkspaceDraft, OpenQuestion,
-    Project, ProjectId, Proposal, ProposalId, Reach, Record, ReplyHeard, Repository, RepositoryId, Session, SessionId,
-    StartedBy, Subagent, SubagentId, Terminal, ToolServer, ToolUseId, Workspace, WorkspaceId,
+    Account, AccountId, ChatId, DiffComment, HubSettings, MessageId, ModelList, ModelListKey, NewWorkspaceDraft,
+    OpenQuestion, Project, ProjectId, Proposal, ProposalId, Reach, Record, ReplyHeard, Repository, RepositoryId,
+    Subagent, SubagentId, Terminal, ToolServer, WorkspaceId,
 };
 
 use super::super::Taken;
-use super::by_session::SessionsListed;
+use super::super::workspaces::{Details, Directory, Terminals, WorkspaceErrors};
+use super::by_chat::ChatsListed;
 use super::github::GithubListed;
 use super::observed::ObservationsListed;
 use crate::Agents;
-use crate::follows::Subject;
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     pub(in super::super) records: Arc<Listed>,
+    pub(in super::super) artwork: Arc<super::ServerArtwork>,
     pub(in super::super) observations: Arc<ObservationsListed>,
-    pub(in super::super) subagents: Arc<SessionsListed<Subagent>>,
-    pub(in super::super) proposals: Arc<SessionsListed<Proposal>>,
-    pub(in super::super) replies_heard: Arc<SessionsListed<ReplyHeard>>,
+    pub(in super::super) subagents: Arc<ChatsListed<Subagent>>,
+    pub(in super::super) proposals: Arc<ChatsListed<Proposal>>,
+    pub(in super::super) replies_heard: Arc<ChatsListed<ReplyHeard>>,
+    pub(in super::super) starts: Arc<HashMap<ChatId, Vec<protocol::client::related_records::Start>>>,
+    pub(in super::super) chat_references: Arc<HashMap<ChatId, Arc<Reference>>>,
+    pub(in super::super) directory: Option<Arc<Directory>>,
+    pub(in super::super) details: Arc<Details>,
+    pub(in crate::records) terminals: Arc<Terminals>,
+    pub(in crate::records) workspace_errors: Arc<WorkspaceErrors>,
     pub(in super::super) agents: Arc<Agents>,
-    pub(in super::super) open_questions: Arc<SessionsListed<OpenQuestion>>,
+    pub(in super::super) open_questions: Arc<ChatsListed<OpenQuestion>>,
     pub(in super::super) proposal_listings: Arc<HashMap<ProposalId, Arc<ProposalListing>>>,
 }
 
@@ -33,13 +42,6 @@ pub(in super::super) struct Listed {
     pub(super) projects: Vec<Project>,
     pub(super) repositories: Vec<Repository>,
     pub(super) project_at: HashMap<ProjectId, usize>,
-    pub(super) workspaces: Vec<Workspace>,
-    pub(super) starts: HashMap<SessionId, HashMap<ToolUseId, Subject>>,
-    pub(super) workspace_at: HashMap<WorkspaceId, (usize, Taken)>,
-    pub(super) sessions: HashMap<WorkspaceId, Group<Session>>,
-    pub(super) session_at: HashMap<SessionId, (WorkspaceId, usize)>,
-    pub(super) comments: HashMap<WorkspaceId, Group<DiffComment>>,
-    pub(super) terminals: HashMap<WorkspaceId, Group<Terminal>>,
     pub(super) accounts: HashMap<AccountId, Account>,
     pub(super) model_lists: HashMap<ModelListKey, ModelList>,
     pub(super) hub_settings: Option<HubSettings>,
@@ -74,23 +76,11 @@ impl<T> Group<T> {
 impl Listed {
     pub(in super::super) fn of<'a>(held: impl Iterator<Item = (&'a Record, Taken)>) -> Self {
         let mut listed = Listed::default();
-        let (mut workspaces, mut sessions, mut comments, mut terminals) =
-            (Vec::new(), HashMap::new(), HashMap::new(), HashMap::new());
-        for (record, taken) in held {
+        for (record, _) in held {
             match record {
                 Record::Provider(provider) => listed.providers.push(provider.clone()),
                 Record::Project(project) => listed.projects.push(project.clone()),
                 Record::Repository(repository) => listed.repositories.push(repository.clone()),
-                Record::Workspace(workspace) => workspaces.push((workspace.clone(), taken)),
-                Record::Session(session) => {
-                    listed.index_start(&session.started_by, || Subject::Chat(session.id.clone()));
-                    let its: &mut Vec<_> = sessions.entry(session.workspace_id.clone()).or_default();
-                    its.push((session.clone(), taken));
-                }
-                Record::Comment(comment) => {
-                    let its: &mut Vec<_> = comments.entry(comment.workspace_id.clone()).or_default();
-                    its.push((comment.clone(), taken));
-                }
                 Record::HubSettings(settings) => listed.hub_settings = Some(settings.clone()),
                 Record::Account(account) => {
                     listed.accounts.insert(account.id.clone(), account.clone());
@@ -103,11 +93,13 @@ impl Listed {
                 Record::GithubSignIn(sign_in) => listed.github.sign_in(sign_in),
                 Record::GithubApp(app) => listed.github.app(app),
                 Record::ToolServer(server) => listed.tool_servers.push(server.clone()),
-                Record::Terminal(terminal) => {
-                    let its: &mut Vec<_> = terminals.entry(terminal.workspace_id.clone()).or_default();
-                    its.push((terminal.clone(), taken));
-                }
-                Record::Subagent(_) | Record::Proposal(_) | Record::OpenQuestion(_) | Record::ReplyHeard(_) => {}
+                Record::Workspace(_)
+                | Record::Terminal(_)
+                | Record::Comment(_)
+                | Record::Subagent(_)
+                | Record::Proposal(_)
+                | Record::OpenQuestion(_)
+                | Record::ReplyHeard(_) => {}
             }
         }
         listed
@@ -117,33 +109,7 @@ impl Listed {
         listed.repositories.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
         listed.tool_servers.sort_by(ToolServer::by_name);
         listed.project_at = listed.projects.iter().enumerate().map(|(at, project)| (project.id.clone(), at)).collect();
-        listed.list_workspaces(workspaces);
-        listed.sessions = sessions.into_iter().map(|(id, its)| (id, Group::of(its, Session::oldest_first))).collect();
-        for (workspace, its) in &listed.sessions {
-            let at = its.items.iter().enumerate().map(|(at, session)| (session.id.clone(), (workspace.clone(), at)));
-            listed.session_at.extend(at);
-        }
-        listed.comments =
-            comments.into_iter().map(|(id, its)| (id, Group::of(its, DiffComment::oldest_first))).collect();
-        let first_opened_first = |a: &Terminal, b: &Terminal| (a.opened_at_ms, &a.id).cmp(&(b.opened_at_ms, &b.id));
-        listed.terminals = terminals.into_iter().map(|(id, its)| (id, Group::of(its, first_opened_first))).collect();
         listed
-    }
-
-    fn index_start(&mut self, by: &StartedBy, subject: impl FnOnce() -> Subject) {
-        if let StartedBy::Session { session_id, call: Some(call) } = by {
-            self.starts.entry(session_id.clone()).or_default().insert(call.clone(), subject());
-        }
-    }
-
-    fn list_workspaces(&mut self, mut workspaces: Vec<(Workspace, Taken)>) {
-        workspaces.sort_by(|(a, _), (b, _)| a.oldest_first(b));
-        for (at, (workspace, taken)) in workspaces.into_iter().enumerate() {
-            // Its first chat can report the same call. Index workspaces last so that call opens the workspace.
-            self.index_start(&workspace.started_by, || Subject::Workspace(workspace.id.clone()));
-            self.workspace_at.insert(workspace.id.clone(), (at, taken));
-            self.workspaces.push(workspace);
-        }
     }
 }
 
@@ -184,38 +150,18 @@ impl Snapshot {
         self.records.project_at.get(id).map(|&at| &self.records.projects[at])
     }
 
-    /// Oldest first, archived ones included.
-    pub fn workspaces(&self) -> &[Workspace] {
-        &self.records.workspaces
-    }
-
-    pub fn workspace(&self, id: &WorkspaceId) -> Option<&Workspace> {
-        self.records.workspace_at.get(id).map(|&(at, _)| &self.records.workspaces[at])
-    }
-
-    /// Oldest first, closed ones included.
-    pub fn sessions(&self, workspace: &WorkspaceId) -> &[Session] {
-        self.records.sessions.get(workspace).map_or(&[], |its| &its.items)
-    }
-
-    pub fn session(&self, id: &SessionId) -> Option<&Session> {
-        let (workspace, at) = self.records.session_at.get(id)?;
-        self.records.sessions.get(workspace).map(|its| &its.items[*at])
-    }
-
-    /// In no order.
-    pub fn every_session(&self) -> impl Iterator<Item = &Session> {
-        self.records.sessions.values().flat_map(|its| &its.items)
-    }
-
     /// Oldest first.
     pub fn comments(&self, workspace: &WorkspaceId) -> &[DiffComment] {
-        self.records.comments.get(workspace).map_or(&[], |its| &its.items)
+        self.workspace_detail(workspace).map_or(&[], |detail| &detail.comments)
+    }
+
+    pub fn terminals_loaded(&self, id: &WorkspaceId) -> bool {
+        self.terminals.contains_key(id)
     }
 
     /// In the order they opened.
     pub fn terminals(&self, workspace: &WorkspaceId) -> &[Terminal] {
-        self.records.terminals.get(workspace).map_or(&[], |its| &its.items)
+        self.terminals.get(workspace).map_or(&[], |list| &list.terminals)
     }
 
     /// `None` until it's arrived.
@@ -238,36 +184,36 @@ impl Snapshot {
         self.records.new_workspace_draft.as_ref()
     }
 
-    /// In the order they started, or last started again, once a followed session's subscription has listed them.
-    pub fn subagents(&self, session: &SessionId) -> &[Arc<Subagent>] {
-        self.subagents.of_session(session)
+    /// In the order they started, or last started again, once a followed chat's subscription has listed them.
+    pub fn subagents(&self, chat: &ChatId) -> &[Arc<Subagent>] {
+        self.subagents.of_chat(chat)
     }
 
-    pub fn subagent(&self, session: &SessionId, subagent: &SubagentId) -> Option<&Arc<Subagent>> {
-        self.subagents.find(session, subagent)
+    pub fn subagent(&self, chat: &ChatId, subagent: &SubagentId) -> Option<&Arc<Subagent>> {
+        self.subagents.find(chat, subagent)
     }
 
-    /// In the order they were made, once a followed session's subscription has listed them.
-    pub fn proposals(&self, session: &SessionId) -> &[Arc<Proposal>] {
-        self.proposals.of_session(session)
+    /// In the order they were made, once a followed chat's subscription has listed them.
+    pub fn proposals(&self, chat: &ChatId) -> &[Arc<Proposal>] {
+        self.proposals.of_chat(chat)
     }
 
-    pub fn proposal(&self, session: &SessionId, proposal: &ProposalId) -> Option<&Arc<Proposal>> {
-        self.proposals.find(session, proposal)
+    pub fn proposal(&self, chat: &ChatId, proposal: &ProposalId) -> Option<&Arc<Proposal>> {
+        self.proposals.find(chat, proposal)
     }
 
-    /// How `message`'s reply ended for the person hearing it, once a followed session's subscription has listed them.
+    /// How `message`'s reply ended for the person hearing it, once a followed chat's subscription has listed them.
     /// `None` for a reply that wasn't read out, or hasn't ended.
-    pub fn reply_heard(&self, session: &SessionId, message: &MessageId) -> Option<&Arc<ReplyHeard>> {
-        self.replies_heard.find(session, message)
+    pub fn reply_heard(&self, chat: &ChatId, message: &MessageId) -> Option<&Arc<ReplyHeard>> {
+        self.replies_heard.find(chat, message)
     }
 
-    pub fn open_questions(&self, session: &SessionId) -> &[Arc<OpenQuestion>] {
-        self.open_questions.of_session(session)
+    pub fn open_questions(&self, chat: &ChatId) -> &[Arc<OpenQuestion>] {
+        self.open_questions.of_chat(chat)
     }
 
-    pub fn replies_heard(&self, session: &SessionId) -> &[Arc<ReplyHeard>] {
-        self.replies_heard.of_session(session)
+    pub fn replies_heard(&self, chat: &ChatId) -> &[Arc<ReplyHeard>] {
+        self.replies_heard.of_chat(chat)
     }
 
     pub fn changes_since<'a>(&'a self, earlier: &'a Snapshot) -> Changes<'a> {
@@ -290,6 +236,12 @@ impl Changes<'_> {
             || !Arc::ptr_eq(&self.now.proposal_listings, &self.then.proposal_listings)
             || !Arc::ptr_eq(&self.now.open_questions, &self.then.open_questions)
             || !Arc::ptr_eq(&self.now.replies_heard, &self.then.replies_heard)
+            || !Arc::ptr_eq(&self.now.starts, &self.then.starts)
+            || !Arc::ptr_eq(&self.now.chat_references, &self.then.chat_references)
+            || !Arc::ptr_eq(&self.now.terminals, &self.then.terminals)
+            || self.workspaces()
+            || !Arc::ptr_eq(&self.now.details, &self.then.details)
+            || !Arc::ptr_eq(&self.now.workspace_errors, &self.then.workspace_errors)
             || self.agents()
     }
 
@@ -299,67 +251,76 @@ impl Changes<'_> {
     }
 
     pub fn workspace(&self, id: &WorkspaceId) -> bool {
-        let taken = |snapshot: &Snapshot| snapshot.records.workspace_at.get(id).map(|&(_, taken)| taken);
-        taken(self.now) != taken(self.then)
+        self.now.workspace(id) != self.then.workspace(id)
+            || self.now.workspace_detail(id).map(|d| d.rev) != self.then.workspace_detail(id).map(|d| d.rev)
+            || self.now.workspace_missing(id) != self.then.workspace_missing(id)
+            || self.now.workspace_detail_error(id) != self.then.workspace_detail_error(id)
     }
 
-    pub fn sessions(&self, workspace: &WorkspaceId) -> bool {
-        let copies = |snapshot: &Snapshot| snapshot.records.sessions.get(workspace).map(|its| its.copies);
-        copies(self.now) != copies(self.then)
+    pub fn workspaces(&self) -> bool {
+        self.now.directory.as_ref().map(Arc::as_ptr) != self.then.directory.as_ref().map(Arc::as_ptr)
+    }
+
+    pub(super) fn detail_changed(&self, id: &WorkspaceId) -> bool {
+        self.now.details.get(id).and_then(Option::as_ref).map(Arc::as_ptr)
+            != self.then.details.get(id).and_then(Option::as_ref).map(Arc::as_ptr)
     }
 
     pub fn comments(&self, workspace: &WorkspaceId) -> bool {
-        let copies = |snapshot: &Snapshot| snapshot.records.comments.get(workspace).map(|its| its.copies);
-        copies(self.now) != copies(self.then)
+        self.detail_changed(workspace) && self.now.comments(workspace) != self.then.comments(workspace)
     }
 
     pub fn terminals(&self, workspace: &WorkspaceId) -> bool {
-        let copies = |snapshot: &Snapshot| snapshot.records.terminals.get(workspace).map(|its| its.copies);
-        copies(self.now) != copies(self.then)
+        self.now.terminals.get(workspace) != self.then.terminals.get(workspace)
+            || self.now.terminals_error(workspace) != self.then.terminals_error(workspace)
     }
 
-    pub fn subagents(&self, session: &SessionId) -> bool {
-        self.now.subagents.copies(session) != self.then.subagents.copies(session)
+    pub fn subagents(&self, chat: &ChatId) -> bool {
+        self.now.subagents.copies(chat) != self.then.subagents.copies(chat)
     }
 
-    pub fn proposals(&self, session: &SessionId) -> bool {
-        self.now.proposals.copies(session) != self.then.proposals.copies(session)
+    pub fn proposals(&self, chat: &ChatId) -> bool {
+        self.now.proposals.copies(chat) != self.then.proposals.copies(chat)
     }
 
-    pub fn open_questions(&self, session: &SessionId) -> bool {
-        self.now.open_questions.copies(session) != self.then.open_questions.copies(session)
+    pub fn open_questions(&self, chat: &ChatId) -> bool {
+        self.now.open_questions.copies(chat) != self.then.open_questions.copies(chat)
     }
 
-    pub fn replies_heard(&self, session: &SessionId) -> bool {
-        self.now.replies_heard.copies(session) != self.then.replies_heard.copies(session)
+    pub fn replies_heard(&self, chat: &ChatId) -> bool {
+        self.now.replies_heard.copies(chat) != self.then.replies_heard.copies(chat)
     }
 }
 
-/// It's only made for a workspace the snapshot has, so it always has its record.
 #[derive(Clone, Debug)]
 pub struct InWorkspace {
     pub(super) all: Snapshot,
-    pub(super) at: usize,
+    row: Arc<WorkspaceRow>,
 }
 
 impl Snapshot {
+    /// A hidden view keeps its own records without pinning the entire workspace list at every visit.
+    pub fn release_directory(&mut self) {
+        self.directory = None;
+    }
+
     pub fn in_workspace(&self, id: &WorkspaceId) -> Option<InWorkspace> {
-        let &(at, _) = self.records.workspace_at.get(id)?;
-        Some(InWorkspace { all: self.clone(), at })
+        Some(self.showing_workspace(self.directory.as_ref()?.row(id)?.clone()))
+    }
+
+    /// The creation reply can open a pane before its row arrives. Only the list changes the directory.
+    pub fn showing_workspace(&self, row: Arc<WorkspaceRow>) -> InWorkspace {
+        InWorkspace { all: self.clone(), row }
     }
 }
 
 impl InWorkspace {
-    pub fn workspace(&self) -> &Workspace {
-        &self.all.records.workspaces[self.at]
+    pub fn release_directory(&mut self) {
+        self.all.release_directory();
     }
 
-    pub fn sessions(&self) -> &[Session] {
-        self.all.sessions(&self.workspace().id)
-    }
-
-    pub fn session(&self, id: &SessionId) -> Option<&Session> {
-        self.all.session(id).filter(|session| session.workspace_id == self.workspace().id)
+    pub fn workspace(&self) -> &WorkspaceRow {
+        &self.row
     }
 
     /// The project's permissions only predict pushes on workers that use its login.

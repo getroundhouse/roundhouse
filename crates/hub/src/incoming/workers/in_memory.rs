@@ -30,7 +30,7 @@ impl InMemoryDial {
     }
 
     /// Admits a worker as a hub does one that dials over the network. `ticket` is the one its provider was started
-    /// with. `transport` is negotiated for Worker 7 with the hub as the responder, and its peer is what the worker is
+    /// with. `transport` is negotiated for Worker 8 with the hub as the responder, and its peer is what the worker is
     /// known by, so it has to be the same each time that worker dials. It closes if the hub refuses it.
     pub fn dial(&self, ticket: &WorkerTicket, transport: impl Duplex) {
         let Some(hub) = self.hub.get().and_then(Weak::upgrade) else { return transport.close() };
@@ -44,7 +44,7 @@ impl InMemoryDial {
         let worker = String::from_utf8_lossy(&transport.peer()).into_owned();
         tokio::spawn(async move {
             match hub.admit_worker_on(worker, secret, Connection::builder(transport)).await {
-                Ok(Some(link)) => hub.accept_worker_v7(link),
+                Ok(Some(link)) => hub.accept_worker_v8(link),
                 Ok(None) => {}
                 Err(e) => warn!(name: "dialed.failed", error = e.message, "Couldn't admit an in-memory worker"),
             }

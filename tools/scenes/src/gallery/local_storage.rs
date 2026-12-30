@@ -5,7 +5,6 @@ use super::screens::FOCUS;
 use super::steps::{Screen, Step};
 use super::worlds::providers_project_account;
 
-const SEVEN: Step = Step::ClientSeven;
 const SELECT: Step = Step::Select(FOCUS);
 const STUDIO: Step = Step::OnAPairedHub("Mac Studio");
 const OPEN: Step = Step::OpenSettings;
@@ -22,23 +21,18 @@ const fn local(name: &'static str, frame: Frame, steps: &'static [Step]) -> Scre
 }
 
 pub(super) const SCREENS: &[Screen] = &[
-    local("settings-storage-default", Frame::Layout, &[SEVEN, SELECT, OPEN, PROVIDERS, LOCAL, READY]),
-    local("settings-storage-browse", Frame::Dialog, &[SEVEN, SELECT, OPEN, PROVIDERS, LOCAL, READY, EDIT, DRIVE]),
-    local(
-        "settings-storage-paired",
-        Frame::Dialog,
-        &[SEVEN, SELECT, STUDIO, OPEN, PROVIDERS, LOCAL, READY, EDIT, DRIVE],
-    ),
+    local("settings-storage-default", Frame::Layout, &[SELECT, OPEN, PROVIDERS, LOCAL, READY]),
+    local("settings-storage-browse", Frame::Dialog, &[SELECT, OPEN, PROVIDERS, LOCAL, READY, EDIT, DRIVE]),
+    local("settings-storage-paired", Frame::Dialog, &[SELECT, STUDIO, OPEN, PROVIDERS, LOCAL, READY, EDIT, DRIVE]),
     local(
         "settings-storage",
         Frame::Layout,
-        &[SEVEN, SELECT, STUDIO, OPEN, PROVIDERS, LOCAL, READY, EDIT, DRIVE, SAVE, SAVED],
+        &[SELECT, STUDIO, OPEN, PROVIDERS, LOCAL, READY, EDIT, DRIVE, SAVE, SAVED],
     ),
     local(
         "settings-storage-narrow",
         Frame::Layout,
         &[
-            SEVEN,
             SELECT,
             OPEN,
             PROVIDERS,

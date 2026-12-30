@@ -4,10 +4,10 @@
 
 ## When commands can change the same state
 
-**Choose the smallest owner that can order the decisions.** The [hub](../../crates/hub/src/scheduling/owner.rs) schedules each chat in one task. The [worker](../../crates/worker-session/src/session/owner.rs) runs its agent in another. An [archive](../../crates/hub/src/lifecycle/decision.rs) closes admission across chats, so the workspace owns that decision.
+**Choose the smallest owner that can order the decisions.** The [hub](../../crates/hub/src/scheduling/owner.rs) schedules each chat in one task. The [worker](../../crates/worker-execution/src/execution/owner.rs) runs its agent in another. An [archive](../../crates/hub/src/lifecycle/decision.rs) closes admission across chats, so the workspace owns that decision.
 
 - **Separate the [decision](../principles/state.md#make-state-transitions-explicit) from the wait.** Decide synchronously. Use the same facts to choose the next action and [explain the wait](../../crates/hub-scheduling/src/view.rs). Check admission in the transaction that authorizes the action. Publish after commit. Discard tentative state on failure.
-- **Keep the owner responsive.** A [prompt handoff](../../crates/protocol/src/worker/sessions/service.rs) can wait for approval. Let the answer and Stop through while it waits. Acknowledge admission promptly and report the outcome separately.
+- **Keep the owner responsive.** A [prompt handoff](../../crates/protocol/src/worker/executions/service.rs) can wait for approval. Let the answer and Stop through while it waits. Acknowledge admission promptly and report the outcome separately.
 - **Check which attempt a result belongs to.** Tag slow work with its run or attempt. An old [setup result](../../crates/hub/src/lifecycle/tests.rs) must leave a newer attempt alone.
 
 ## Choose an owner

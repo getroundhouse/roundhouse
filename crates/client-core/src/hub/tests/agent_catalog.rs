@@ -24,6 +24,13 @@ impl rrpc::Link for CatalogPeer {
     fn exchange(&self, request: rrpc::Request) -> Task<'_, Opening> {
         let send = self.0.clone();
         Box::pin(async move {
+            if request.method.name == "Workspaces.list" {
+                return Ok(Opening::Accepted {
+                    initial: rrpc::encode(protocol::client::chat_lists::WorkspaceIndex::default())?,
+                    through: 1,
+                    next: Some(Box::new(Idle)),
+                });
+            }
             let (respond, response) = flume::bounded(1);
             let next = request.watching.then(|| Box::new(Idle) as Box<dyn Incoming>);
             send.send(Query { request, respond }).unwrap();

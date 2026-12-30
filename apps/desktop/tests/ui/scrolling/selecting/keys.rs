@@ -2,7 +2,7 @@
 //! does, and that the chat and its blocks scroll to the end.
 
 use gpui_kit::{AppContext as _, ElementId, TestAppContext, point, px};
-use protocol::model::SessionStatus;
+use test_hub::Turn;
 use test_hub::events::text;
 
 use super::super::{A_FRAME, turns};
@@ -217,7 +217,7 @@ fn option_shift_up_and_down_move_the_end_to_the_start_of_a_prompt(cx: &mut TestA
         ("Keep the ledger.".to_owned(), vec![text("first", long.trim_end())]),
         ("And the rest.".to_owned(), vec![text("second", "Reply short.")]),
     ]);
-    let (hub, _) = one_chat(SessionStatus::Idle, events);
+    let (hub, _) = one_chat(Turn::Idle, events);
     let outline = waiting::Gate::closed();
     let held = outline.clone();
     let connect = hub.connector_allowing(move |request| {

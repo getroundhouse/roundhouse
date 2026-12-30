@@ -64,7 +64,7 @@ impl Hub {
         }
         let of = WaitKey {
             workspace_id: follow.workspace_id.clone(),
-            session_id: follow.session_id.clone(),
+            chat_id: follow.chat_id.clone(),
             wait: follow.id.clone(),
         };
         if let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &mut follow.of
@@ -119,9 +119,5 @@ impl Hub {
 }
 
 fn key_of(follow: &Follow) -> WaitKey {
-    WaitKey {
-        workspace_id: follow.workspace_id.clone(),
-        session_id: follow.session_id.clone(),
-        wait: follow.id.clone(),
-    }
+    WaitKey { workspace_id: follow.workspace_id.clone(), chat_id: follow.chat_id.clone(), wait: follow.id.clone() }
 }

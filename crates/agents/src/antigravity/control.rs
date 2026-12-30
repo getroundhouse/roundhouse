@@ -6,11 +6,11 @@ use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::calls::Call;
 use protocol::capability::{Control, settings};
 use protocol::event::{EventBody, NoticeLevel, TurnOutcome};
-use protocol::model::{AgentSessionId, ModelName};
+use protocol::model::{AgentConversationId, ModelName};
 use serde_json::{Value, json};
 
 use super::running::{AntigravityProcess, Shared, effort_str, ensure_sign_in_offers_model};
-use super::state::{Conversation, Ending, PromptOrigin};
+use super::state::{Conversation, Ending, PromptOrigin, Turn};
 use super::swap::ensure_mode_process;
 use super::{approvals, launch, notifications, turn};
 use crate::{AgentError, AgentProcess, acp, unattended};
@@ -40,12 +40,7 @@ impl AgentProcess for AntigravityProcess {
             return Err(AgentError::UnknownRequest("Antigravity does not support that control".into()));
         }
         let (shared, control) = (self.shared.clone(), control.clone());
-        unattended::whole(async move {
-            let answered = asked(&shared, &control).await;
-            super::execution::report(&shared).await;
-            answered
-        })
-        .await
+        unattended::whole(async move { asked(&shared, &control).await }).await
     }
 
     async fn hand_off(&self, handoff: &crate::Handoff) -> Result<(), crate::NotHandedOff> {
@@ -73,7 +68,11 @@ async fn asked(shared: &Arc<Shared>, control: &Control) -> Result<(), AgentError
             nothing_scheduled(shared)
         }
         Control::Decide { approval, decision } => approvals::decide(shared, approval, decision).await,
-        Control::Change(settings) => change(shared, settings).await,
+        Control::Change(settings) => {
+            change(shared, settings).await?;
+            super::execution::report(shared).await;
+            Ok(())
+        }
         // Antigravity reads nothing to keep, which its claims say, so none is sent.
         Control::Compact { asked, .. } => super::compact::request(shared, *asked).await,
         Control::Note { .. }
@@ -113,11 +112,11 @@ pub(super) async fn send_prompt_rpc(shared: &Arc<Shared>, blocks: Vec<Value>) ->
     let ((session_id, rpc_id), _) = between_endings(shared, |state| {
         let session_id = state.session_id.clone().ok_or(AgentError::Exited)?;
         let rpc_id = rpc.next_id();
-        state.turn_shown = true;
         state.send(rpc_id, PromptOrigin::Ours);
         Ok((session_id, rpc_id))
     })
     .await?;
+    super::execution::report(shared).await;
     write_prompt(shared, &rpc, rpc_id, &session_id, blocks).await;
     Ok(())
 }
@@ -126,7 +125,7 @@ pub(super) async fn write_prompt(
     shared: &Shared,
     rpc: &crate::jsonrpc::Rpc,
     rpc_id: u64,
-    session_id: &AgentSessionId,
+    session_id: &AgentConversationId,
     blocks: Vec<Value>,
 ) {
     let params = json!({ "sessionId": session_id, "prompt": blocks });
@@ -251,7 +250,7 @@ async fn swap_idle_settings(
 
 async fn rollback_config(
     shared: &Shared,
-    session_id: &AgentSessionId,
+    session_id: &AgentConversationId,
     model: Option<&ModelName>,
     effort: Option<settings::Effort>,
 ) {
@@ -278,7 +277,7 @@ async fn rollback_config(
 
 async fn apply_effort(
     shared: &Shared,
-    session_id: &AgentSessionId,
+    session_id: &AgentConversationId,
     effort: settings::Effort,
     level: Option<&str>,
     explicit: bool,
@@ -315,39 +314,38 @@ async fn apply_effort(
 
 pub(super) async fn cancel_turn(shared: &Arc<Shared>) -> Result<(), AgentError> {
     let (open, before) = between_endings(shared, |state| {
-        let active_idle = state.idle_own_turn == super::wakeup::IdleOwnTurn::Active;
-        if state.prompts.is_empty() && state.ending == Ending::Not && state.waiting.is_empty() && !active_idle {
+        if !state.in_turn() {
             return Ok(None);
         }
         let has_prompts = !state.prompts.is_empty();
-        state.cancelling = has_prompts || active_idle;
-        Ok(Some((state.session_id.clone(), has_prompts, active_idle)))
+        if has_prompts {
+            state.cancelling = true;
+        } else {
+            state.ending = Ending::Recording;
+        }
+        Ok(Some((state.session_id.clone(), has_prompts, state.turn == Turn::Wakeup)))
     })
     .await?;
     let Some((session_id, has_prompts, active_idle)) = open else { return Ok(()) };
     // Waits on a count, and the turn may have ended already, which `wait_for` sees in the count before it waits.
     let mut done = shared.turn_done.subscribe();
+    super::execution::report(shared).await;
     approvals::cancel_native_waiters(shared).await;
+    if (has_prompts || active_idle)
+        && let Some(session_id) = session_id
+        && let Err(error) = shared.rpc().notify("session/cancel", json!({ "sessionId": session_id })).await
+    {
+        shared.run.stop().await;
+        return Err(error);
+    }
     if !has_prompts {
         if active_idle {
-            if let Some(session_id) = session_id {
-                let _ = shared.rpc().notify("session/cancel", json!({ "sessionId": session_id })).await;
-            }
             advance_transcript_floor(shared).await;
-            let mut state = shared.state.lock();
-            state.idle_own_turn = super::wakeup::IdleOwnTurn::None;
-            state.cancelling = false;
         }
         notifications::flush_streams(shared).await;
         turn::settle_turn(shared).await;
         turn::record_end(shared, TurnOutcome::Cancelled, None, None, None).await;
         return Ok(());
-    }
-    if let Some(session_id) = session_id
-        && let Err(error) = shared.rpc().notify("session/cancel", json!({ "sessionId": session_id })).await
-    {
-        shared.run.stop().await;
-        return Err(error);
     }
     if tokio::time::timeout(END_WAIT, done.wait_for(|count| *count > before)).await.is_err() {
         shared.run.stop().await;

@@ -1,7 +1,7 @@
 //! How what names a subagent is written, which stays as it was stored, whatever the field is called in Rust.
 
 use protocol::event::EventBody;
-use protocol::model::{RecordKey, Rev, Seq, SessionId, Subagent, SubagentId};
+use protocol::model::{ChatId, RecordKey, Rev, Seq, Subagent, SubagentId};
 use protocol::tail::{StreamDelta, Tail};
 use protocol::{fixtures, frame};
 
@@ -104,7 +104,7 @@ fn a_request_names_the_subagent_that_asks() {
 
 #[test]
 fn a_subagents_record_key_names_it_as_it_was_first_sent() {
-    let key = RecordKey::Subagent { session_id: SessionId::from("s"), subagent: SubagentId::from("task_1") };
+    let key = RecordKey::Subagent { chat_id: ChatId::from("s"), subagent: SubagentId::from("task_1") };
     let sent = r#"{"kind":"subagent","session_id":"s","call":"task_1"}"#;
 
     assert_eq!(serde_json::to_string(&key).unwrap(), sent);

@@ -7,7 +7,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::computer::CommandToolName;
 use protocol::event::diagnostic::LoginError;
 use protocol::mcp;
-use protocol::model::{AskKey, SessionId};
+use protocol::model::{AskKey, ChatId};
 use protocol::worker::agent_calls::{ANSWER_WITHIN, BROWSER_WITHIN};
 use protocol::worker::aws::{SIGN_WITHIN, SignedForAws};
 use protocol::worker::{
@@ -19,13 +19,13 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::super::Caller;
-use crate::HubLinkV7;
+use crate::HubLinkV8;
 
 /// What the worker and its running agents ask of whichever hub is connected.
 pub(crate) struct HubCalls {
     /// `None` between connections.
-    links: watch::Receiver<Option<HubLinkV7>>,
-    forwarded: Mutex<HashMap<(SessionId, AskKey), Forwarded>>,
+    links: watch::Receiver<Option<HubLinkV8>>,
+    forwarded: Mutex<HashMap<(ChatId, AskKey), Forwarded>>,
 }
 
 /// The hub can request files until it answers the tool call.
@@ -56,22 +56,22 @@ impl From<Unheard> for ApiError {
 type Heard<T> = Result<Result<T, ApiError>, Unheard>;
 
 impl HubCalls {
-    pub(crate) fn new(links: watch::Receiver<Option<HubLinkV7>>) -> Self {
+    pub(crate) fn new(links: watch::Receiver<Option<HubLinkV8>>) -> Self {
         Self { links, forwarded: Mutex::default() }
     }
 
     /// The connection an action has to keep from the moment it's asked for, if there's one.
-    pub(in crate::tools) fn link(&self) -> Option<HubLinkV7> {
-        self.links.borrow().clone().filter(HubLinkV7::is_current)
+    pub(in crate::tools) fn link(&self) -> Option<HubLinkV8> {
+        self.links.borrow().clone().filter(HubLinkV8::is_current)
     }
 
     pub(in crate::tools) async fn forward(&self, caller: &Caller, request: ForwardMcp) -> Heard<mcp::Response> {
-        let call = |link: &HubLinkV7| link.calls.forward_mcp(caller.session_id.clone(), caller.run, request.clone());
+        let call = |link: &HubLinkV8| link.calls.forward_mcp(caller.chat_id.clone(), caller.run, request.clone());
         if request.calls(CommandToolName::Run.name()) {
             return self.once(ANSWER_WITHIN, call).await;
         }
 
-        let key = (caller.session_id.clone(), request.key.clone());
+        let key = (caller.chat_id.clone(), request.key.clone());
         let forwarded = Forwarded { worktree: caller.worktree.clone(), reading: false };
         self.forwarded.lock().insert(key.clone(), forwarded);
         let pending = Forget { calls: self, key };
@@ -94,13 +94,13 @@ impl HubCalls {
     /// Only a call that's still outstanding can have its files read. A new run may already have replaced its caller.
     pub(in crate::tools) fn worktree_for(&self, request: &ReadToolFiles) -> Option<PathBuf> {
         let mut calls = self.forwarded.lock();
-        let forwarded = calls.get_mut(&(request.session_id.clone(), request.key.clone()))?;
+        let forwarded = calls.get_mut(&(request.chat_id.clone(), request.key.clone()))?;
         forwarded.reading = true;
         Some(forwarded.worktree.clone())
     }
 
     pub(in crate::tools) async fn use_browser(&self, caller: &Caller, request: UseBrowser) -> Heard<BrowserAnswer> {
-        let call = |link: &HubLinkV7| link.calls.use_browser(caller.session_id.clone(), caller.run, request.clone());
+        let call = |link: &HubLinkV8| link.calls.use_browser(caller.chat_id.clone(), caller.run, request.clone());
         if request.tool.changes() {
             self.once(BROWSER_WITHIN, call).await
         } else {
@@ -112,7 +112,7 @@ impl HubCalls {
     async fn once<T: Message>(
         &self,
         within: Duration,
-        call: impl FnOnce(&HubLinkV7) -> Command<Result<T, ApiError>>,
+        call: impl FnOnce(&HubLinkV8) -> Command<Result<T, ApiError>>,
     ) -> Heard<T> {
         let link = self.link().ok_or(Unheard::Gone)?;
         let command = call(&link).until((Instant::now() + within).into_std());
@@ -128,8 +128,7 @@ impl HubCalls {
         caller: &Caller,
         request: RenewToolServer,
     ) -> Result<ProxiedServer, ApiError> {
-        let call =
-            |link: &HubLinkV7| link.calls.renew_tool_server(caller.session_id.clone(), caller.run, request.clone());
+        let call = |link: &HubLinkV8| link.calls.renew_tool_server(caller.chat_id.clone(), caller.run, request.clone());
         self.within(ANSWER_WITHIN, call).await?
     }
 
@@ -139,16 +138,16 @@ impl HubCalls {
         request: AskForToolAccess,
     ) -> Result<ToolAccess, ApiError> {
         let call =
-            |link: &HubLinkV7| link.calls.ask_for_tool_access(caller.session_id.clone(), caller.run, request.clone());
+            |link: &HubLinkV8| link.calls.ask_for_tool_access(caller.chat_id.clone(), caller.run, request.clone());
         self.within(ANSWER_WITHIN, call).await?
     }
 
     pub(crate) async fn renew_login(
         &self,
-        chat: &SessionId,
+        chat: &ChatId,
         request: RenewAgentLogin,
     ) -> Result<RenewedLogin, LoginError> {
-        let call = |link: &HubLinkV7| link.calls.renew_agent_login(chat.clone(), request.clone());
+        let call = |link: &HubLinkV8| link.calls.renew_agent_login(chat.clone(), request.clone());
         match self.within(ANSWER_WITHIN, call).await {
             Ok(Ok(login)) => Ok(login),
             Ok(Err(error)) if is_about_the_account(error.code) => Err(LoginError::Account),
@@ -166,7 +165,7 @@ impl HubCalls {
     async fn within<T: Message, Owner: Send + 'static>(
         &self,
         within: Duration,
-        call: impl Fn(&HubLinkV7) -> Call<Result<T, ApiError>, Owner>,
+        call: impl Fn(&HubLinkV8) -> Call<Result<T, ApiError>, Owner>,
     ) -> Heard<T> {
         let answered = self.answered(Instant::now() + within, call);
         tokio::time::timeout(within, answered).await.unwrap_or(Err(Unheard::Late(within)))
@@ -176,11 +175,11 @@ impl HubCalls {
     async fn answered<T: Message, Owner: Send + 'static>(
         &self,
         deadline: Instant,
-        call: impl Fn(&HubLinkV7) -> Call<Result<T, ApiError>, Owner>,
+        call: impl Fn(&HubLinkV8) -> Call<Result<T, ApiError>, Owner>,
     ) -> Heard<T> {
         let mut links = self.links.clone();
         loop {
-            let link = links.wait_for(|link| link.as_ref().is_some_and(HubLinkV7::is_current)).await;
+            let link = links.wait_for(|link| link.as_ref().is_some_and(HubLinkV8::is_current)).await;
             let link = link.map_err(|_| Unheard::Gone)?.clone().ok_or(Unheard::Gone)?;
             match call(&link).until(deadline.into_std()).await {
                 Ok(answer) => return Ok(answer),
@@ -198,7 +197,7 @@ fn is_about_the_account(code: ErrorCode) -> bool {
 /// However the call ends, including when its agent stops waiting.
 struct Forget<'a> {
     calls: &'a HubCalls,
-    key: (SessionId, AskKey),
+    key: (ChatId, AskKey),
 }
 
 impl Drop for Forget<'_> {

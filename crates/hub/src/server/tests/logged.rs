@@ -11,17 +11,11 @@ async fn what_a_request_logs_says_which_it_is() {
     let hub = hub_in(dir.path());
     let mut connection = Connection::greeted(&hub, CLIENT_PROTOCOL_VERSION).await;
     let database = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
-    database.execute_batch("ALTER TABLE chats RENAME TO no_chats").unwrap();
+    database.execute_batch("ALTER TABLE diff_comments RENAME TO no_comments").unwrap();
     let logs = Logs::capture();
 
-    let request = protocol::client::log::SessionRead {
-        id: "s".into(),
-        from_seq: protocol::model::Seq::FIRST,
-        limit: 1,
-        max_bytes: None,
-        include_raw: false,
-    };
-    let outcome = connection.reply(7, &ClientRequest::SessionRead(request)).await;
+    let request = protocol::client::comments::CommentDelete { id: "missing".into() };
+    let outcome = connection.reply(7, &ClientRequest::CommentDelete(request)).await;
 
     assert!(matches!(outcome, ReplyOutcome::Error(_)), "{outcome:?}");
     let failed: Vec<_> = logs.events().into_iter().filter(|event| event["event"] == "database.failed").collect();

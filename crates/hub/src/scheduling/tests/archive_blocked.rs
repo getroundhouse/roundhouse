@@ -3,7 +3,7 @@
 use protocol::event::{AgentTask, TaskKind};
 use protocol::fixtures;
 use protocol::model::{Follow, FollowOf, FollowUntil, PullRequestFollow, ToldBy, WorkspaceStatus};
-use protocol::worker::sessions::{Execution, WorkerEvent};
+use protocol::worker::executions::{Execution, WorkerEvent};
 
 use super::bench::{Bench, running};
 use crate::store::{ArchiveAfterTurn, StoreError};
@@ -17,14 +17,14 @@ fn runs(bench: &Bench, chat: &str, execution: Execution) {
 
 fn proposes(bench: &Bench) {
     let mut proposal = fixtures::proposal("decision");
-    (proposal.session_id, proposal.workspace_id) = ("s".into(), "w".into());
+    (proposal.chat_id, proposal.workspace_id) = ("s".into(), "w".into());
     bench.store.insert_proposal(&proposal, &"ask".into()).unwrap();
 }
 
 fn follows(bench: &Bench) {
     let follow = Follow {
         id: "merge".into(),
-        session_id: "s".into(),
+        chat_id: "s".into(),
         workspace_id: "w".into(),
         call: Some("follow".into()),
         started_at_ms: 1,

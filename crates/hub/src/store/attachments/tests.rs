@@ -3,7 +3,7 @@ use protocol::event::EventBody;
 use protocol::model::AttachmentId;
 use protocol::prompt::{Prompt, PromptFrom};
 
-use super::super::tests::{idle_session, store_with_session};
+use super::super::tests::{new_chat, store_with_chat};
 use super::*;
 
 fn log_file(id: &str, name: &str) -> Attachment {
@@ -13,23 +13,23 @@ fn log_file(id: &str, name: &str) -> Attachment {
 #[test]
 fn an_attachment_keeps_what_it_was_given() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let session = SessionId::from("s");
+    let store = store_with_chat(dir.path());
+    let chat = ChatId::from("s");
 
-    let added = store.add_attachment(&session, &log_file("a1", "build.log"), AddedBy::Client).unwrap();
+    let added = store.add_attachment(&chat, &log_file("a1", "build.log"), AddedBy::Client).unwrap();
 
     assert_eq!(added, log_file("a1", "build.log"));
-    assert_eq!(store.attachment(&session, &"a1".into()).unwrap(), Some(added));
+    assert_eq!(store.attachment(&chat, &"a1".into()).unwrap(), Some(added));
 }
 
 #[test]
 fn adding_the_same_id_again_keeps_the_first() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let session = SessionId::from("s");
-    store.add_attachment(&session, &log_file("a1", "build.log"), AddedBy::Client).unwrap();
+    let store = store_with_chat(dir.path());
+    let chat = ChatId::from("s");
+    store.add_attachment(&chat, &log_file("a1", "build.log"), AddedBy::Client).unwrap();
 
-    let again = store.add_attachment(&session, &log_file("a1", "other.log"), AddedBy::Client).unwrap();
+    let again = store.add_attachment(&chat, &log_file("a1", "other.log"), AddedBy::Client).unwrap();
 
     assert_eq!(again.name, "build.log");
 }
@@ -37,22 +37,22 @@ fn adding_the_same_id_again_keeps_the_first() {
 #[test]
 fn attachments_come_back_in_the_order_asked_and_a_missing_one_fails() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let session = SessionId::from("s");
-    store.add_attachment(&session, &log_file("a1", "one.log"), AddedBy::Client).unwrap();
-    store.add_attachment(&session, &log_file("a2", "two.log"), AddedBy::Client).unwrap();
+    let store = store_with_chat(dir.path());
+    let chat = ChatId::from("s");
+    store.add_attachment(&chat, &log_file("a1", "one.log"), AddedBy::Client).unwrap();
+    store.add_attachment(&chat, &log_file("a2", "two.log"), AddedBy::Client).unwrap();
 
-    let found = store.attachments(&session, &["a2".into(), "a1".into()]).unwrap();
-    let missing = store.attachments(&session, &["a1".into(), "a3".into()]);
+    let found = store.attachments(&chat, &["a2".into(), "a1".into()]).unwrap();
+    let missing = store.attachments(&chat, &["a1".into(), "a3".into()]);
 
     assert_eq!(found.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["two.log", "one.log"]);
     assert!(matches!(missing, Err(StoreError::NotFound { kind: "attachment", .. })), "{missing:?}");
 }
 
 #[test]
-fn another_session_doesnt_have_an_attachment() {
+fn another_chat_doesnt_have_an_attachment() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_attachment(&"s".into(), &log_file("a1", "build.log"), AddedBy::Client).unwrap();
 
     assert_eq!(store.attachment(&"t".into(), &"a1".into()).unwrap(), None);
@@ -61,23 +61,23 @@ fn another_session_doesnt_have_an_attachment() {
 #[test]
 fn where_an_attachment_was_put_is_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let session = SessionId::from("s");
-    store.add_attachment(&session, &log_file("a1", "build.log"), AddedBy::Client).unwrap();
-    assert_eq!(store.attachment_placed_at(&session, &"a1".into()).unwrap(), None);
+    let store = store_with_chat(dir.path());
+    let chat = ChatId::from("s");
+    store.add_attachment(&chat, &log_file("a1", "build.log"), AddedBy::Client).unwrap();
+    assert_eq!(store.attachment_placed_at(&chat, &"a1".into()).unwrap(), None);
 
-    store.set_attachment_placed_at(&session, &"a1".into(), "/w/.context/attachments/build.log").unwrap();
+    store.set_attachment_placed_at(&chat, &"a1".into(), "/w/.context/attachments/build.log").unwrap();
 
-    let placed = store.attachment_placed_at(&session, &"a1".into()).unwrap();
+    let placed = store.attachment_placed_at(&chat, &"a1".into()).unwrap();
     assert_eq!(placed.as_deref(), Some("/w/.context/attachments/build.log"));
-    assert!(matches!(store.set_attachment_placed_at(&session, &"a2".into(), "/x"), Err(StoreError::NotFound { .. })));
+    assert!(matches!(store.set_attachment_placed_at(&chat, &"a2".into(), "/x"), Err(StoreError::NotFound { .. })));
 }
 
 #[test]
-fn a_file_for_a_session_thats_been_deleted_is_refused_as_not_found() {
+fn a_file_for_a_chat_thats_been_deleted_is_refused_as_not_found() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.delete_unused_session(&"s".into()).unwrap().unwrap();
+    let store = store_with_chat(dir.path());
+    store.delete_unused_chat(&"s".into()).unwrap().unwrap();
 
     let added = store.add_attachment(&"s".into(), &log_file("a1", "build.log"), AddedBy::Client);
 
@@ -88,10 +88,9 @@ fn a_file_for_a_session_thats_been_deleted_is_refused_as_not_found() {
 #[test]
 fn a_workspaces_prompt_images_are_listed_oldest_first_across_its_chats() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let mut second = idle_session(1);
-    (second.session.id, second.agent_session_id) = ("second".into(), Some("second".into()));
-    store.insert_session(&second, None).unwrap();
+    let store = store_with_chat(dir.path());
+    let second = new_chat("second", "w");
+    store.create_chat(&second, crate::store::Creation::Seed).unwrap().unwrap();
     let image = |id: &str| Attachment { media_type: MediaType::Png, ..log_file(id, &format!("{id}.png")) };
     let sent = |chat: &str, at_ms: i64, attachments: Vec<Attachment>| {
         let body = EventBody::UserPrompt {

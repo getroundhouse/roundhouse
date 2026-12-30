@@ -1,4 +1,5 @@
-use protocol::model::{PromptCache, Session, SessionStatus};
+use protocol::client::chat_controls::{ChatControlState, ChatStatus};
+use protocol::model::PromptCache;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConversationCache<'a> {
@@ -8,35 +9,38 @@ pub struct ConversationCache<'a> {
     pub worth_telling: bool,
 }
 
-/// `None` while the agent works, which keeps the cache warm, or has a status this build doesn't know, which might
-/// be working.
-pub fn idle_cache<'a>(session: &Session, cache: ConversationCache<'a>) -> Option<&'a PromptCache> {
-    let can_expire = match session.status {
-        SessionStatus::Idle
-        | SessionStatus::WaitingApproval
-        | SessionStatus::Interrupted
-        | SessionStatus::Background => true,
-        SessionStatus::Running | SessionStatus::Unknown => false,
+/// The agent keeps the cache warm while it works. It can expire while waiting for approval.
+pub fn idle_cache<'a>(chat: &ChatControlState, cache: ConversationCache<'a>) -> Option<&'a PromptCache> {
+    let can_expire = match chat.activity.status {
+        ChatStatus::Idle
+        | ChatStatus::WaitingApproval
+        | ChatStatus::Failed
+        | ChatStatus::Stopped
+        | ChatStatus::Stopping(true) => true,
+        ChatStatus::Preparing | ChatStatus::Starting | ChatStatus::Working | ChatStatus::Stopping(false) => false,
     };
     cache.held.filter(|_| can_expire)
 }
 
-pub fn cache_worth_telling<'a>(session: &Session, cache: ConversationCache<'a>) -> Option<&'a PromptCache> {
-    idle_cache(session, cache).filter(|_| cache.worth_telling && session.is_open())
+pub fn cache_worth_telling<'a>(
+    chat: &ChatControlState,
+    meta: &protocol::client::chats::ChatMeta,
+    cache: ConversationCache<'a>,
+) -> Option<&'a PromptCache> {
+    idle_cache(chat, cache).filter(|_| cache.worth_telling && meta.is_open())
 }
 
 #[cfg(test)]
 mod tests {
+    use protocol::client::chat_controls::{ChatControlState, ChatStatus};
     use protocol::model::{
-        CACHE_WORTH_TELLING_TOKENS, CacheTtl, ContextUsage, ConversationCache, Observation, Observed, PromptCache,
-        Records, Rev, Seq, Session, SessionStatus,
+        CACHE_WORTH_TELLING_TOKENS, CacheTtl, ContextUsage, ConversationCache, Observation, Observed, PromptCache, Rev,
     };
-    use serde_json::json;
 
     use super::{cache_worth_telling, idle_cache};
     use crate::records::HubRecords;
 
-    fn session(status: &str, used_tokens: u64) -> (Session, Observation) {
+    fn chat(status: ChatStatus, used_tokens: u64) -> (ChatControlState, Observation) {
         let context = ContextUsage {
             used_tokens,
             max_tokens: 1_000_000,
@@ -44,45 +48,52 @@ mod tests {
             max_set_by: None,
             parts: Vec::new(),
         };
-        let session = Session {
-            status: serde_json::from_value::<SessionStatus>(json!(status)).unwrap(),
-            last_seq: Seq::new(4),
-            ..protocol::fixtures::session("s")
-        };
+        let mut chat = protocol::fixtures::open_chat("s");
+        chat.activity.status = status;
         let held = PromptCache { used_at_ms: 0, ttl: CacheTtl::OneHour, model: None, tokens: 0 };
         let cache = Observed::AsOf { value: ConversationCache::worked_out(Some(held), Some(&context)), as_of_ms: 1 };
-        (session.clone(), Observation::SessionCache { session_id: session.id, cache, rev: Rev::new(2) })
+        (chat.clone(), Observation::ChatCache { chat_id: chat.id, cache, rev: Rev::new(2) })
     }
 
-    fn told((session, cache): &(Session, Observation)) -> (bool, bool) {
+    fn told((chat, cache): &(ChatControlState, Observation)) -> (bool, bool) {
+        check(chat, cache, &protocol::fixtures::chat_meta("s"))
+    }
+
+    fn check(chat: &ChatControlState, cache: &Observation, meta: &protocol::client::chats::ChatMeta) -> (bool, bool) {
         let mut held = HubRecords::default();
-        let listed = Records {
-            sessions: vec![session.clone()],
-            observations: vec![cache.clone()],
+        held.want_chat(&chat.id);
+        held.related(&std::sync::Arc::new(protocol::client::related_records::Snapshot {
+            chat_id: chat.id.clone(),
+            observations: vec![cache.clone().try_into().unwrap()],
             rev: Rev::new(3),
-            ..Records::default()
-        };
-        held.apply_list(listed);
+            subagents: vec![],
+            open_questions: vec![],
+            proposals: vec![],
+            replies_heard: vec![],
+            starts: vec![],
+        }));
         let snapshot = held.snapshot();
-        let cache = snapshot.conversation_cache(snapshot.session(&session.id).unwrap());
-        (idle_cache(session, cache).is_some(), cache_worth_telling(session, cache).is_some())
+        let cache = snapshot.conversation_cache(&chat.id);
+        (idle_cache(chat, cache).is_some(), cache_worth_telling(chat, meta, cache).is_some())
     }
 
     #[test]
     fn a_cache_is_worth_telling_of_once_the_context_is_big_enough_and_the_agent_isnt_working() {
-        assert_eq!(told(&session("idle", CACHE_WORTH_TELLING_TOKENS)), (true, true));
-        assert_eq!(told(&session("waiting_approval", 313_500)), (true, true), "it can expire while it waits");
-        assert_eq!(told(&session("idle", CACHE_WORTH_TELLING_TOKENS - 1)), (true, false));
-        assert_eq!(told(&session("running", 313_500)), (false, false), "each request keeps it warm");
-        let (open, cache) = session("idle", 313_500);
-        let closed = Session { closed_at_ms: Some(1), ..open };
-        assert_eq!(told(&(closed, cache)), (true, false), "nobody will send a closed chat anything");
+        assert_eq!(told(&chat(ChatStatus::Idle, CACHE_WORTH_TELLING_TOKENS)), (true, true));
+        assert_eq!(told(&chat(ChatStatus::WaitingApproval, 313_500)), (true, true), "it can expire while it waits");
+        assert_eq!(told(&chat(ChatStatus::Idle, CACHE_WORTH_TELLING_TOKENS - 1)), (true, false));
+        assert_eq!(told(&chat(ChatStatus::Working, 313_500)), (false, false), "each request keeps it warm");
+        let (open, cache) = chat(ChatStatus::Idle, 313_500);
+        let closed = protocol::client::chats::ChatMeta { closed_at_ms: Some(1), ..protocol::fixtures::chat_meta("s") };
+        assert_eq!(check(&open, &cache, &closed), (true, false), "nobody will send a closed chat anything");
     }
 
     #[test]
     fn the_turns_card_says_what_the_cache_holds_whatever_the_size_but_not_while_the_agent_works() {
-        assert!(told(&session("idle", 9_000)).0);
-        assert!(!told(&session("running", 9_000)).0);
-        assert!(!told(&session("thinking_hard", 9_000)).0, "a status from a newer hub might be working");
+        assert!(told(&chat(ChatStatus::Idle, 9_000)).0);
+        assert!(!told(&chat(ChatStatus::Working, 9_000)).0);
+        assert!(!told(&chat(ChatStatus::Starting, 9_000)).0, "starting another turn");
+        assert!(!told(&chat(ChatStatus::Stopping(false), 9_000)).0);
+        assert!(told(&chat(ChatStatus::Stopping(true), 9_000)).0);
     }
 }

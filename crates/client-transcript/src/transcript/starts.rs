@@ -1,12 +1,10 @@
-//! A message names its chat in the call itself. A start needs the new workspace or chat's record.
-
-use std::collections::HashMap;
+//! A message names its chat in the call itself. The caller's related records name the destination of each start.
 
 use client_core::records::Snapshot;
 use client_ui::{Destination, LiveChip};
 use gpui_kit::Context;
 use protocol::event::ContentBlock;
-use protocol::model::{SessionId, ToolUseId};
+use protocol::model::{Seq, ToolUseId};
 
 use super::Transcript;
 
@@ -19,34 +17,29 @@ pub(crate) struct Directed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DirectedKind {
     StartedWorkspace,
-    StartedChat(String),
+    Start(String),
     Action(client_core::calls::Action),
 }
 
-fn starts(records: &Snapshot, caller: &SessionId) -> HashMap<ToolUseId, Directed> {
-    records
-        .starts(caller)
-        .into_iter()
-        .flatten()
-        .filter_map(|(call, subject)| {
-            let chip = LiveChip::of_subject(records, subject)?;
-            let kind = match chip.destination() {
-                Some(Destination::Chat(_, id)) => {
-                    let kind = records.session(id)?.agent;
-                    DirectedKind::StartedChat(
-                        records.agents().of(kind).map_or_else(|| kind.as_str().to_string(), |a| a.name.clone()),
-                    )
-                }
-                _ => DirectedKind::StartedWorkspace,
-            };
-            Some((call.clone(), Directed { chip, kind }))
-        })
-        .collect()
+impl super::Model {
+    pub(crate) fn started(&self, seq: Seq, call: &ToolUseId) -> Option<Directed> {
+        let chip = self.live_chip(seq, self.starts.get(call)?)?;
+        let kind = match chip.destination() {
+            Some(Destination::Chat(_, id)) => {
+                let kind = self.records.chat_reference(id)?.agent;
+                DirectedKind::Start(
+                    self.records.agents().of(kind).map_or_else(|| kind.as_str().to_string(), |a| a.name.clone()),
+                )
+            }
+            _ => DirectedKind::StartedWorkspace,
+        };
+        Some(Directed { chip, kind })
+    }
 }
 
 impl Transcript {
     pub(super) fn set_starts(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
-        let now = starts(records, &self.session_id);
+        let now = records.starts(&self.chat_id);
         let changed = {
             let mut model = self.model.borrow_mut();
             if model.starts == now {
@@ -57,37 +50,5 @@ impl Transcript {
             self.log.rows_with(|item| item.block().is_some_and(changed))
         };
         self.redraw_rows(changed, cx);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use client_core::records::HubRecords;
-    use protocol::model::{Record, StartedBy};
-
-    use super::starts;
-
-    #[test]
-    fn a_workspace_names_its_call_only_in_the_chat_that_made_it() {
-        let mut held = HubRecords::default();
-        for (id, caller, call) in [("one", "a", Some("call")), ("two", "b", Some("call")), ("three", "a", None)] {
-            let mut workspace = protocol::fixtures::workspace(id);
-            workspace.name = id.to_string();
-            workspace.started_by = StartedBy::Session { session_id: caller.into(), call: call.map(Into::into) };
-            held.apply_record(Record::Workspace(workspace));
-        }
-        let mut first = protocol::fixtures::session("first");
-        first.workspace_id = "one".into();
-        first.started_by = StartedBy::Session { session_id: "a".into(), call: Some("call".into()) };
-        held.apply_record(Record::Session(first));
-        let mut other = protocol::fixtures::session("other");
-        other.started_by = StartedBy::Session { session_id: "a".into(), call: None };
-        held.apply_record(Record::Session(other));
-        let records = held.snapshot();
-        let a = starts(&records, &"a".into());
-        assert_eq!(a.len(), 1, "no match without a call ID");
-        assert_eq!(a[&"call".into()].chip.name().as_str(), "one");
-        assert_eq!(starts(&records, &"b".into())[&"call".into()].chip.name().as_str(), "two");
-        assert!(starts(&records, &"other".into()).is_empty());
     }
 }

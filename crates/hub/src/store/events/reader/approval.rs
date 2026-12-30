@@ -1,14 +1,14 @@
 use hub_transcript::reader::{Input, full_item};
 use protocol::client::reader::{Item, ItemId, Order};
 use protocol::event::EventBody;
-use protocol::model::{Seq, SessionId};
+use protocol::model::{ChatId, Seq};
 use rusqlite::params;
 
 use super::super::rows::{EventColumns, event_in};
 use crate::store::{Columns, Scan, Store, StoreError};
 
 impl Store {
-    pub(crate) fn approval_item(&self, session: &SessionId, seq: Seq, scan: &Scan) -> Result<Option<Item>, StoreError> {
+    pub(crate) fn approval_item(&self, chat: &ChatId, seq: Seq, scan: &Scan) -> Result<Option<Item>, StoreError> {
         let Ok(number) = i64::try_from(seq.get()) else { return Ok(None) };
         let db = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
         let sql = format!(
@@ -16,9 +16,9 @@ impl Store {
             EventColumns::ROW
         );
         let mut stmt = db.prepare_cached(&sql)?;
-        let mut rows = stmt.query(params![session.as_str(), number])?;
+        let mut rows = stmt.query(params![chat.as_str(), number])?;
         let Some(row) = rows.next()? else { return Ok(None) };
-        let (event, _) = event_in(&db, session, row)?;
+        let (event, _) = event_in(&db, chat, row)?;
         let EventBody::ApprovalRequested { .. } = &event.body else { return Ok(None) };
         let input = Input {
             event: &event.body,
@@ -48,12 +48,12 @@ mod tests {
     use protocol::fixtures::{approval_request, cancelled, plan};
 
     use super::*;
-    use crate::store::tests::store_with_session;
+    use crate::store::tests::store_with_chat;
 
     #[test]
     fn an_approval_lookup_reads_only_the_requested_sequence_even_when_the_id_is_reused() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let doc = Document { chat: "s".into(), child: None };
         let request = approval_request("a", plan(&"step ".repeat(4000)));
         let again = approval_request("a", plan("new plan"));

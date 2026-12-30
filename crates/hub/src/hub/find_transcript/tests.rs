@@ -11,7 +11,7 @@ use protocol::fixtures::events::{command, taken, text, typed_result, user_prompt
 use protocol::model::Seq;
 
 use super::search::Search;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 use crate::store::{ReaderError, Scan, Store};
 
 fn document() -> Document {
@@ -37,7 +37,7 @@ fn after_a_restart_only_the_latest_report_reaches_the_window_and_find() {
     use protocol::fixtures::events::{subagent, subagent_ended, subagent_started};
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let doc = document();
     let start = subagent_started("launch", "review", "check", "read");
     let previous = subagent_ended("launch", &format!("obsolete {}", "x".repeat(2 << 20)), 1);
@@ -75,7 +75,7 @@ fn after_a_restart_only_the_latest_report_reaches_the_window_and_find() {
 #[test]
 fn a_chunk_boundary_match_belongs_to_the_command_and_names_the_result() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let doc = document();
     let prefix = "x".repeat((512 << 10) - 2);
     let output = command_output(&format!("{prefix}héllo"), Some(0), Ended::Exited);
@@ -105,7 +105,7 @@ fn a_chunk_boundary_match_belongs_to_the_command_and_names_the_result() {
 #[test]
 fn pages_keep_members_in_order_before_the_prompt_that_moved_during_appends() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let doc = document();
     let mut message = text("m", "**needle** here");
     let EventBody::Assistant { blocks, .. } = &mut message else { unreachable!() };
@@ -127,7 +127,7 @@ fn a_late_result_and_a_moved_prompt_wait_for_the_next_search_even_on_pages_still
     use protocol::fixtures::events::{printed, within};
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let doc = document();
     let append = |body| store.append(&doc.chat, None, &body).unwrap();
     append(command("m", "c", "needle", None));
@@ -172,7 +172,7 @@ fn a_late_result_and_a_moved_prompt_wait_for_the_next_search_even_on_pages_still
 #[test]
 fn cancelling_a_search_stops_the_current_batch_and_releases_the_finder() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let doc = document();
     store.seed_events(&doc.chat, &[(1, text("m", "needle")), (2, text("n", "needle"))]).unwrap();
     let until = deadline();
@@ -196,7 +196,7 @@ fn a_proposal_answer_matches_the_latest_title_and_names_that_revision() {
     use crate::store::NewRevision;
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let doc = document();
     let proposal = protocol::fixtures::proposal("p");
     store.insert_proposal(&proposal, &"insert".into()).unwrap();
@@ -235,7 +235,7 @@ fn a_dense_output_costs_one_count_per_passage_even_when_the_command_also_matches
     use protocol::find::Needle;
 
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let doc = document();
     let text = "a".repeat(200_001);
     let output = command_output(&text, Some(0), Ended::Exited);
@@ -268,7 +268,7 @@ fn a_dense_output_costs_one_count_per_passage_even_when_the_command_also_matches
 #[test]
 fn a_search_counts_only_link_labels_and_includes_the_text_after_a_preview() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let doc = document();
     let long = "w".repeat(20 << 10) + " See [the docs](https://hidden.test) and see **the** docs.";
     store.append(&doc.chat, None, &text("m", &long)).unwrap();
@@ -284,7 +284,7 @@ fn a_search_counts_only_link_labels_and_includes_the_text_after_a_preview() {
 #[test]
 fn a_blank_preview_can_lead_to_a_match_but_a_denied_command_has_no_visible_output() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let doc = document();
     for id in ["refused", "ran"] {
         let mut reply =

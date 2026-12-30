@@ -3,7 +3,7 @@ use std::time::Duration;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::diagnostic::LoginError;
 use protocol::mcp;
-use protocol::model::{LoginToken, RunId, SessionId};
+use protocol::model::{ChatId, LoginToken, RunId};
 use protocol::worker::agent_calls::ANSWER_WITHIN;
 use protocol::worker::{
     BrowserAnswer, BrowserTool, ForwardMcp, ReadToolFiles, RenewAgentLogin, RenewedLogin, TOOL_FILE_TRANSFER,
@@ -16,7 +16,13 @@ use crate::tools::Caller;
 use crate::tools::stand_in_hub::{Answered, Asked, Hub};
 
 fn forwarding(key: &str) -> ForwardMcp {
-    ForwardMcp { question_run: None, headers: protocol::fixtures::mcp::said(), body: "{}".into(), key: key.into() }
+    ForwardMcp {
+        turn: None,
+        question_run: None,
+        headers: protocol::fixtures::mcp::said(),
+        body: "{}".into(),
+        key: key.into(),
+    }
 }
 
 fn answer() -> Answered {
@@ -100,7 +106,7 @@ async fn only_the_call_whose_files_are_read_gets_more_time_and_a_reconnect_canno
         start.elapsed()
     };
     let files = ReadToolFiles {
-        session_id: "s".into(),
+        chat_id: "s".into(),
         key: "files".into(),
         paths: vec!["a".into()],
         kind: ToolFileKind::Required,
@@ -127,7 +133,7 @@ async fn only_the_call_whose_files_are_read_gets_more_time_and_a_reconnect_canno
 #[tokio::test(start_paused = true)]
 async fn a_login_that_isnt_renewed_says_whether_the_account_the_hub_or_the_time_was_why() {
     let (calls, mut hub) = Hub::connected();
-    let chat = SessionId::from("s");
+    let chat = ChatId::from("s");
     let renew = || {
         let previous = LoginToken::new("made-up");
         calls.renew_login(&chat, RenewAgentLogin { attempt: Some(7), run: RunId::new(2), previous, can_reuse: true })
@@ -153,5 +159,5 @@ async fn a_login_that_isnt_renewed_says_whether_the_account_the_hub_or_the_time_
 #[test]
 fn a_first_use_of_an_app_ends_inside_claudes_limit() {
     let computer::Limits { start, action, .. } = computer::Limits::PRODUCT;
-    assert!(protocol::worker::v7::RPC_TIMEOUT + start + action < Duration::from_mins(1));
+    assert!(protocol::worker::v8::RPC_TIMEOUT + start + action < Duration::from_mins(1));
 }

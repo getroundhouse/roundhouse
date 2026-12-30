@@ -4,10 +4,10 @@
 use protocol::capability::turns::{Goal, GoalStatus};
 use protocol::event::TurnOutcome;
 use protocol::model::RunId;
-use protocol::worker::sessions::{Execution, Intent, WorkerEvent};
+use protocol::worker::executions::{Execution, Intent, WorkerEvent};
 
-use super::super::{Failure, Refusal, SessionControl, SessionStatus, SubmitError, Timing, Waiting};
-use super::bench::{Bench, idle, on, queued, run, running, starting};
+use super::super::{ChatStatus, Failure, Refusal, ScheduleControl, SubmitError, Timing, Waiting};
+use super::bench::{Bench, idle, on, queued, run, running, running_turn, starting};
 
 impl Bench {
     pub(super) fn goal_is(&self, run: u64, status: Option<GoalStatus>) {
@@ -30,20 +30,20 @@ impl Bench {
         let bench = Self::running_a().await;
         bench.queue("c").await;
         bench.goal_is(1, Some(status));
-        bench.ends_its_turn();
+        bench.ends_its_turn(1);
         bench.settled().await;
         bench
     }
 
     async fn holds_both_for_the_goal(&self) {
         self.refuses_to_switch("b", "e").await;
-        assert_eq!(self.view().waiting, Some(Waiting::Goal));
+        assert_eq!(self.controls().delivery.waiting, Some(Waiting::Goal));
         assert_eq!(self.saved_queue(), ["c", "e"].map(queued));
     }
 
     async fn holds_c_for_the_goal(&self) {
         self.settled().await;
-        assert_eq!(self.view().waiting, Some(Waiting::Goal));
+        assert_eq!(self.controls().delivery.waiting, Some(Waiting::Goal));
         assert_eq!(self.saved_queue(), [queued("c")], "still there to edit");
     }
 }
@@ -53,18 +53,18 @@ async fn clearing_a_goal_doesnt_restart_a_stopped_or_failed_chat() {
     for stopping in [true, false] {
         let mut bench = Bench::between_turns(GoalStatus::Active).await;
         bench.submit_elsewhere("e", Timing::Later).await;
-        bench.runs(running());
+        bench.runs(running_turn(2));
         let control = if stopping {
             bench.request_stop().await;
             assert!(matches!(bench.sends_elsewhere("b").await, Err(SubmitError::Refused(Refusal::Stopping))));
-            bench.turn_ends(TurnOutcome::Cancelled);
+            bench.turn_ends_on(1, 2, TurnOutcome::Cancelled);
             bench.runs(idle());
             bench.report(WorkerEvent::Stopped);
-            SessionControl::Stopped
+            ScheduleControl::Stopped
         } else {
-            bench.turn_ends(TurnOutcome::Error);
+            bench.turn_ends_on(1, 2, TurnOutcome::Error);
             bench.runs(idle());
-            SessionControl::Failed { why: Failure::Turn { errors: vec!["usage limit".into()] } }
+            ScheduleControl::Failed { why: Failure::Turn { errors: vec!["usage limit".into()] } }
         };
 
         bench.refuses_to_switch("b", "e").await;
@@ -84,17 +84,17 @@ async fn a_send_after_a_stop_lets_the_chat_go_on_but_not_the_queue_behind_a_paus
     bench.settled().await;
     let mut bench = bench.restart_the_hub().await;
     bench.connect().await;
-    assert_eq!(bench.caught_up().await.status, SessionStatus::Stopped);
+    assert_eq!(bench.caught_up().await.activity.status, ChatStatus::Stopped);
     assert_eq!(bench.saved().goal, Some(GoalStatus::Paused));
 
     bench.send("b").await;
     bench.next_is("b", Intent::Immediate).await;
-    bench.runs(running());
+    bench.runs(running_turn(2));
     bench.accepts("b");
-    bench.ends_its_turn();
+    bench.ends_its_turn(2);
 
     bench.holds_c_for_the_goal().await;
-    assert_eq!(bench.saved().control, SessionControl::Active);
+    assert_eq!(bench.saved().control, ScheduleControl::Active);
     bench.goal_is(1, None);
     bench.next_is("c", Intent::SeparateTurn).await;
 }
@@ -127,8 +127,8 @@ async fn a_goal_still_holds_the_queue_and_refuses_a_switch_after_losing_the_agen
     bench.runs(on(next, &run().selection, running()));
     bench.accepts_on(next, "b");
     bench.settled().await;
-    assert_eq!(bench.view().waiting, Some(Waiting::TurnEnd));
-    bench.turn_ends_on(next, TurnOutcome::Success);
+    assert_eq!(bench.controls().delivery.waiting, Some(Waiting::TurnEnd));
+    bench.turn_ends_on(next, 1, TurnOutcome::Success);
     bench.runs(on(next, &run().selection, idle()));
     bench.next_is("c", Intent::SeparateTurn).await;
 }
@@ -138,18 +138,18 @@ async fn a_goal_finished_while_the_hub_was_away_is_read_before_the_queue_moves()
     let mut bench = Bench::between_turns(GoalStatus::Active).await;
     bench.disconnect().await;
     bench.goal_is(1, Some(GoalStatus::Met));
-    bench.runs(running());
+    bench.runs(running_turn(2));
     bench.goal_is(1, Some(GoalStatus::Active));
-    bench.ends_its_turn();
+    bench.ends_its_turn(2);
     bench.connect().await;
     bench.caught_up().await;
     bench.holds_c_for_the_goal().await;
 
     bench.disconnect().await;
-    bench.runs(running());
+    bench.runs(running_turn(3));
     bench.goal_is(1, Some(GoalStatus::Met));
     bench.connect().await;
-    assert_eq!(bench.caught_up().await.waiting, Some(Waiting::TurnEnd));
-    bench.ends_its_turn();
+    assert_eq!(bench.caught_up().await.delivery.waiting, Some(Waiting::TurnEnd));
+    bench.ends_its_turn(3);
     bench.next_is("c", Intent::SeparateTurn).await;
 }

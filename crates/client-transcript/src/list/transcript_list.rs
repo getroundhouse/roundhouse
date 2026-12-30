@@ -66,7 +66,7 @@ impl TranscriptList {
         self.state.borrow_mut().relocate(row_of);
     }
 
-    pub(crate) fn set_rows(&self, log: &client_core::session_log::SessionLog) {
+    pub(crate) fn set_rows(&self, log: &client_core::transcript_log::TranscriptLog) {
         self.state.borrow_mut().set_log(log);
     }
 
@@ -79,7 +79,7 @@ impl TranscriptList {
         self.state.borrow_mut().all_out_of_date();
     }
 
-    /// Keeps `row` where it is in the window, so what they clicked stays under the pointer, as far as the session's end
+    /// Keeps `row` where it is in the window, so what they clicked stays under the pointer, as far as the chat's end
     /// lets it.
     pub(crate) fn keep_still(&self, row: usize, open: bool) {
         self.state.borrow_mut().keep_still(row, open);
@@ -107,7 +107,7 @@ impl TranscriptList {
     }
 
     /// Shows `row` at the list's bottom until something else moves the list. A row taller than the list shows from its
-    /// start, and one near the start of the session shows where it is with the first row at the top.
+    /// start, and one near the start of the chat shows where it is with the first row at the top.
     pub(crate) fn go_to_row_at_bottom(&self, row: usize) {
         self.state.borrow_mut().go_to_row_at_bottom(row);
     }

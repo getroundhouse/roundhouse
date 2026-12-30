@@ -7,8 +7,12 @@ use crate::hub::Hub;
 use crate::hub::tests::{hub_in, hub_in_again};
 
 async fn reads_listed(hub: &Hub) -> Vec<Observation> {
-    let listed = hub.session_records("s".into()).await.unwrap().observations;
-    listed.into_iter().filter(|observation| matches!(observation, Observation::WaitRead { .. })).collect()
+    let listed = hub.related_records("s".into()).await.unwrap().observations;
+    listed
+        .into_iter()
+        .map(Observation::from)
+        .filter(|observation| matches!(observation, Observation::WaitRead { .. }))
+        .collect()
 }
 
 fn recorded(hub: &Hub) -> PullRequestWatch {

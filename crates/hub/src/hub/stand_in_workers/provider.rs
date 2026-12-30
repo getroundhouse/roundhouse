@@ -180,6 +180,7 @@ impl Asked {
 fn claims() -> protocol::capability::Capabilities {
     let mut claims = claimed();
     let ttls = vec![CacheTtl::FiveMinutes, CacheTtl::OneHour];
+    claims.context.usage = Some(protocol::capability::Claimed {});
     claims.context.cache = Some(context::Cache { kind: context::CacheKind::Marked { ttls } });
     claims.turns.cancel = Some(turns::Cancel { stops: turns::CancelStops::Nothing });
     let (now, next_turn) = (Some(settings::Takes::Now), Some(settings::Takes::NextTurn));

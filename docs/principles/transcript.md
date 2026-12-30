@@ -12,7 +12,7 @@
 
 ## Before adding something to a row
 
-**A row says the same thing however much of the chat is loaded.** Say where each fact comes from while designing the row. Give the code that draws it [just that row](../../crates/client-core/src/session_log/row.rs), the facts the hub supplies and what this device remembers, such as which rows are open.
+**A row says the same thing however much of the chat is loaded.** Say where each fact comes from while designing the row. Give the code that draws it [just that row](../../crates/client-core/src/transcript_log/row.rs), the facts the hub supplies and what this device remembers, such as which rows are open.
 
 **If a row needs a fact from another event, model the relationship in the hub.** Add the field to the protocol first. Never infer the relationship by scanning loaded items.
 

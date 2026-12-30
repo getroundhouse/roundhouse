@@ -20,7 +20,7 @@ fn speaks(oldest: u64, newest: u64) -> Value {
 }
 
 #[test]
-fn a_release_s_full_package_says_which_worker_versions_its_hub_speaks() {
+fn a_release_s_full_package_says_which_worker_versions_it_updates_from() {
     each(|bench| {
         bench.release("0.1.1");
         bench.release_of("0.1.2", 10, &floors((4, 5), None));
@@ -68,14 +68,14 @@ fn the_last_release_before_each_break_stays_as_its_full_package() {
 }
 
 #[test]
-fn a_release_whose_hub_can_t_talk_to_the_newest_one_s_workers_is_refused() {
+fn a_release_that_skips_a_worker_step_is_refused() {
     each(|bench| {
         bench.release("0.1.1");
         let run = bench.packed("0.1.2");
 
         let merged = merge(&run, "0.1.2", 10, &floors((5, 6), None));
 
-        refused(merged, "0.1.2's hub doesn't speak workers of protocol 4, which 0.1.1's do");
+        refused(merged, "0.1.2 cannot update from 0.1.1 with Worker 4 running");
         assert_eq!(bench.published(), these(&[("0.1.1", "Full")]));
     });
 }
@@ -182,7 +182,7 @@ fn a_floor_newer_than_the_last_release_before_the_oldest_workers_is_refused() {
         // Only an app whose hub runs workers of 5 takes 0.1.3, and 0.1.1's hub runs none, so it updates from 0.1.1.
         let past = merge(&run, "0.1.3", 10, &floors((5, 6), Some("0.1.2")));
 
-        refused(past, "past the last release whose hub doesn't speak workers of protocol 5");
+        refused(past, "past the last release before Worker 5");
         let run = bench.packed("0.1.3");
         merge(&run, "0.1.3", 10, &floors((5, 6), Some("0.1.1"))).unwrap();
     });
@@ -199,26 +199,28 @@ fn the_first_two_builds_accept_the_original_database_floor_without_republishing_
         }
         assert_eq!(bench.published(), these(&[("0.1.2355", "Full"), ("0.1.2356", "Delta"), ("0.1.2356", "Full")]));
         let next = bench.packed("0.1.2357");
-        refused(merge(&next, "0.1.2357", 10, &floors((7, 8), Some("0.1.870"))), "doesn't speak workers");
+        refused(merge(&next, "0.1.2357", 10, &floors((7, 8), Some("0.1.870"))), "cannot update from");
     });
 }
 
 #[test]
-fn a_rehearsal_can_reach_a_worker_7_only_build_through_the_last_release_for_worker_6() {
+fn a_rehearsal_reaches_this_build_through_the_last_release_for_worker_6() {
     use update_feed::{Feed, HubRelease, Running};
 
     each(|bench| {
         let version = "0.1.2550";
-        let seven = floors((7, 7), Some("0.1.870"));
+        let path = bench.dir().join("floors.json");
+        fs::write(&path, serde_json::to_vec(&update_feed::FLOORS).unwrap()).unwrap();
+        let build = Floors::read(&path).unwrap();
         let empty = bench.packed(version);
-        refused(merge(&empty, version, 10, &seven), "bridge release");
+        refused(merge(&empty, version, 10, &build), "bridge release");
 
         let run = bench.work();
         bench.pack(&run, version);
         let channel = run.feed().join(bench.feed());
-        let files = rehearse(Run { dir: run.dir.clone(), ..run }, version, &seven).unwrap();
+        let files = rehearse(Run { dir: run.dir.clone(), ..run }, version, &build).unwrap();
 
-        refused(merge(&run, version, 10, &seven), "previous feed isn't signed with the app's key");
+        refused(merge(&run, version, 10, &build), "previous feed isn't signed with the app's key");
         assert!(files.contains(&channel));
         assert!(files.iter().all(|path| path.is_file() && !path.with_added_extension("sig").exists()));
         let feed: Feed = serde_json::from_slice(&fs::read(channel).unwrap()).unwrap();
@@ -226,9 +228,10 @@ fn a_rehearsal_can_reach_a_worker_7_only_build_through_the_last_release_for_work
         let mut upgrades = feed.taking_over(old);
         let step = upgrades.next().expect("an upgrade from Worker 6");
         assert!(upgrades.next().is_none());
-        assert!(step.speaks(7));
+        assert_eq!(step.worker_versions.unwrap().newest, 7);
         let next = Running { version: step.version, hub: HubRelease::On(step.version), workers: Some(7) };
-        assert!(feed.taking_over(next).any(|release| release.version == version));
+        let candidate = feed.taking_over(next).find(|release| release.version == version).unwrap();
+        assert_eq!(candidate.worker_versions, Some(protocol::versions::Versions { oldest: 7, newest: 8 }));
         assert!(bench.held().is_empty());
     });
 }
@@ -239,5 +242,5 @@ fn a_rehearsal_still_refuses_a_missing_step() {
     let version = "0.1.2550";
     let run = bench.packed(version);
     let skipped = u64::from(update_feed::FLOORS.workers.oldest) + 1;
-    refused(rehearse(run, version, &floors((skipped, skipped + 1), None)), "doesn't speak workers");
+    refused(rehearse(run, version, &floors((skipped, skipped + 1), None)), "cannot update from");
 }

@@ -2,7 +2,7 @@
 //! can still arrive, and nothing here sends a prompt.
 
 use protocol::event::{EventBody, ExitReason, NoticeLevel};
-use protocol::model::{ClientMessageId, OpenApproval, Seq, SessionId};
+use protocol::model::{ChatId, ClientMessageId, OpenApproval, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Map, Value, json};
@@ -23,7 +23,7 @@ columns! { struct FollowColumns { session_id, number } }
 columns! { struct SentColumns { id = "client_msg_id", body } }
 
 struct Chat {
-    id: SessionId,
+    id: ChatId,
     queued: Vec<Map<String, Value>>,
     untaken: Vec<Seq>,
     open_approvals: Vec<OpenApproval>,
@@ -276,7 +276,7 @@ fn say_waits_ended(tx: &Transaction<'_>, now: i64) -> Result<(), StoreError> {
     );
     let waits = tx
         .prepare(&query)?
-        .query_map([], |row| Ok((SessionId::from(row.at::<String>(c.session_id)?), row.at::<i64>(c.number)?)))?
+        .query_map([], |row| Ok((ChatId::from(row.at::<String>(c.session_id)?), row.at::<i64>(c.number)?)))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for (chat, number) in waits {
         let message =

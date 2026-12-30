@@ -1,9 +1,9 @@
 use client_transcript::ProposalView;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
-use protocol::model::{SessionId, SessionStatus};
+use protocol::model::ChatId;
 use spec_screens::proposal_chats;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::support::{hearing, hold_option_space, let_go, live, ready, say};
 use crate::subagents::showing;
@@ -11,10 +11,9 @@ use crate::support::{Ui, one_chat, open_on_the_chat};
 
 /// Opens an in-memory hub holding one proposal on a chat, opens its tab, chooses the first option, and puts focus in
 /// the note field.
-pub(super) fn open_in_the_note(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Entity<ProposalView>, SessionId) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, proposal_chats::events());
-    let session = hub.session(&chat).unwrap();
-    hub.add_proposal(&proposal_chats::proposal(&session, vec![proposal_chats::first(None)]));
+pub(super) fn open_in_the_note(cx: &mut TestAppContext) -> (TestHub, Ui<'_>, Entity<ProposalView>, ChatId) {
+    let (hub, chat) = one_chat(Turn::Idle, proposal_chats::events());
+    hub.add_proposal(&proposal_chats::proposal(&hub.chat_row(&chat), vec![proposal_chats::first(None)]));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     let open = SharedString::from(format!("open-proposal/{}", proposal_chats::ID));
     ui.wait("the line's Open", |ui| ui.has(open.clone()));
@@ -37,9 +36,9 @@ fn a_written_answer_sends_the_link_and_last_words_separately_from_the_note(cx: &
     ui.wait("the answer field", |ui| ui.has("proposal-written-0"));
     ui.click(crate::proposal_rounds::outline(4));
     ui.click("proposal-written-0");
-    let text = format!("See {}", protocol::link::Link::Session(chat.clone()));
+    let text = format!("See {}", protocol::link::Link::Chat(chat.clone()));
     ui.paste_text(&text);
-    assert!(ui.has(("prompt-link", 4usize)));
+    ui.wait("the chat link", |ui| ui.has(("prompt-link", 4usize)));
     ui.press("enter");
     let engine = ready(&mut ui);
     hold_option_space(&mut ui);

@@ -23,7 +23,6 @@ pub(super) const EXAMPLES: &[Screen] = &[
         "local-on-studio",
         worlds::providers_project_account,
         &[
-            Step::ClientSeven,
             SELECT,
             STUDIO,
             OPEN,

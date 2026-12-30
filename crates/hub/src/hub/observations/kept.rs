@@ -220,6 +220,12 @@ impl<K: Kind> Table<K> {
     }
 }
 
+impl crate::hub::Hub {
+    pub(crate) fn observation<K: Kind>(&self, of: &K::Of) -> Observed<K::Value> {
+        K::table(&mut self.observations.tables.lock()).said(of).map_or(Observed::NotKnown, Said::observed)
+    }
+}
+
 impl Observations {
     /// Each observation it kept is as of when it was read, under one revision newer than any a client holds, since a
     /// client of the hub before can hold any revision that hub gave. Those that go with a record the database doesn't
@@ -255,16 +261,16 @@ impl Observations {
                 let gone = |goes_with: GoesWith<'_>| goes_with.record().is_some_and(|record| !there.has(&record));
                 tables.forget_of(&gone, &writer);
                 // A continuing run won't announce its start again when the worker reconnects.
-                let servers = &mut tables.session_tool_servers;
+                let servers = &mut tables.chat_tool_servers;
                 for chat in servers.kept.keys().cloned().collect::<Vec<_>>() {
-                    if let Some(&run) = there.runs.get(&chat.session_id) {
+                    if let Some(&run) = there.runs.get(&chat.chat_id) {
                         servers.keepers.insert(chat, Keeper::Run(run));
                     } else {
                         servers.forget(&chat, &writer);
                     }
                 }
             }
-            // The task that works out GitHub's observations forgets those of workspaces, and their sessions', as it
+            // The task that works out GitHub's observations forgets those of workspaces, and their chats', as it
             // starts.
             Err(error) => {
                 warn!(

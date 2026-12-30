@@ -53,7 +53,6 @@ fn followed(heard: &flume::Receiver<ClientRequest>, reader: impl Fn() -> bool, o
     waiting::thread::wait(format!("the terminal and the chat were never followed on {on}"), || {
         for request in heard.try_iter() {
             let ClientRequest::Subscribe(subscribe) = request else { continue };
-            assert!(!subscribe.start.iter().any(|start| matches!(start.subject, Subject::Session { .. })));
             terminal |= subscribe.start.iter().any(|start| matches!(start.subject, Subject::Terminal { .. }));
         }
         terminal && reader()
@@ -71,7 +70,7 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     let hub = link.hub();
     let catching_up = || matches!(link.state(), LinkState::CatchingUp);
     waiting::thread::wait("never connected", catching_up);
-    let chat = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
+    let chat = hub.open_transcript(&"s".into(), View::Own);
     let round_catching_up = hub.round();
 
     let while_catching_up = hub.ask(ReadBuildLog { project: "p".into(), image: "i".into() }).wait();
@@ -154,7 +153,7 @@ fn what_is_opened_from_the_hub_follows_on_each_connection() {
     let hub = link.hub();
 
     let open = hub.open_terminal(&"t".into());
-    let _chat = hub.open_transcript(&protocol::fixtures::session("s"), View::Own);
+    let _chat = hub.open_transcript(&"s".into(), View::Own);
     link.connect_now();
     followed(&first_heard, first_reader, "the first connection");
     waiting::thread::wait("never caught up", || hub.caught_up());

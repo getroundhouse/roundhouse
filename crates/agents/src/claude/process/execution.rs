@@ -1,24 +1,26 @@
 //! What the agent is doing, by what the CLI has said, and reporting it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use protocol::capability::settings::Effort;
-use protocol::event::{AgentRunState, EventBody};
 use protocol::model::{AgentKind, ApprovalId, ClientMessageId, ModelName};
+use protocol::prompt::ModelSelection;
 use serde_json::json;
 use tokio::time::{Instant, timeout_at};
 
 use super::Shared;
 use super::compact::AskedToCompact;
 use super::handoff::InFlight;
+use crate::claude::approvals::Waiting;
 use crate::jsonrpc::REPLY_WAIT;
 use crate::registry::Launch;
-use crate::{Activity, AgentError, AgentForeground, HandoffOutcome, TurnId};
+use crate::{Activity, AgentError, AgentOutput, ExecutionReport, HandoffOutcome};
 
 pub(super) struct Conversation {
     pub(super) settings: Settings,
-    turn: Option<TurnId>,
+    in_turn: bool,
+    pub(super) waiting: HashMap<ApprovalId, Waiting>,
     /// The agent's own approvals. A subagent's leave the agent free to work.
     asking: HashSet<ApprovalId>,
     cancelling: bool,
@@ -49,7 +51,8 @@ impl Conversation {
     pub(super) fn new(launched: Launch) -> Self {
         Self {
             settings: Settings { agreed: launched, model_in_doubt: false, effort_in_doubt: false },
-            turn: None,
+            in_turn: false,
+            waiting: HashMap::new(),
             asking: HashSet::new(),
             cancelling: false,
             compacts: AskedToCompact::default(),
@@ -57,120 +60,113 @@ impl Conversation {
         }
     }
 
-    pub(super) fn turn(&self) -> Option<&TurnId> {
-        self.turn.as_ref()
+    pub(super) fn in_turn(&self) -> bool {
+        self.in_turn
     }
 
-    /// The CLI doesn't name its turns, so one a prompt started has the `uuid` that prompt was sent with.
-    pub(super) fn in_a_turn(&mut self, uuid: &str) -> TurnId {
-        self.turn.get_or_insert_with(|| TurnId::from(uuid)).clone()
+    /// Claude sends both `started` and `init` for a new prompt, just `started` for a steer and just `init` for
+    /// work it starts by itself.
+    pub(super) async fn begin(&mut self, shared: &Shared) {
+        if self.in_turn {
+            return;
+        }
+        self.in_turn = true;
+        let report = ExecutionReport::Begin {
+            activity: self.activity(),
+            takes_input: self.takes_input(),
+            selection: self.selection(),
+        };
+        shared.run.emit(AgentOutput::Execution(report)).await;
     }
 
-    fn turn_over(&mut self) {
-        self.turn = None;
+    /// Only a result ends the turn. The CLI can say `idle` after cancelling a prompt it never started.
+    pub(super) async fn ended(&mut self, shared: &Shared) {
+        self.in_turn = false;
         self.asking.clear();
         self.cancelling = false;
-        self.compacts.turn_over();
+        self.report(shared).await;
+        shared.finished.send_replace(());
     }
 
-    pub(super) fn asked(&mut self, approval: &ApprovalId) {
-        self.asking.insert(approval.clone());
+    pub(super) async fn compact_dropped(&mut self, shared: &Shared) {
+        if !self.in_turn && !self.compacts.underway() {
+            self.cancelling = false;
+            self.report(shared).await;
+            shared.finished.send_replace(());
+        } else if self.takes_input() {
+            self.report(shared).await;
+        }
     }
 
-    pub(super) fn answered(&mut self, approval: &ApprovalId) {
-        self.asking.remove(approval);
+    pub(super) fn asked(&mut self, approval: &ApprovalId) -> bool {
+        self.asking.insert(approval.clone()) && self.asking.len() == 1
+    }
+
+    pub(super) fn answered(&mut self, approval: &ApprovalId) -> bool {
+        self.asking.remove(approval) && self.asking.is_empty()
     }
 
     pub(super) fn takes_input(&self) -> bool {
         self.asking.is_empty() && !self.cancelling && !self.compacts.underway()
     }
 
-    fn foreground(&self) -> AgentForeground {
-        let turn = self.turn.clone();
-        let activity = if !self.asking.is_empty() {
-            Activity::WaitingApproval(turn)
-        } else if turn.is_some() || self.compacts.underway() {
-            Activity::Running(turn)
+    pub(super) fn selection(&self) -> ModelSelection {
+        self.settings.agreed.selection(AgentKind::Claude)
+    }
+
+    fn activity(&self) -> Activity {
+        if self.asking.is_empty() { Activity::Working } else { Activity::WaitingApproval }
+    }
+
+    pub(super) async fn report(&self, shared: &Shared) {
+        let selection = self.selection();
+        let takes_input = self.takes_input();
+        let report = if self.in_turn {
+            ExecutionReport::During { activity: self.activity(), takes_input, selection }
         } else {
-            Activity::Idle
+            ExecutionReport::Between { takes_input, selection }
         };
-        let selection = self.settings.agreed.selection(AgentKind::Claude);
-        AgentForeground { activity, takes_input: self.takes_input(), selection }
+        shared.run.emit(AgentOutput::Execution(report)).await;
+    }
+
+    /// Keep the conversation lock until the report is sent. Otherwise the CLI can settle an attempt while
+    /// its sender is still reporting that the outcome is unknown.
+    pub(super) async fn settled(&self, shared: &Shared, prompt: ClientMessageId, outcome: HandoffOutcome) {
+        shared.run.emit(AgentOutput::Execution(ExecutionReport::Handoff { prompt, outcome })).await;
     }
 }
 
-/// Reports the foreground if it has changed.
-pub(super) async fn report(shared: &Shared) {
-    shared.execution.report(&shared.run, || shared.state.lock().foreground()).await;
-    shared.moved.send_replace(());
-}
-
-pub(super) async fn settled(shared: &Shared, prompt: ClientMessageId, outcome: HandoffOutcome) {
-    let _saying = shared.covering.saying.lock().await;
-    let closed = shared.covering.settled(&prompt, &outcome);
-    shared.execution.settled(&shared.run, || shared.state.lock().foreground(), prompt, outcome).await;
-    if let Some(closed) = closed {
-        shared.run.emit(crate::AgentOutput::Report(closed)).await;
-    }
-}
-
-/// What a line changes of the foreground.
-#[derive(Clone, Copy)]
-pub(super) enum Change {
-    TurnStarted,
-    TurnOver,
-    /// Already noted, before the line was passed on.
-    Approvals,
-}
-
-impl Change {
-    /// `running` and `requires_action` change nothing, since a subagent's approval brings them with no turn of the
-    /// agent's.
-    pub(super) fn of(body: &EventBody) -> Option<Self> {
-        if body.approval_change().is_some() {
-            return Some(Self::Approvals);
-        }
-        // A turn the agent starts by itself begins with `init` alone.
-        if matches!(body, EventBody::AgentInit { .. }) {
-            return Some(Self::TurnStarted);
-        }
-        // A turn can fail with no result, and then only the CLI's being idle shows it's over.
-        let over = matches!(body, EventBody::TurnEnded { .. } | EventBody::AgentState { state: AgentRunState::Idle });
-        over.then_some(Self::TurnOver)
-    }
-}
-
-/// Called once the line has been passed on, so a turn's end is heard before the agent is shown free.
-pub(super) async fn changed(shared: &Shared, change: Change) {
-    match change {
-        Change::TurnStarted => drop(shared.state.lock().in_a_turn(&uuid::Uuid::new_v4().to_string())),
-        Change::TurnOver => shared.state.lock().turn_over(),
-        Change::Approvals => {}
-    }
-    report(shared).await;
-}
-
-/// Stops the turn, and drops the prompts the CLI has yet to take. Returns once the turn is over, since the CLI answers
-/// before it has ended it.
+/// The interrupt reply can precede the result. Subscribe before sending so even a turn followed immediately
+/// by another wakes this caller.
 pub(super) async fn cancel(shared: &Arc<Shared>) -> Result<(), AgentError> {
     let by = Instant::now() + REPLY_WAIT;
-    let turn = {
-        let mut state = shared.state.lock();
-        state.cancelling = state.turn.is_some() || state.compacts.underway();
-        state.turn.clone()
-    };
-    report(shared).await;
-    let mut moved = shared.moved.subscribe();
-    let over = |(): &()| {
-        let state = shared.state.lock();
-        shared.run.is_gone() || state.turn != turn || turn.is_none() && !state.compacts.underway()
+    let finished = {
+        let mut state = shared.state.lock().await;
+        let ready = state.takes_input();
+        state.cancelling = state.in_turn || state.compacts.underway();
+        if ready != state.takes_input() {
+            state.report(shared).await;
+        }
+        state.cancelling.then(|| shared.finished.subscribe())
     };
     let cancelled = timeout_at(by, async {
         super::control(shared, json!({"subtype": "interrupt", "cancel_queued": true})).await?;
-        moved.wait_for(over).await.map(drop).map_err(|_| AgentError::Exited)
-    });
-    let cancelled = cancelled.await.unwrap_or(Err(AgentError::NoAnswer));
-    shared.state.lock().cancelling = false;
-    report(shared).await;
-    if shared.run.is_gone() { Err(AgentError::Exited) } else { cancelled }
+        if let Some(mut finished) = finished {
+            finished.changed().await.map_err(|_| AgentError::Exited)?;
+        }
+        Ok(())
+    })
+    .await
+    .unwrap_or(Err(AgentError::NoAnswer));
+    if shared.run.is_gone() {
+        return Err(AgentError::Exited);
+    }
+    let mut state = shared.state.lock().await;
+    if state.cancelling {
+        state.cancelling = false;
+        if state.takes_input() {
+            state.report(shared).await;
+        }
+    }
+    cancelled
 }

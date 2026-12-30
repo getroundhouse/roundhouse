@@ -1,12 +1,10 @@
 use protocol::model::{
     BranchName, DiffComment, DiffSide, GithubRepositoryName, IssueNumber, Project, PullRequestLink, PullRequestLinked,
-    Rev, Session, Workspace, WorkspaceId, WorkspaceStatus,
+    Rev, Workspace, WorkspaceId, WorkspaceStatus,
 };
 
-use super::super::tests::{idle_session, store_with_session, workspace_w};
-use super::super::{
-    Ended, Judged, Made, Move, Store, StoreError, StoredSession, WorkspacePlacement, lock, now_ms, older, schema,
-};
+use super::super::tests::{store_with_chat, workspace_w};
+use super::super::{Ended, Judged, Made, Move, Store, StoreError, WorkspacePlacement, lock, now_ms, older, schema};
 use super::readiness::start_move_on;
 use super::workspace_on;
 
@@ -48,7 +46,7 @@ fn link() -> PullRequestLinked {
 #[test]
 fn finding_the_same_pull_request_again_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let id = WorkspaceId::from("w");
     let (nothing, something) = (PullRequestLinked { link: None }, link());
 
@@ -70,13 +68,13 @@ fn finding_the_same_pull_request_again_changes_nothing() {
 #[test]
 fn a_pull_request_found_is_kept_through_reopening() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.set_workspace_pull_request(&"w".into(), Some(&link()), None).unwrap();
     drop(store);
 
     let store = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap();
 
-    let listed = store.list_records().unwrap().workspaces;
+    let listed = store.list_workspaces(true).unwrap();
     assert_eq!(listed[0].pull_request_link, Some(link()));
 }
 
@@ -114,7 +112,7 @@ fn a_workspace_from_before_records_kept_only_the_link_keeps_the_link_to_what_it_
 #[test]
 fn workspace_names_are_unique_per_project() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let mut duplicate = store.get_workspace(&"w".into()).unwrap();
     duplicate.id = "w2".into();
     assert_eq!(store.insert_workspace(&duplicate, &WorkspacePlacement::local_checkout("/repo"), None).unwrap(), None);
@@ -124,7 +122,7 @@ fn workspace_names_are_unique_per_project() {
 #[test]
 fn only_a_workspace_being_made_takes_a_new_name_and_only_one_nobody_else_has() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let making = WorkspaceId::from("making");
     let before = workspace_w(now_ms());
     let workspace = protocol::model::Workspace {
@@ -158,7 +156,7 @@ fn only_a_workspace_being_made_takes_a_new_name_and_only_one_nobody_else_has() {
 #[test]
 fn finding_the_same_pull_request_on_another_branch_records_that_branch() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let id = WorkspaceId::from("w");
     let found = link();
     let (aspen, header) = (BranchName::from("aspen"), BranchName::from("header"));
@@ -175,7 +173,7 @@ fn finding_the_same_pull_request_on_another_branch_records_that_branch() {
 #[test]
 fn a_workspace_is_moved_by_one_request_at_a_time_and_put_back_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let id = WorkspaceId::from("w");
     let ready = store.get_workspace(&id).unwrap();
 
@@ -208,7 +206,7 @@ fn a_workspace_is_moved_by_one_request_at_a_time_and_put_back_as_it_was() {
 #[test]
 fn putting_back_leaves_a_workspace_the_move_isnt_holding() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
 
     let left = store.end_move(&"w".into(), Move::Restore, Ended::PutBack).unwrap().0;
 
@@ -219,7 +217,7 @@ fn putting_back_leaves_a_workspace_the_move_isnt_holding() {
 #[test]
 fn records_are_listed_in_the_order_protocol_orders_them() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     for (id, name) in [("r-b", "birch"), ("r-a", "aspen"), ("r-0", "aspen")] {
         store.add_project(&id.into(), &format!("repo-{id}").into(), name, &format!("/{id}"), 0).unwrap();
     }
@@ -231,9 +229,6 @@ fn records_are_listed_in_the_order_protocol_orders_them() {
                 None,
             )
             .unwrap();
-        let session = idle_session(at);
-        let session = StoredSession { session: Session { id: format!("s-{id}").into(), ..session.session }, ..session };
-        store.insert_session(&session, None).unwrap();
         let comment = DiffComment {
             id: format!("c-{id}").into(),
             workspace_id: "w".into(),
@@ -250,16 +245,13 @@ fn records_are_listed_in_the_order_protocol_orders_them() {
 
     let listed = store.list_records().unwrap();
     let (repos, workspaces) = (store.list_projects().unwrap(), store.list_workspaces(true).unwrap());
-    let sessions = store.list_sessions(&"w".into()).unwrap();
+    let comments = store.list_comments(&"w".into()).unwrap();
 
     assert_eq!(listed.projects, in_order(&listed.projects, Project::by_name));
     assert_eq!(repos, listed.projects);
-    assert_eq!(listed.workspaces, in_order(&listed.workspaces, Workspace::oldest_first));
-    assert_eq!(workspaces, listed.workspaces);
-    assert_eq!(listed.sessions, in_order(&listed.sessions, Session::oldest_first));
-    assert_eq!(sessions, listed.sessions);
-    assert_eq!(listed.comments, in_order(&listed.comments, DiffComment::oldest_first));
-    let ids: Vec<&str> = listed.workspaces.iter().map(|workspace| workspace.id.as_str()).collect();
+    assert_eq!(workspaces, in_order(&workspaces, Workspace::oldest_first));
+    assert_eq!(comments, in_order(&comments, DiffComment::oldest_first));
+    let ids: Vec<&str> = workspaces.iter().map(|workspace| workspace.id.as_str()).collect();
     assert_eq!(ids, ["w-c", "w-a", "w-b", "w"], "made out of order, two at once");
 }
 

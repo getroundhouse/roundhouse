@@ -1,7 +1,7 @@
 use protocol::attachment::{Attachment, MediaType};
-use protocol::model::{AttachmentId, SessionStatus};
+use protocol::model::AttachmentId;
 use spec_screens::chats;
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use super::sidebar;
 use crate::gallery::{file_chats, pictures, typed_chats};
@@ -23,9 +23,9 @@ pub(in super::super) fn attachments() -> TestHub {
         carried.push(attachment.clone());
         payloads.push((attachment, data));
     }
-    let chat = hub.chat(&focus, SessionStatus::Idle, chats::attached(carried));
+    let chat = hub.chat(&focus, Turn::Idle, chats::attached(carried));
     for (attachment, data) in payloads {
-        hub.attachments().add_to_session(&chat, &attachment, data);
+        hub.attachments().add_to_chat(&chat, &attachment, data);
     }
     hub
 }
@@ -43,7 +43,7 @@ pub(in super::super) fn read_image() -> TestHub {
         media_type: MediaType::Png,
         size_bytes,
     };
-    let chat = hub.chat(&focus, SessionStatus::Idle, file_chats::read_image(image.clone()));
+    let chat = hub.chat(&focus, Turn::Idle, file_chats::read_image(image.clone()));
     hub.attachments().add_from_agent(&chat, &image, shot);
     hub
 }
@@ -52,7 +52,7 @@ pub(in super::super) fn made_image() -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
     let (looked_at, made) = codex_images(&hub);
-    let chat = hub.chat(&focus, SessionStatus::Idle, typed_chats::images(looked_at.clone(), made.clone()));
+    let chat = hub.chat(&focus, Turn::Idle, typed_chats::images(looked_at.clone(), made.clone()));
     hub.attachments().add_from_agent(&chat, &looked_at, pictures::signal_board());
     hub.attachments().add_from_agent(&chat, &made, pictures::signal_at_caution());
     hub

@@ -1,9 +1,8 @@
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::{ContentBlock, EventBody, LinkedImage, SkippedImage};
-use protocol::model::SessionStatus;
 use spec_screens::chats;
 use test_hub::events::{first_turn, replied, text, user_prompt};
-use test_hub::{TestHub, WorktreeTexts};
+use test_hub::{TestHub, Turn, WorktreeTexts};
 
 use super::frame::{CHAT, FILE};
 use super::screens::FOCUS;
@@ -15,7 +14,7 @@ const SKILL: &str = "/Users/ada/.agents/skills/release-notes/SKILL.md";
 
 fn at(path: &str, contents: &str) -> TestHub {
     let reply = format!("[Here it is]({path}).");
-    let hub = chat_world(SessionStatus::Idle, chats::answered("Where is that file?", &reply));
+    let hub = chat_world(Turn::Idle, chats::answered("Where is that file?", &reply));
     let files = WorktreeTexts::default();
     files.write(path, contents);
     hub.set_worktree_texts(files);
@@ -93,8 +92,8 @@ fn skipped() -> TestHub {
         user_prompt("Show me the new setting and where it sits in Settings."),
         [event, replied(&reply, 9, 0.05)],
     );
-    let hub = chat_world(SessionStatus::Idle, events);
-    hub.attachments().add_from_agent(&hub.last_session_id().unwrap(), &attachment, bytes);
+    let hub = chat_world(Turn::Idle, events);
+    hub.attachments().add_from_agent(&hub.last_chat_id().unwrap(), &attachment, bytes);
     hub
 }
 

@@ -1,31 +1,28 @@
 #![cfg(test)]
 
-use client_core::{DraftChange, DraftKey, Drafts, FileToSend, FilesFor, KeptDraft, RecordsFeed};
+use client_core::{DraftChange, DraftKey, Drafts, FileToSend, FilesFor, KeptDraft, ListWatch, RecordsFeed};
 use protocol::attachment::MediaType;
+use protocol::client::chat_controls::ChatStatus;
+use protocol::client::chat_drafts::ChatDraftsClient;
 use protocol::model::{
-    AnswerSoFar, CommentDraft, DecisionDraft, DiffSide, Draft, DraftToKeep, NewWorkspaceDraftToKeep, SessionId,
-    SessionStatus, SoFar, WorkspaceId,
+    AnswerSoFar, CommentDraft, DecisionDraft, DiffSide, Draft, DraftToKeep, NewWorkspaceDraftToKeep, SoFar, WorkspaceId,
 };
 
 use crate::support::{TestDaemon, wait_for_setup, wait_until};
-
-fn draft_in(feed: &RecordsFeed, id: &SessionId) -> Option<String> {
-    feed.snapshot().session(id).map(|s| s.draft.text.clone())
-}
 
 #[test]
 fn a_drafts_files_are_kept_across_a_restart_until_its_let_go_of_them() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let drafts = Drafts::start(&client);
     let log = FileToSend::checked("build.log", MediaType::Text, b"error at line 42\n".to_vec()).unwrap();
     let never_given = FileToSend::checked("other.log", MediaType::Text, b"a line\n".to_vec()).unwrap();
 
-    drafts.attach(FilesFor::Chat(session.id.clone()), log.clone());
+    drafts.attach(FilesFor::Chat(chat.id.clone()), log.clone());
     let files = vec![log.attachment.id.clone(), never_given.attachment.id.clone()];
     drafts.set(DraftChange::Composer(
-        session.id.clone(),
+        chat.id.clone(),
         DraftToKeep { text: "look".to_string(), files, ..Default::default() },
     ));
     drafts.flushed().recv().unwrap();
@@ -33,13 +30,13 @@ fn a_drafts_files_are_kept_across_a_restart_until_its_let_go_of_them() {
     daemon.kill_hub();
     daemon.start_hub();
     let client = daemon.client();
-    let (id, file) = (&session.id, &log.attachment.id);
-    let kept = test_hub::listed_session(&client, id).draft;
+    let (id, file) = (&chat.id, &log.attachment.id);
+    let kept = test_hub::composer_draft(&client, id).draft;
     assert_eq!(kept.files, std::slice::from_ref(&log.attachment), "the hub leaves out one it wasn't given");
     assert_eq!(client.attachment_read(id, file).unwrap(), log.data);
     client.attachment_remove(id, file).unwrap();
     assert!(client.attachment_read(id, file).is_ok(), "the hub keeps a file the draft names");
-    client.session_draft(id, &DraftToKeep::new("look"), None).unwrap();
+    test_hub::save_composer(&client, id, DraftToKeep::new("look"));
     client.attachment_remove(id, file).unwrap();
     assert!(client.attachment_read(id, file).is_err());
 }
@@ -49,20 +46,20 @@ fn a_drafts_files_are_kept_across_a_restart_until_its_let_go_of_them() {
 fn a_change_held_while_the_hub_was_gone_gives_way_to_one_typed_after_it_elsewhere() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let hub = daemon.hub();
     let phone = hub.hub().drafts();
     daemon.kill_hub();
-    phone.typed(DraftChange::Composer(session.id.clone(), DraftToKeep::new("typed on the train")));
+    phone.typed(DraftChange::Composer(chat.id.clone(), DraftToKeep::new("typed on the train")));
     phone.flushed().recv().unwrap();
-    assert!(phone.unkept(&DraftKey::Composer(session.id.clone())), "held for the next connection");
+    assert!(phone.unkept(&DraftKey::Composer(chat.id.clone())), "held for the next connection");
     daemon.start_hub();
     let desk = daemon.client();
-    desk.session_draft(&session.id, &DraftToKeep::new("typed at the desk"), None).unwrap();
+    test_hub::save_composer(&desk, &chat.id, DraftToKeep::new("typed at the desk"));
 
     // The hub connects again by itself, and the phone's change goes then.
     phone.caught_up().recv_timeout(waiting::LIMIT).unwrap();
-    let kept = test_hub::listed_session(&desk, &session.id);
+    let kept = test_hub::composer_draft(&desk, &chat.id);
     assert_eq!(kept.draft.text, "typed at the desk");
     assert!(phone.from_elsewhere(&KeptDraft::composer(&kept)), "so the phone shows it in place of the phone's draft");
 }
@@ -71,31 +68,32 @@ fn a_change_held_while_the_hub_was_gone_gives_way_to_one_typed_after_it_elsewher
 fn a_change_held_while_the_hub_was_gone_replaces_one_typed_before_it_elsewhere() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
+    let (_, chat) = daemon.workspace(&client);
     let hub = daemon.hub();
     let phone = hub.hub().drafts();
-    daemon.client().session_draft(&session.id, &DraftToKeep::new("typed at the desk"), None).unwrap();
+    test_hub::save_composer(&daemon.client(), &chat.id, DraftToKeep::new("typed at the desk"));
     daemon.kill_hub();
-    phone.typed(DraftChange::Composer(session.id.clone(), DraftToKeep::new("typed on the train")));
+    phone.typed(DraftChange::Composer(chat.id.clone(), DraftToKeep::new("typed on the train")));
     phone.flushed().recv().unwrap();
     daemon.start_hub();
 
     wait_until("the hub to be caught up on again", || hub.hub().caught_up());
     phone.flushed().recv().unwrap();
-    assert!(!phone.unkept(&DraftKey::Composer(session.id.clone())));
-    assert_eq!(test_hub::listed_session(&daemon.client(), &session.id).draft.text, "typed on the train");
+    assert!(!phone.unkept(&DraftKey::Composer(chat.id.clone())));
+    assert_eq!(test_hub::composer_draft(&daemon.client(), &chat.id).draft.text, "typed on the train");
 }
 
 fn comment_in(feed: &RecordsFeed, id: &WorkspaceId) -> Option<String> {
-    feed.snapshot().workspace(id).and_then(|w| w.comment_draft.as_ref()).map(|draft| draft.text.clone())
+    feed.snapshot().workspace_detail(id).and_then(|w| w.comment_draft.as_ref()).map(|draft| draft.text.clone())
 }
 
 #[test]
-fn a_draft_a_decision_and_a_comment_being_written_are_kept_across_a_restart_and_every_client_hears_of_them() {
+fn a_draft_and_a_comment_being_written_are_kept_across_a_restart_and_every_client_hears_of_them() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
     let feed = RecordsFeed::start(&daemon.client());
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
+    let _detail = feed.follow_workspace(&workspace.id);
     let comment = CommentDraft {
         path: "README.md".into(),
         side: DiffSide::New,
@@ -108,38 +106,66 @@ fn a_draft_a_decision_and_a_comment_being_written_are_kept_across_a_restart_and_
         editing: None,
         text: "why?".into(),
     };
-    let so_far = AnswerSoFar { picked: vec![0], typed: "the other one".into(), other: true };
-    let answer = DecisionDraft { approval_id: "q".into(), so_far: SoFar::Answers { answers: vec![so_far] } };
-    // So only the notices of what's kept can bring it, rather than the feed's first list, or the notice that setup
-    // has finished.
+    let app = daemon.hub();
+    let api = app.hub().client::<ChatDraftsClient>();
+    let composer = ListWatch::new(api.composer(chat.id.clone()));
+    wait_until("an empty composer", || composer.fresh().unwrap().is_some_and(|s| s.draft == Draft::default()));
     let setup = wait_for_setup(&client, &workspace.id);
-    let caught_up = || feed.snapshot().workspace(&workspace.id).is_some_and(|w| w.setup == setup);
-    wait_until("client-core to hear setup has finished", caught_up);
+    wait_until("setup and the first draft reading", || {
+        let snapshot = feed.snapshot();
+        snapshot.workspace(&workspace.id).is_some_and(|w| w.setup == setup)
+            && snapshot.workspace_detail(&workspace.id).is_some_and(|w| w.comment_draft.is_none())
+    });
 
-    let drafted = client.session_draft(&session.id, &DraftToKeep::new("half a thought"), None).unwrap();
+    let drafted = test_hub::save_composer(&client, &chat.id, DraftToKeep::new("half a thought"));
     let commented = client.workspace_comment_draft(&workspace.id, Some(&comment)).unwrap();
-    let answered = client.session_decision_draft(&session.id, Some(&answer)).unwrap();
 
     assert_eq!(drafted.draft.text, "half a thought");
-    assert_eq!(drafted.status, SessionStatus::Idle, "keeping a draft doesn't start the agent");
+    assert_eq!(test_hub::listed_chat(&client, &chat.id).activity.status, ChatStatus::Idle);
     assert_eq!(commented.comment_draft.as_ref(), Some(&comment));
-    assert_eq!(answered.decision_draft.as_ref(), Some(&answer));
-    assert_eq!(answered.status, SessionStatus::Idle, "keeping an answer doesn't start the agent");
-    wait_until("the feed to say what's typed", || draft_in(&feed, &session.id).as_deref() == Some("half a thought"));
+    wait_until("the composer to hear the edit", || composer.fresh().unwrap().is_some_and(|s| s.draft == drafted.draft));
     wait_until("the feed to say what's being written", || comment_in(&feed, &workspace.id).as_deref() == Some("why?"));
-    let answer_in = || feed.snapshot().session(&session.id).and_then(|s| s.decision_draft.clone());
-    wait_until("the feed to say what's typed in answer", || answer_in().as_ref() == Some(&answer));
     daemon.kill_hub();
     daemon.start_hub();
     let client = daemon.client();
-    let kept = test_hub::listed_session(&client, &session.id);
-    assert_eq!((kept.draft.text.as_str(), kept.decision_draft), ("half a thought", Some(answer)));
-    let workspaces = test_hub::active_workspaces(&client);
-    let kept = workspaces.into_iter().find(|w| w.id == workspace.id).unwrap();
+    assert_eq!(test_hub::composer_draft(&client, &chat.id).draft, drafted.draft);
+    let kept = test_hub::workspace_detail(&client, &workspace.id);
     assert_eq!(kept.comment_draft, Some(comment));
-    assert_eq!(client.session_draft(&session.id, &DraftToKeep::default(), None).unwrap().draft, Draft::default());
+    assert_eq!(test_hub::save_composer(&client, &chat.id, DraftToKeep::default()).draft, Draft::default());
     assert_eq!(client.workspace_comment_draft(&workspace.id, None).unwrap().comment_draft, None);
-    assert_eq!(client.session_decision_draft(&session.id, None).unwrap().decision_draft, None);
+}
+
+#[test]
+fn a_draft_answer_follows_the_open_request_across_a_restart() {
+    let mut daemon = TestDaemon::start();
+    let client = daemon.client();
+    let (_, chat) = daemon.workspace(&client);
+    client.chat_prompt(&chat.id, "ask:Which day?=Monday/Friday", None).unwrap();
+    let approval = crate::support::wait_for_approval(&client, &chat.id);
+    let app = daemon.hub();
+    let api = app.hub().client::<ChatDraftsClient>();
+    let decision = ListWatch::new(api.decision(chat.id.clone(), approval.clone()));
+    wait_until("the request with no draft", || decision.fresh().unwrap().is_some_and(|s| s.draft.is_none()));
+    let so_far = AnswerSoFar { picked: Vec::new(), typed: "Tuesday".into(), other: true };
+    let answer = DecisionDraft { approval_id: approval.clone(), so_far: SoFar::Answers { answers: vec![so_far] } };
+    let save = |client: &client_core::Connection, draft| {
+        client
+            .send(|api: ChatDraftsClient| {
+                api.save_decision(chat.id.clone(), client_core::new_request_id(), approval.clone(), draft)
+            })
+            .wait()
+            .unwrap()
+            .unwrap()
+    };
+    let saved = save(&client, Some(answer.clone()));
+    assert_eq!(saved.draft.as_ref(), Some(&answer));
+    wait_until("the answer to arrive", || decision.fresh().unwrap().is_some_and(|s| s.draft == saved.draft));
+    daemon.kill_hub();
+    daemon.start_hub();
+    let client = daemon.client();
+    assert_eq!(test_hub::decision_draft(&client, &chat.id, &approval).draft, Some(answer));
+    assert_eq!(save(&client, None).draft, None);
+    wait_until("the answer to clear", || decision.fresh().unwrap().is_some_and(|s| s.draft.is_none()));
 }
 
 #[test]

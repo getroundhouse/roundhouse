@@ -12,7 +12,7 @@ use gpui_kit::{
     Styled as _, TestSupportExt as _, Window, div,
 };
 use look::Region;
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::WorkspacePane;
 use crate::settings::change;
@@ -28,7 +28,7 @@ const SAYS: &str = "Talk with the agent and hear its replies. It needs dictation
                     run on this Mac, so nothing you say leaves it.";
 
 pub(super) struct SettingUp {
-    chat: SessionId,
+    chat: ChatId,
     /// Held by the card while it's drawn, so the mode starts by itself only while the card shows.
     shown: Rc<()>,
     /// A number new to each card, so a card opened again doesn't keep what an earlier one held.

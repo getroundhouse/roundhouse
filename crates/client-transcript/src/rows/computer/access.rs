@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 use look::{ButtonKind, ControlSize, Space, Type, Typeset as _};
 use protocol::computer::ComputerAccessClient;
-use protocol::model::{DeviceId, SessionId};
+use protocol::model::{ChatId, DeviceId};
 
 use crate::rows::block;
 
@@ -57,7 +57,7 @@ fn row(words: String, window: &Window, cx: &App) -> Div {
 pub(crate) struct ChatAccess {
     pub(crate) id: ElementId,
     pub(crate) hub: Hub,
-    pub(crate) chat: SessionId,
+    pub(crate) chat: ChatId,
     pub(crate) device: DeviceId,
     pub(crate) computer: Option<SharedString>,
     /// Has what this is in measured again, as what it says can change its height.

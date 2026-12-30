@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use client_core::session_log::{Position, Row, SessionLog};
+use client_core::transcript_log::{Position, Row, TranscriptLog};
 use protocol::client::reader::ItemId;
 use protocol::client::window::{Filter, INITIAL_ITEMS, MAX_ITEMS, MAX_SIDE, Window};
 
@@ -12,9 +12,9 @@ impl Transcript {
     pub(super) fn request_line(&self, row: usize) {
         let filter = self.window_filter();
         if row >= self.log.row_count() {
-            self.session.move_window(latest(filter));
-        } else if !self.log.covers(row) || self.log.window() != Some(self.session.requested()) {
-            self.session.move_window(around(
+            self.reader.move_window(latest(filter));
+        } else if !self.log.covers(row) || self.log.window() != Some(self.reader.requested()) {
+            self.reader.move_window(around(
                 row,
                 self.log.row(row).and_then(Row::first).map(|item| item.order.id),
                 filter,
@@ -23,12 +23,15 @@ impl Transcript {
     }
 
     pub(super) fn window_request(&self) -> impl Fn(Range<usize>, Option<usize>) + use<> {
-        let (session, log) = (self.session.clone(), self.log.clone());
+        let chat = self.reader.active().map(std::rc::Rc::downgrade);
+        let log = self.log.clone();
         let filter = self.window_filter();
         let selected = self.selected_item();
         move |rows, focus| {
-            if let Some(window) = wanted(&log, rows, focus, selected, session.requested(), filter) {
-                session.move_window(window);
+            if let Some(chat) = chat.as_ref().and_then(std::rc::Weak::upgrade)
+                && let Some(window) = wanted(&log, rows, focus, selected, chat.requested(), filter)
+            {
+                chat.move_window(window);
             }
         }
     }
@@ -37,7 +40,7 @@ impl Transcript {
 /// A frame uses the log it drew from. A move can already be on its way, and the first batch
 /// of a replacement can still be missing older rows. Leave that move alone until it fills.
 fn wanted(
-    log: &SessionLog,
+    log: &TranscriptLog,
     rows: Range<usize>,
     focus: Option<usize>,
     selected: Option<ItemId>,
@@ -106,7 +109,7 @@ mod tests {
     fn scrolling_inside_the_buffer_including_the_live_tail_stays_local() {
         let document = protocol::client::reader::Document { chat: "chat".into(), child: None };
         let item = protocol::fixtures::item(Seq::new(20), protocol::client::reader::Body::Unknown);
-        let log = SessionLog::from_items(&document, vec![item]);
+        let log = TranscriptLog::from_items(&document, vec![item]);
         assert_eq!(wanted(&log, 5..21, Some(19), None, Window::LATEST, Conversation), None);
     }
 
@@ -127,7 +130,7 @@ mod tests {
             item.order.id.member = member;
             item
         });
-        let log = SessionLog::from_items(&document, items.collect());
+        let log = TranscriptLog::from_items(&document, items.collect());
         let first = ItemId { seq: Seq::FIRST, member: 520 };
         let found = ItemId { seq: Seq::FIRST, member: 600 };
         let request = |selected| wanted(&log, 0..1, Some(0), selected, Window::LATEST, Conversation);
@@ -139,7 +142,7 @@ mod tests {
 
     #[test]
     fn toggling_diagnostics_replaces_even_a_pending_move_at_the_same_place() {
-        let log = SessionLog::default();
+        let log = TranscriptLog::default();
         let all = latest(Diagnostics);
         assert_eq!(wanted(&log, 0..1, None, None, Window::LATEST, Diagnostics), Some(all));
         assert_eq!(wanted(&log, 0..1, None, None, all, Conversation), Some(Window::LATEST));
@@ -150,7 +153,7 @@ mod tests {
 
     #[test]
     fn returning_to_the_end_supersedes_a_pending_jump_even_before_the_first_batch() {
-        let log = SessionLog::default();
+        let log = TranscriptLog::default();
         assert_eq!(wanted(&log, 0..1, None, None, around(100, None, Conversation), Conversation), Some(Window::LATEST));
         assert_eq!(wanted(&log, 0..1, None, None, Window::LATEST, Conversation), None);
         assert_eq!(wanted(&log, 0..1, Some(0), None, around(100, None, Conversation), Conversation), None);

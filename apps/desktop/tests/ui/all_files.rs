@@ -11,9 +11,9 @@ use desktop::workspace_pane::{Opened, Showing};
 use gpui_kit::{AppContext as _, Entity, SharedString, TestAppContext};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileContents, FileVersion, GitDiff, LineCounts, Observed,
-    SessionStatus, WorkspaceId, WorktreeFiles,
+    WorkspaceId, WorktreeFiles,
 };
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use crate::file_lines::wait_for_the_keyboard_in_the_lines;
 use crate::support::{TestDaemon, Ui};
@@ -75,7 +75,7 @@ pub(crate) fn browsing_on_a_hub_with(
     let repo = hub.project("signals");
     let workspaces = ["ledger", "points"].map(|name| hub.workspace(&repo, name));
     for workspace in &workspaces {
-        hub.chat(workspace, SessionStatus::Idle, Vec::new());
+        hub.chat(workspace, Turn::Idle, Vec::new());
         hub.set_diff(
             workspace,
             GitDiff { base_commit: CommitId::from("0000000"), patch: PATCH.into(), truncated: false },
@@ -333,7 +333,8 @@ fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
 fn typing_in_a_file_and_cmd_s_change_it_in_the_worktree(cx: &mut TestAppContext) {
     let mut daemon = TestDaemon::new();
     let (_real, mut ui) = browse(cx, &mut daemon);
-    let file = ui.worktree(ui.view().selected().unwrap()).join("src/lib.rs");
+    let id = ui.view().selected().cloned().unwrap();
+    let file = ui.worktree(&id).join("src/lib.rs");
     let on_disk = || std::fs::read_to_string(&file).unwrap();
     open_lib(&mut ui);
     wait_for_the_keyboard_in_the_lines(&mut ui);

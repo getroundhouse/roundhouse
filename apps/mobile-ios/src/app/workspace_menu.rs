@@ -12,8 +12,9 @@ use gpui_kit::{
     Window,
 };
 use look::{ButtonKind, ControlSize, FieldKind, Space};
+use protocol::client::chat_lists::{ChatRow, WorkspaceRow};
 use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename, WorkspacesClient};
-use protocol::model::{Session, Title, TitleError, Workspace, WorkspaceId};
+use protocol::model::{Title, TitleError, WorkspaceId};
 
 use super::MobileApp;
 use super::asking::Asking;
@@ -27,18 +28,20 @@ pub(super) struct Renaming {
 impl MobileApp {
     pub(super) fn workspace_menu(
         &self,
-        workspace: &Workspace,
-        chats: &[Session],
+        workspace: &WorkspaceRow,
         cx: &mut Context<Self>,
     ) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static {
         let this = cx.weak_entity();
         let (to_mark, to_rename, to_retitle, to_ask) = (this.clone(), this.clone(), this.clone(), this);
-        let marking = marking::workspace_marking(chats, Session::unread).map(|(mark, chats)| {
-            let does: client_ui::Choose = Rc::new(move |_, cx| {
-                let _ = to_mark.update(cx, |app, cx| app.mark_chats(mark, chats.clone(), cx));
-            });
-            (mark, does)
-        });
+        let marking = move |chats: &[ChatRow], _: &App| {
+            marking::workspace_marking(chats, ChatRow::unread).map(|(mark, chats)| {
+                let to_mark = to_mark.clone();
+                let does: client_ui::Choose = Rc::new(move |_, cx| {
+                    let _ = to_mark.update(cx, |app, cx| app.mark_chats(mark, chats.clone(), cx));
+                });
+                (mark, does)
+            })
+        };
         let (renamed, retitled, archived) = (workspace.id.clone(), workspace.id.clone(), workspace.id.clone());
         let named = SharedString::from(workspace.label().to_string());
         let (retitling, archiving) = self.followed().map_or((false, false), |followed| {
@@ -49,7 +52,6 @@ impl MobileApp {
         });
         client_ui::WorkspaceMenu {
             pin: None,
-            marking,
             rename: Rc::new(move |window, cx| {
                 let _ = to_rename.update(cx, |app, cx| app.start_renaming(&renamed, window, cx));
             }),
@@ -63,10 +65,10 @@ impl MobileApp {
             retitling,
             archiving,
         }
-        .of(workspace)
+        .of(workspace, self.ready_hub(cx), cx.weak_entity(), marking)
     }
 
-    fn mark_chats(&mut self, mark: Mark, chats: Vec<Session>, cx: &mut Context<Self>) {
+    fn mark_chats(&mut self, mark: Mark, chats: Vec<ChatRow>, cx: &mut Context<Self>) {
         let Some(hub) = self.ready_hub(cx) else { return };
         let marking = mark.chats(&hub, chats);
         cx.spawn(async move |this, cx| {
@@ -85,7 +87,7 @@ impl MobileApp {
         let request = WorkspaceRegenerateTitle { id };
         let this = cx.weak_entity();
         command.start_outcome(
-            || hub.send_workspace(|api| api.regenerate_title(request)),
+            || hub.send(|api: WorkspacesClient| api.regenerate_title(request)),
             move |answer, cx| {
                 let _ = this.update(cx, |app, cx| {
                     if let Err(e) = answer {
@@ -109,7 +111,7 @@ impl MobileApp {
         let request = WorkspaceArchive { id: id.clone(), force };
         let this = cx.weak_entity();
         command.start_outcome(
-            || hub.send_workspace(|api| api.archive(request)),
+            || hub.send(|api: WorkspacesClient| api.archive(request)),
             move |answer, cx| {
                 let _ = this.update(cx, |app, cx| {
                     let Some(followed) = app.followed.get_mut(&key) else { return };

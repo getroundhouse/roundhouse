@@ -2,8 +2,9 @@ use std::time::Duration;
 
 use desktop::workspace_pane::{SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER};
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
+use protocol::client::chat_controls::ChatStatus;
 use protocol::fixtures::{asking, question};
-use protocol::model::SessionStatus;
+use test_hub::Turn;
 use test_hub::events::{finished_turn, user_prompt};
 
 use super::support::{
@@ -193,7 +194,7 @@ fn space_held_on_the_composers_menu_rather_than_where_the_prompt_is_typed_doesnt
 
 #[gpui_kit::test]
 fn a_question_taking_the_composers_place_forgets_space_held_there(cx: &mut TestAppContext) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, vec![user_prompt("start"), finished_turn(1, 0.01)]);
+    let (hub, chat) = one_chat(Turn::Idle, vec![user_prompt("start"), finished_turn(1, 0.01)]);
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the chat", |ui| ui.events().len() == 2);
@@ -205,9 +206,9 @@ fn a_question_taking_the_composers_place_forgets_space_held_there(cx: &mut TestA
     ui.wait("what it asks to show", |ui| ui.has(id("question")));
     ui.click(id("question-answer-0"));
     ui.click(id("question-send"));
-    ui.wait("the answer sent", |_| asked.count("session_decide") == 1);
+    ui.wait("the answer sent", |_| asked.count("ChatControls.answer_approval") == 1);
     ui.wait_for_commands();
-    ui.wait("the composer back", |ui| !ui.has(id("question")) && ui.session_status() == Some(SessionStatus::Idle));
+    ui.wait("the composer back", |ui| !ui.has(id("question")) && ui.chat_status() == Some(ChatStatus::Idle));
     hold_on_to_dictate(&mut ui);
 
     assert_eq!(live(&mut ui), None, "Space held where the question was doesn't dictate into the composer back");

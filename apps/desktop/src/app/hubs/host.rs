@@ -201,13 +201,15 @@ pub(crate) fn begin_selection(cx: &mut App) -> Option<u64> {
     }))
 }
 
+pub(crate) fn selection_current(intent: Option<u64>, cx: &App) -> bool {
+    cx.try_global::<OpenHubs>()
+        .and_then(|host| host.0.upgrade())
+        .is_some_and(|host| Some(host.read(cx).intent) == intent)
+}
+
 pub(crate) fn finish_selection(intent: Option<u64>, remote: PairedHub, window: &mut Window, cx: &mut App) {
-    if let Some(host) = cx.try_global::<OpenHubs>().and_then(|host| host.0.upgrade()) {
-        host.update(cx, |host, cx| {
-            if Some(host.intent) == intent {
-                host.select(Some(remote), window, cx);
-            }
-        });
+    if selection_current(intent, cx) {
+        select(Some(remote), window, cx);
     }
 }
 

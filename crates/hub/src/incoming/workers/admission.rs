@@ -26,7 +26,7 @@ impl Workers {
         Self { store, older: Older::default() }
     }
 
-    /// Waits for a worker from before Worker 7 to dial from the instance. It stays connected for as long as the
+    /// Waits for a worker from before Worker 8 to dial from the instance. It stays connected for as long as the
     /// connection is kept.
     pub(crate) async fn older_dialed(&self, instance_id: &InstanceId) -> Connection {
         self.older.dialed(instance_id).await

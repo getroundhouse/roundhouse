@@ -1,7 +1,7 @@
 //! The line said for the agent while it can't answer what was said out loud.
 
 use agents::claude::spawn_at;
-use agents::{AgentOptions, AgentOutput, Handoff};
+use agents::{AgentOptions, AgentOutput};
 use protocol::capability::output::{CoverLine, CoverWait};
 use protocol::capability::{Control, Report};
 use protocol::event::{ContentBlock, EventBody};
@@ -64,8 +64,8 @@ async fn a_line_until_the_answer(
     rx: &mut mpsc::Receiver<AgentOutput>,
     gate: &std::path::Path,
 ) {
-    let prompt = Prompt { spoken: true, ..Prompt::new("How's it going?") };
-    agent.hand_off(&Handoff { id: "a".into(), prompt, context: None }).await.unwrap();
+    let prompt = Prompt::new("How's it going?").said_out_loud();
+    agent.hand_off(&agents::testing::handoff("a", prompt)).await.unwrap();
 
     let said = next(rx, |item| match item {
         AgentOutput::Report(Report::Covering(line)) => Some(line.clone()),

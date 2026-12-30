@@ -6,7 +6,7 @@ use protocol::Build;
 use protocol::client::HubStatus;
 
 use super::super::{StoppedHub, Unconnected};
-use super::{HubSource, may_restart, runs_more_than, runs_older_workers, workers_to_keep};
+use super::{HubSource, may_restart, runs_more_than, workers_to_keep};
 
 /// One this app should replace. Each test changes only what it's about.
 fn older_idle_hub() -> HubStatus {
@@ -16,7 +16,7 @@ fn older_idle_hub() -> HubStatus {
         protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
         started_at_ms: 0,
         workers: 0,
-        running_sessions: 0,
+        running_chats: 0,
         clients: 1,
         on_demand: true,
         started_by: None,
@@ -33,13 +33,13 @@ fn older_idle_hub() -> HubStatus {
 
 #[test]
 fn more_agents_setups_or_terminals_than_were_said_is_more_running() {
-    let said = HubStatus { running_sessions: 1, running_setups: 1, open_terminals: 1, ..older_idle_hub() };
+    let said = HubStatus { running_chats: 1, running_setups: 1, open_terminals: 1, ..older_idle_hub() };
 
-    assert!(runs_more_than(&HubStatus { running_sessions: 2, ..said.clone() }, &said));
+    assert!(runs_more_than(&HubStatus { running_chats: 2, ..said.clone() }, &said));
     assert!(runs_more_than(&HubStatus { running_setups: 2, ..said.clone() }, &said));
     assert!(runs_more_than(&HubStatus { open_terminals: 2, ..said.clone() }, &said));
     assert!(!runs_more_than(&said, &said));
-    assert!(!runs_more_than(&HubStatus { running_sessions: 0, open_terminals: 0, ..said.clone() }, &said));
+    assert!(!runs_more_than(&HubStatus { running_chats: 0, open_terminals: 0, ..said.clone() }, &said));
 }
 
 #[test]
@@ -54,20 +54,9 @@ fn an_update_keeps_the_oldest_workers_of_a_hub_it_restarts_with_them_running() {
 }
 
 #[test]
-fn the_app_reads_the_status_again_only_while_the_hub_runs_older_workers_to_keep() {
-    let newest = protocol::worker::HUB_SPEAKS.newest;
-    let hub = HubStatus { keeps_workers: true, oldest_running_worker_protocol: Some(newest), ..older_idle_hub() };
-
-    assert!(!runs_older_workers(&hub), "only workers as new as itself");
-    let older = HubStatus { oldest_running_worker_protocol: Some(newest - 1), ..hub.clone() };
-    assert!(runs_older_workers(&older));
-    assert!(!runs_older_workers(&HubStatus { keeps_workers: false, ..older }), "none to keep");
-}
-
-#[test]
 fn only_an_older_on_demand_hub_that_keeps_workers_restarts_whatever_is_running() {
     let older = || HubStatus { keeps_workers: true, ..older_idle_hub() };
-    let busy = HubStatus { running_sessions: 2, running_setups: 1, open_terminals: 1, requests: 2, ..older() };
+    let busy = HubStatus { running_chats: 2, running_setups: 1, open_terminals: 1, requests: 2, ..older() };
     assert!(may_restart(&older(), Some(2)));
     assert!(may_restart(&busy, Some(2)));
     assert!(!may_restart(&older_idle_hub(), Some(2)));
@@ -131,7 +120,7 @@ fn the_outgoing_app_retires_only_a_local_hub_that_can_leave_workers_running() {
     source.remote = Some(crate::app::hubs::tests::remote("another"));
     assert!(!source.retire_for_update().unwrap(), "no local hub");
 
-    let running = HubStatus { keeps_workers: true, running_sessions: 2, running_setups: 1, ..older_idle_hub() };
+    let running = HubStatus { keeps_workers: true, running_chats: 2, running_setups: 1, ..older_idle_hub() };
     for (status, expected) in [
         (HubStatus { started_by: Some(HubStart::ByHand), ..running.clone() }, Some(false)),
         (HubStatus { started_by: Some(HubStart::AsService), ..running.clone() }, Some(false)),

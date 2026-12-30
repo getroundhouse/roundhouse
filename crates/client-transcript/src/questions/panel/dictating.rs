@@ -102,7 +102,7 @@ impl QuestionPanel {
 fn within(transcript: Option<&Entity<Transcript>>, around: &Around<'_>, cx: &App) -> dictation_ui::Within {
     dictation_ui::Within {
         workspace: around.workspace.as_ref().map(|workspace| workspace.shown.workspace().id.to_string()),
-        chat: transcript.map(|t| t.read(cx).session_id().to_string()),
+        chat: transcript.map(|t| t.read(cx).chat_id().to_string()),
         said_out_loud: false,
     }
 }

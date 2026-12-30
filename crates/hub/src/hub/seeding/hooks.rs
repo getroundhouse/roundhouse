@@ -7,7 +7,7 @@ use protocol::attachment::{Attachment, AttachmentBytes};
 use protocol::client::ApiError;
 use protocol::client::account_limits::Heard;
 use protocol::client::pairing::PairedDevice;
-use protocol::model::{Level, Observation, Records, SessionId, WorkspaceId};
+use protocol::model::{ChatId, Level, Observation, Records, WorkspaceId};
 use protocol::pairing::PairingCode;
 
 use super::super::Hub;
@@ -69,12 +69,12 @@ impl Hub {
     /// Keeps a file in the chat as one an agent's tool or text gives the hub is kept, which no client can ask for.
     pub async fn keep_file_from_agent(
         &self,
-        session: &SessionId,
+        chat: &ChatId,
         file: &Attachment,
         data: AttachmentBytes,
     ) -> Result<Attachment, ApiError> {
         let Attachment { id, name, media_type, .. } = file.clone();
-        self.file_add(FileFor::Session(session.clone()), id, name, media_type, data, AddedBy::Agent).await
+        self.file_add(FileFor::Chat(chat.clone()), id, name, media_type, data, AddedBy::Agent).await
     }
 
     /// Connects the workspace's worker through its provider without exposing the hub's worker link.

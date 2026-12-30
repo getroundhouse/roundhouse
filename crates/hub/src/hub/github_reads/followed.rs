@@ -21,7 +21,7 @@ impl Hub {
             }
             if looked_for_forgotten.elapsed() >= self.timers.read_forgotten_again {
                 looked_for_forgotten = Instant::now();
-                self.read_forgotten_followed().await;
+                self.read_forgotten_followed();
             }
         }
     }

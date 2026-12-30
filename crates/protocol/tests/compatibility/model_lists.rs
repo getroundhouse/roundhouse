@@ -110,8 +110,7 @@ fn a_catalog_keeps_its_form_as_an_observation_and_its_removal() {
 
 #[test]
 fn a_list_of_records_reads_without_them_and_a_newer_state_reads_as_unknown() {
-    let before: Records =
-        serde_json::from_str(r#"{"repos":[],"workspaces":[],"sessions":[],"comments":[],"rev":4}"#).unwrap();
+    let before: Records = serde_json::from_str(r#"{"repos":[],"workspaces":[],"comments":[],"rev":4}"#).unwrap();
     let newer: ModelList =
         serde_json::from_str(&format!(r#"{{{KEY},"catalog":null,"lookup":{{"state":"queued"}},"rev":9}}"#)).unwrap();
 

@@ -5,7 +5,6 @@ pub const ENV_TEST_HUB_TIMERS: &str = "ROUNDHOUSE_TEST_HUB_TIMERS";
 pub const ENV_TEST_HUB_WATCHERS: &str = "ROUNDHOUSE_TEST_HUB_WATCHERS";
 /// Cargo builds each test executable in its own directory. A test of installed copies leaves this unset.
 pub const ENV_TEST_WORKER: &str = "ROUNDHOUSE_TEST_WORKER";
-pub const ENV_TEST_WORKER_PROTOCOL: &str = "ROUNDHOUSE_TEST_WORKER_PROTOCOL";
 pub const ENV_TEST_WORKER_TIMERS: &str = "ROUNDHOUSE_TEST_WORKER_TIMERS";
 /// Both GitHub's API and its device flow, such as a stand-in's address.
 pub const ENV_TEST_GITHUB_API: &str = "ROUNDHOUSE_TEST_GITHUB_API";
@@ -30,11 +29,10 @@ pub const ENV_TEST_BROWSER_LISTING: &str = "ROUNDHOUSE_TEST_BROWSER_LISTING";
 pub const ENV_TEST_COMPUTER_HELPER: &str = "ROUNDHOUSE_TEST_COMPUTER_HELPER";
 
 /// Nothing in a workspace gets these.
-pub const ENV_TEST: [&str; 12] = [
+pub const ENV_TEST: [&str; 11] = [
     ENV_TEST_WORKER,
     ENV_TEST_HUB_TIMERS,
     ENV_TEST_HUB_WATCHERS,
-    ENV_TEST_WORKER_PROTOCOL,
     ENV_TEST_WORKER_TIMERS,
     ENV_TEST_GITHUB_API,
     ENV_TEST_PROCESS,

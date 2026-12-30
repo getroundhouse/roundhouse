@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use protocol::client::ApiError;
 use protocol::computer::{Answer, GrantId, Offer, Permissions, Refusal};
-use protocol::model::{ApprovalId, ClientDevice, SessionId};
+use protocol::model::{ApprovalId, ChatId, ClientDevice};
 
 use super::{ClientLink, Joined};
 use crate::hub::{Edit, Hub};
@@ -19,7 +19,7 @@ impl Hub {
     }
 
     pub(crate) async fn offer_computer(&self, link: &ClientLink, offer: Option<Offer>) -> Result<(), Refusal> {
-        let (device, access) = (link.device().clone(), offer.as_ref().map(|offer| offer.access.clone()));
+        let (device, access) = (link.device().id.clone(), offer.as_ref().map(|offer| offer.access.clone()));
         // The offer changes first, so nothing starts under what the person just took away.
         link.offer(offer)?;
         let forgotten = self.blocking(move |store| store.forget_other_access(&device, access.as_ref())).await;
@@ -49,16 +49,16 @@ impl Hub {
 impl Edit<'_> {
     pub(crate) async fn answer_computer_request(
         &self,
-        chat: &SessionId,
+        chat: &ChatId,
         id: &ApprovalId,
         answer: Answer,
     ) -> rrpc::Result<Result<(), Refusal>> {
         if !id.is_for_computer() {
             return Ok(Err(Refusal::WrongScope));
         }
-        let Some(session) = self.hub.sessions.resident(chat) else {
+        let Some(chat) = self.hub.schedulers.resident(chat) else {
             return Ok(Err(Refusal::Expired));
         };
-        session.decide_computer(id.clone(), answer, Some(self)).await
+        chat.decide_computer(id.clone(), answer, Some(self)).await
     }
 }

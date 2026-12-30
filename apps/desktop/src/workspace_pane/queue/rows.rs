@@ -9,10 +9,11 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, Typeset as _};
-use protocol::client::chat_view::{PromptRefusal, Sending};
-use protocol::model::{QueuedCompaction, QueuedPrompt};
-use protocol::prompt::{ModelSelection, PromptFrom};
-use protocol::short_text::one_line;
+use protocol::client::chat_controls::Sending;
+use protocol::client::prompts::PromptRefusal;
+use protocol::client::queue::QueueRow;
+use protocol::model::QueuedCompaction;
+use protocol::prompt::PromptFrom;
 
 use crate::workspace_pane::{PaneEvent, WorkspacePane};
 
@@ -31,16 +32,21 @@ impl WorkspacePane {
     /// The chat's queue: what the hub has, then what's been queued from here that it hasn't answered for yet. One that
     /// doesn't move by itself says why.
     pub(in crate::workspace_pane) fn queue_card(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let session = self.session()?;
+        let chat = self.controls()?;
         let transcript = self.transcript().map(|t| t.read(cx));
-        let view = transcript.and_then(Transcript::chat_view).cloned();
-        let pending = self.linked.queueing(&session.id, view.as_deref());
-        let queued: Vec<_> = view.as_deref().into_iter().flat_map(chat_waits::queued).collect();
+        let queue = self.queue();
+        let mut pending = self.linked.queueing(&chat.id, queue);
+        // The turn may end and the prompt enter the transcript before the submit reply arrives.
+        if let Some(transcript) = transcript {
+            let sent = transcript.log().sent_prompts();
+            pending.retain(|row| !sent.iter().any(|prompt| prompt.id == row.client_msg_id));
+        }
+        let queued = self.queued();
         let lasting = transcript.is_some_and(Transcript::wait_lasts);
         if queued.is_empty() && pending.is_empty() {
             return None;
         }
-        let editing = self.queue_edit.as_ref().filter(|edit| edit.session_id == session.id);
+        let editing = self.queue_edit.as_ref().filter(|edit| edit.chat_id == chat.id);
         let mut rows = Vec::with_capacity(queued.len() + pending.len());
         for prompt in queued {
             if let Some(edit) = editing.filter(|edit| edit.was.client_msg_id == prompt.client_msg_id) {
@@ -55,13 +61,13 @@ impl WorkspacePane {
         }
         rows.extend(pending.iter().map(|prompt| self.queued_row(prompt, Row::Pending, window, cx)));
         let agent = self.agent().map_or_else(|| "the agent".to_string(), |agent| agent.name);
-        let held = view.and_then(|view| chat_waits::of_queue(&view, &agent, lasting)).map(SharedString::from);
+        let held = queue.and_then(|queue| chat_waits::of_queue(chat, queue, &agent, lasting)).map(SharedString::from);
         Some(client_ui::queued_prompts(rows, held, &self.queue_scroll, window, cx))
     }
 
     /// A pending prompt is faint and keeps its row once the hub has it. The person can edit prompts
     /// they wrote or another chat's agent wrote.
-    fn queued_row(&self, prompt: &QueuedPrompt, row: Row, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn queued_row(&self, prompt: &QueueRow, row: Row, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let id = &prompt.client_msg_id;
         let group = SharedString::from(format!("queued-{id}"));
         let colors = look::colors(cx);
@@ -77,7 +83,7 @@ impl WorkspacePane {
         });
         let buttons = match row {
             Row::Pending => None,
-            Row::Queued => Some(queued_buttons(prompt, self.sending_queued(prompt, cx), group.clone(), cx)),
+            Row::Queued => Some(queued_buttons(prompt, self.sending_queued(prompt), group.clone(), cx)),
         };
         client_ui::queued_prompt_row(window)
             .relative()
@@ -91,22 +97,19 @@ impl WorkspacePane {
             .into_any_element()
     }
 
-    fn sending_queued(&self, prompt: &QueuedPrompt, cx: &Context<Self>) -> Sending {
-        let Some((view, session)) = self.chat_view(cx).zip(self.session()) else { return Sending::Starts };
-        match prompt.prompt.selection.as_deref() {
-            Some(selection) => view.sending(selection),
-            None => view.sending(&ModelSelection::execution(session)),
-        }
+    fn sending_queued(&self, prompt: &QueueRow) -> Sending {
+        let Some(chat) = self.controls() else { return Sending::Starts };
+        chat.sending(prompt.selection.as_deref().unwrap_or(&chat.agent.selection))
     }
 
     fn queue_label(
         &self,
-        prompt: &QueuedPrompt,
+        prompt: &QueueRow,
         window: &Window,
         cx: &Context<Self>,
     ) -> Option<impl IntoElement + Styled + gpui_kit::InteractiveElement + use<>> {
-        let choice = prompt.prompt.selection.as_deref()?;
-        if *choice == self.session()?.composer_selection() {
+        let choice = prompt.selection.as_deref()?;
+        if *choice == self.controls()?.composer_selection() {
             return None;
         }
         let label = self.queued_model(choice);
@@ -123,14 +126,14 @@ impl WorkspacePane {
 
     fn queued_content(
         &self,
-        prompt: &QueuedPrompt,
+        prompt: &QueueRow,
         text: Hsla,
         muted: Hsla,
         window: &Window,
         cx: &Context<Self>,
     ) -> AnyElement {
         match &prompt.from {
-            PromptFrom::Session { session } if let Some(chip) = LiveChip::of_chat(self.shown.all(), session) => {
+            PromptFrom::Chat { chat } if let Some(chip) = LiveChip::of_chat(self.shown.all(), chat) => {
                 let id = ElementId::Name(format!("queued-link/{}", prompt.client_msg_id).into());
                 let pane = cx.weak_entity();
                 let chip = chip.chip(id, move |target, cx| {
@@ -144,7 +147,7 @@ impl WorkspacePane {
             | PromptFrom::QuestionReply { .. }
             | PromptFrom::ProposalResponse { .. }
             | PromptFrom::Follow { .. }
-            | PromptFrom::Session { .. }
+            | PromptFrom::Chat { .. }
             | PromptFrom::Unknown => match &prompt.compaction {
                 Some(compaction) => compaction_line(compaction, text, muted, window).into_any_element(),
                 None => queued_line(prompt, text, muted, window).into_any_element(),
@@ -155,7 +158,7 @@ impl WorkspacePane {
 
 /// Keep the full width for text until the pointer reaches this row.
 fn queued_buttons(
-    prompt: &QueuedPrompt,
+    prompt: &QueueRow,
     sending: Sending,
     group: SharedString,
     cx: &mut Context<WorkspacePane>,
@@ -172,8 +175,9 @@ fn queued_buttons(
     };
     let (edit, remove) =
         (button("edit", IconName::Pencil, "Edit".into()), button("remove", IconName::Trash, "Remove".into()));
-    let (to_edit, to_remove, to_send) = (prompt.clone(), id.clone(), id.clone());
-    let edit = edit.on_click(cx.listener(move |t, _, window, cx| t.edit_queued(&to_edit, window, cx)));
+    let (to_edit, to_remove, to_send) = (id.clone(), id.clone(), id.clone());
+    let revision = prompt.revision;
+    let edit = edit.on_click(cx.listener(move |t, _, window, cx| t.edit_queued(&to_edit, revision, window, cx)));
     let remove = remove.on_click(cx.listener(move |t, _, _, cx| t.unqueue(to_remove.clone(), cx)));
     let refused = matches!(sending, Sending::Refused(_));
     let hint = match sending {
@@ -227,8 +231,8 @@ fn compaction_line(compaction: &QueuedCompaction, text: Hsla, muted: Hsla, windo
 /// Says a prompt another chat's agent wrote as its bubble in the chat will once it's sent: From, that chat's `chip`,
 /// which gives way to a long title as in the bubble, then its line. One whose chat this client doesn't hold is said as
 /// the person's.
-fn sent_line(prompt: &QueuedPrompt, chip: look::Chip, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
-    let line = one_line(&prompt.prompt.text, usize::MAX);
+fn sent_line(prompt: &QueueRow, chip: look::Chip, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
+    let line = prompt.preview.clone();
     h_flex()
         .flex_1()
         .min_w_0()
@@ -242,8 +246,8 @@ fn sent_line(prompt: &QueuedPrompt, chip: look::Chip, text: Hsla, muted: Hsla, w
 }
 
 /// Edit shows all of it. A prompt of only files has no line.
-fn queued_line(prompt: &QueuedPrompt, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
-    let line = one_line(&prompt.prompt.text, usize::MAX);
+fn queued_line(prompt: &QueueRow, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
+    let line = prompt.preview.clone();
     h_flex()
         .flex_1()
         .min_w_0()
@@ -256,13 +260,13 @@ fn queued_line(prompt: &QueuedPrompt, text: Hsla, muted: Hsla, window: &Window) 
 }
 
 /// Keep a file-only prompt identifiable even in a narrow queue.
-fn carried(prompt: &QueuedPrompt, muted: Hsla, window: &Window) -> Option<impl IntoElement + use<>> {
-    let label = match prompt.prompt.files.as_slice() {
-        [] => return None,
-        [only] => only.name.clone(),
-        several => format!("{} files", several.len()),
+fn carried(prompt: &QueueRow, muted: Hsla, window: &Window) -> Option<impl IntoElement + use<>> {
+    let label = match prompt.file_count {
+        0 => return None,
+        1 => prompt.file_name.clone()?,
+        count => format!("{count} files"),
     };
-    let compact = !prompt.prompt.text.is_empty();
+    let compact = !prompt.preview.is_empty();
     Some(
         h_flex()
             .id(ElementId::Name(format!("queued-files-{}", prompt.client_msg_id).into()))

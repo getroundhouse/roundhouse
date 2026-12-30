@@ -1,3 +1,5 @@
+mod opening;
+pub(super) use opening::Opening;
 mod start;
 pub(crate) use start::Starting;
 mod in_view;

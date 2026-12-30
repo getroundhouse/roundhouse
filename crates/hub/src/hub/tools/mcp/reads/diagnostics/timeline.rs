@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use diagnostics::{Category, Entry, Fact};
 use protocol::event::EventBody;
-use protocol::model::{RunId, Seq, SessionId};
+use protocol::model::{ChatId, RunId, Seq};
 use protocol::prompt::PromptFrom;
 use protocol::worker::reads::TARGET_ANSWER_BYTES;
 use serde_json::{Value, json};
@@ -27,10 +27,12 @@ pub(in crate::hub::tools::mcp::reads) async fn events(
 ) -> Result<Value, Value> {
     let hub = caller.hub;
     let chat_error = |e| problem("chat", &e);
-    let session = hub.target_chat(input.chat(&caller.session.id)?).await.map_err(chat_error)?;
-    let id = session.id;
-    let through = input.field("through_seq")?.unwrap_or(session.last_seq);
-    if through > session.last_seq {
+    let chat = hub.target_chat(input.chat(&caller.chat.chat_id)?).await.map_err(chat_error)?;
+    let id = chat.id;
+    let target = id.clone();
+    let end = hub.blocking(move |store| store.end_of_log(&target)).await.map_err(chat_error)?;
+    let through = input.field("through_seq")?.unwrap_or(end);
+    if through > end {
         return Err(invalid("through_seq"));
     }
     if let Some(cursor) = input.field::<BlockCursor>("block_cursor")? {
@@ -106,7 +108,7 @@ fn window(input: &Input<'_>, through: Seq) -> Result<Window, Value> {
         .ok_or_else(|| invalid("limit"))
 }
 
-fn read(store: &Store, id: &SessionId, through: Seq, mut window: Window, messages: bool) -> Result<Value, StoreError> {
+fn read(store: &Store, id: &ChatId, through: Seq, mut window: Window, messages: bool) -> Result<Value, StoreError> {
     let mut text = Messages::default();
     let history = store.diagnostics(
         id,

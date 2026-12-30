@@ -134,7 +134,6 @@ async fn an_outline_confirms_sends_and_keeps_answer_and_compaction_lines_without
             OutlineChange::Settled { prompt: sent.seq, at },
             OutlineChange::CompactionAsked { seq: request.seq, client_msg_id: "c".into() },
             OutlineChange::Compaction(CompactionLine::of(&done).unwrap()),
-            OutlineChange::TurnEnded { seq: end.seq },
         ]
     );
 }

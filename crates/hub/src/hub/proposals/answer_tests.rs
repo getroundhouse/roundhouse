@@ -42,7 +42,7 @@ async fn an_answer_is_kept_once_and_the_feed_is_told() {
         }
     });
     assert_eq!(told.await, answered);
-    assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [answered]);
+    assert_eq!(hub.related_records("s".into()).await.unwrap().proposals, [answered]);
 }
 
 #[tokio::test]
@@ -55,7 +55,7 @@ async fn an_answer_that_doesnt_choose_one_of_the_options_is_refused_and_nothing_
 
     assert_eq!(refused.code, ErrorCode::InvalidRequest);
     assert!(refused.message.contains("has no such option"), "{}", refused.message);
-    assert_eq!(hub.session_records("s".into()).await.unwrap().proposals[0].current.response, None);
+    assert_eq!(hub.related_records("s".into()).await.unwrap().proposals[0].current.response, None);
 }
 
 #[tokio::test]
@@ -104,7 +104,7 @@ async fn one_note_uses_the_reply_for_the_revision_without_asking_for_another() {
     let message = told(&replied, replied.current.response.as_ref().unwrap());
     assert!(message.contains("without answering any questions"), "{message}");
     assert!(!message.contains("revise_proposal"));
-    assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [replied]);
+    assert_eq!(hub.related_records("s".into()).await.unwrap().proposals, [replied]);
 }
 
 #[test]

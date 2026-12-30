@@ -7,10 +7,11 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use look::{IconSize, IconSizing as _, RowSize, Type, Typeset as _};
-use protocol::client::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade};
+use protocol::client::new_workspace::NewWorkspaceMade;
+use protocol::client::workspaces::WorkspacesClient;
 use protocol::model::{
     AgentKind, ConfiguredProvider, HubKey, NewWorkspaceDraftToKeep, Project, ProjectId, ProviderName, Repository,
-    RepositoryId,
+    RepositoryId, WorkspaceStatus,
 };
 
 use super::asking::Asking;
@@ -210,16 +211,11 @@ impl MobileApp {
             provider: followed.runs_on.clone(),
             ..NewWorkspaceDraftToKeep::default()
         };
-        let request = NewWorkspaceCreate {
-            section: None,
-            made_of,
-            client_request_id: client_core::new_request_id(),
-            workspace_id: hub.new_workspace_id(),
-        };
+        let request = client_core::new_workspace_request(made_of, None);
         let command = CommandHandle::new(cx);
         let (this, window) = (cx.weak_entity(), window.window_handle());
         command.start_outcome(
-            || hub.create_workspace(request),
+            || hub.send(|api: WorkspacesClient| api.create(request)),
             move |made, cx| {
                 let _ = window.update(cx, |_, window, cx| {
                     let _ = this.update(cx, |app, cx| app.created(&key, made, window, cx));
@@ -242,7 +238,7 @@ impl MobileApp {
         cx.notify();
         let Some(followed) = self.followed.get(key) else { return };
         let link = followed.link.clone();
-        let NewWorkspaceMade { workspace, session, .. } = match made {
+        let NewWorkspaceMade { workspace, first_chat, .. } = match made {
             Ok(made) => made,
             Err(e) => {
                 self.error = Some(client_core::refusals::couldnt("start the workspace", &e).into());
@@ -254,7 +250,16 @@ impl MobileApp {
             return;
         }
         if let (Some(super::Panel::NewWorkspace), Some(hub)) = (self.open.panel, link.read(cx).ready()) {
-            let chat = cx.new(|cx| ChatView::new(workspace, Some(session), hub, window, cx));
+            let records = hub.feed.snapshot();
+            let row = match records.workspace(&workspace.id) {
+                Some(row) if row.status != WorkspaceStatus::Creating => row.clone(),
+                _ if records.workspace_missing(&workspace.id) => return self.show_panel(None, cx),
+                _ => (&workspace).into(),
+            };
+            if !crate::hub_link::listed(&row) {
+                return self.show_panel(None, cx);
+            }
+            let chat = cx.new(|cx| ChatView::new(row, Some(first_chat), hub, window, cx));
             self.open_chat(chat, window, cx);
         }
     }

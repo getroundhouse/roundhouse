@@ -7,7 +7,7 @@ use protocol::attachment::Attachment;
 use protocol::client::ErrorCode;
 use protocol::client::attachments::{AttachmentsClient, Location};
 use protocol::client::files::WorkspaceFolderRead;
-use protocol::model::{FilePath, SessionId};
+use protocol::model::{ChatId, FilePath};
 
 use super::file_tab::TabTo;
 use super::{PaneEvent, WorkspacePane};
@@ -23,7 +23,7 @@ impl WorkspacePane {
     }
 
     fn prepare_file_tab(&mut self, cx: &mut Context<Self>) -> bool {
-        if !self.worktree_readable() {
+        if !self.worktree_readable() || self.detail().is_none() {
             cx.emit(PaneEvent::Error("This workspace's files aren't available".into()));
             return false;
         }
@@ -34,7 +34,7 @@ impl WorkspacePane {
     }
 
     /// Two attachments with the same name can have different paths, since the worker numbers them as it writes them.
-    pub(super) fn open_attachment(&mut self, chat: &SessionId, file: &Attachment, cx: &mut Context<Self>) {
+    pub(super) fn open_attachment(&mut self, chat: &ChatId, file: &Attachment, cx: &mut Context<Self>) {
         if !self.prepare_file_tab(cx) {
             return;
         }
@@ -61,7 +61,7 @@ impl WorkspacePane {
                 }
             };
             let link = FileLink::from_worker(&path, None);
-            let Some(path) = link.in_worktree(pane.workspace().path.as_deref(), None) else {
+            let Some(path) = link.in_worktree(pane.worktree(), None) else {
                 return cx.emit(PaneEvent::Error(format!("{name} isn't in this worktree")));
             };
             pane.open_file(path, cx);
@@ -74,7 +74,7 @@ impl WorkspacePane {
         if !self.prepare_file_tab(cx) {
             return;
         }
-        let root = self.workspace().path.as_deref();
+        let root = self.worktree();
         let Some(path) = link.in_worktree(root, folder) else {
             if folder.is_none()
                 && let Some(absolute) = link.outside_file(root)

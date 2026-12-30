@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use protocol::model::{ClientMessageId, Follow, FollowEnded, FollowNews, Proposal, SessionId, ToldBy};
+use protocol::model::{ChatId, ClientMessageId, Follow, FollowEnded, FollowNews, Proposal, ToldBy};
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Transaction, params};
 
@@ -19,7 +19,7 @@ pub struct Judged {
     /// Each follow it changed, as it is now.
     pub changed: Vec<Follow>,
     /// Each chat it gave a prompt, whose own task doesn't know yet.
-    pub chats: BTreeSet<SessionId>,
+    pub chats: BTreeSet<ChatId>,
     pub files: FilesLetGo,
     pub proposals: Vec<Proposal>,
 }
@@ -49,7 +49,7 @@ impl Judged {
         if follow.told_by != ToldBy::Prompt {
             return Ok(());
         }
-        let chat = &follow.session_id;
+        let chat = &follow.chat_id;
         let telling = !news.is_empty();
         for news in news {
             match submit_on(tx, chat, at_ms, &prompt(follow, told, news), None) {
@@ -152,13 +152,13 @@ mod tests {
         let taken = |setup| FollowNews::PromptTaken {
             chat_follow_id: None,
             workspace: workspace.clone(),
-            session: "s-lisbon".into(),
+            chat: "s-lisbon".into(),
             setup,
         };
-        let dropped = |session: Option<&str>, why| FollowNews::PromptDropped {
+        let dropped = |chat: Option<&str>, why| FollowNews::PromptDropped {
             chat_follow_id: None,
             workspace: workspace.clone(),
-            session: session.map(SessionId::from),
+            chat: chat.map(ChatId::from),
             why,
         };
         let chat_in = "roundhouse://chat/s-lisbon in roundhouse://workspace/w-lisbon";
@@ -192,7 +192,7 @@ mod tests {
         let stopped = FollowNews::PromptTaken {
             chat_follow_id: None,
             workspace: workspace.clone(),
-            session: "s-lisbon".into(),
+            chat: "s-lisbon".into(),
             setup: SetupStatus::Failed { code: None },
         };
         let said = format!(
@@ -203,7 +203,7 @@ mod tests {
         let no_chat = FollowNews::PromptDropped {
             chat_follow_id: None,
             workspace: workspace.clone(),
-            session: None,
+            chat: None,
             why: PromptDrop::Removed,
         };
         let said = "Your prompt never reached a chat in roundhouse://workspace/w-lisbon, for a reason only a newer \
@@ -212,7 +212,7 @@ mod tests {
         let newer = FollowNews::PromptDropped {
             chat_follow_id: None,
             workspace,
-            session: Some("s-lisbon".into()),
+            chat: Some("s-lisbon".into()),
             why: PromptDrop::Unknown,
         };
         let said =
@@ -232,7 +232,7 @@ mod tests {
         let refused = FollowNews::SettingsRefused {
             chat_follow_id: None,
             workspace: workspace.clone(),
-            session: "s-lisbon".into(),
+            chat: "s-lisbon".into(),
             why,
         };
         let said = "Roundhouse started roundhouse://chat/s-lisbon in roundhouse://workspace/w-lisbon but couldn't give \

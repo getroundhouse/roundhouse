@@ -45,7 +45,7 @@ async fn explicit_follows_follow_remote_reads_and_failed_starts_leave_existing_f
     assert_eq!(failed.unwrap_err().code, ErrorCode::Worker);
     let kept: Vec<_> = hub.store.remote_follows().unwrap().into_iter().map(|follow| hub.as_read(follow)).collect();
     assert_eq!(kept, [started.follow]);
-    assert_eq!(hub.store.get_session(&"s".into()).unwrap().session.follows.len(), 1);
+    assert_eq!(hub.store.open_follows(&"s".into()).unwrap().len(), 1);
     let asked = github.asked();
     assert!(asked.iter().all(|asked| asked.contains("authorization: bearer a-token\r\n")), "{asked:?}");
 }

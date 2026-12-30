@@ -4,9 +4,8 @@
 use std::sync::Arc;
 
 use protocol::attachment::MediaType;
-use protocol::capability::settings::Settings;
 use protocol::client::switches::Switch;
-use protocol::model::{AgentKind, AskKey, Session, SessionId, Workspace, WorkspaceId};
+use protocol::model::{AgentKind, AskKey, ChatId, Workspace, WorkspaceId};
 use protocol::worker::{BrowserAnswer, BrowserElement, BrowserTabId, BrowserTool, FormField, ScrollDirection};
 use serde_json::Value;
 
@@ -14,20 +13,21 @@ use super::super::Hub;
 use crate::browser_sessions::tests::stand_in::{Record, stopped, with_a_stand_in};
 use crate::browser_sessions::{BrowserCall, NotACall};
 use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
+use crate::store::Chat;
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// An address the stand-in for Chrome shows `file:///etc/hosts` for, as a tab that went back to it would.
 const GOES_TO_A_FILE: &str = "https://goes-to-a-file.invalid/";
 
 /// What the tool said, as the worker of `workspace` would hear it for `chat`.
-async fn call(hub: &Arc<Hub>, workspace: &WorkspaceId, chat: &SessionId, tool: BrowserTool) -> BrowserAnswer {
+async fn call(hub: &Arc<Hub>, workspace: &WorkspaceId, chat: &ChatId, tool: BrowserTool) -> BrowserAnswer {
     keyed_call(hub, workspace, chat, tool, None).await
 }
 
 async fn keyed_call(
     hub: &Arc<Hub>,
     workspace: &WorkspaceId,
-    chat: &SessionId,
+    chat: &ChatId,
     tool: BrowserTool,
     key: Option<AskKey>,
 ) -> BrowserAnswer {
@@ -38,9 +38,8 @@ async fn keyed_call(
     }
 }
 
-async fn another_chat(hub: &Arc<Hub>, workspace: &Workspace) -> Session {
-    let unchanged = Settings::default();
-    hub.session_create(workspace.id.clone(), AgentKind::Claude, unchanged, None).await.unwrap()
+async fn another_chat(hub: &Arc<Hub>, workspace: &Workspace) -> Chat {
+    crate::hub::stand_in_workers::create_chat(hub, &workspace.id, AgentKind::Claude).await
 }
 
 /// The tab of each screenshot the stand-in was asked for, in turn.
@@ -120,7 +119,7 @@ async fn a_chat_switched_to_another_of_its_workspaces_tabs_screenshots_that_one_
 }
 
 /// A worker that listed the browser's tools as the browser was on still asks once it's off, and is told why it can't,
-/// with nothing started. A chat that acts again once it's on is told its session is a new one.
+/// with nothing started. A chat that acts again once it's on is told its chat is a new one.
 #[tokio::test]
 async fn once_the_browser_is_turned_off_a_call_fails_saying_so_and_once_its_on_again_the_chat_is_told_its_session_is_new()
  {

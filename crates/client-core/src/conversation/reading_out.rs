@@ -5,15 +5,12 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use protocol::client::conversation::{SessionConversationEnd, SessionReplyHeard, SessionSpeaking};
-use protocol::event::SessionEvent;
-use protocol::model::{Session, SessionId};
-use protocol::tail::Tail;
+use protocol::model::ChatId;
 
 use super::reading::Reading;
 use super::telling::{Do, FromVoice, ToHub, ToVoice};
 use crate::Hub;
-use crate::client::{ClientError, LiveItem, LiveLog, Place, Result};
+use crate::client::{ClientError, Place, Result, SpeechBatch, Spoken};
 
 pub trait Voice: Send + 'static {
     type Said: Send + 'static;
@@ -63,25 +60,27 @@ pub struct ReadingOut {
 }
 
 impl ReadingOut {
-    pub fn start(hub: &Hub, session: &Session, voice: impl Voice, tell: flume::Sender<()>) -> Self {
-        let log = hub.open_live_log(session);
+    pub fn start(hub: &Hub, chat: &ChatId, voice: impl Voice, tell: flume::Sender<()>) -> Self {
+        let rounds_for_log = hub.rounds();
+        let log = Spoken::start(hub, chat.clone(), None);
         let (commands, take) = flume::unbounded();
         let reading = Arc::new(AtomicU8::new(NOTHING));
         let (to_hub, outbox) = flume::unbounded();
         let (here, gone) = flume::bounded(1);
-        let (id, telling, rounds) = (session.id.clone(), hub.clone(), hub.rounds());
+        let (id, telling, rounds) = (chat.clone(), hub.clone(), hub.rounds());
         // A thread that can't start leaves the hub to settle what it'd have said.
         let _ = thread::Builder::new()
             .name("telling-the-hub-what-was-heard".into())
             .spawn(move || tell_the_hub(&id, &telling, &outbox, &Waiting { rounds, gone }));
         let follower = Follower {
-            log,
+            hub: hub.clone(),
+            chat: chat.clone(),
+            rounds: rounds_for_log,
+            log: Some(log),
             voice,
             commands: take,
             to_hub,
             reading: None,
-            before: Vec::new(),
-            tail: Tail::default(),
             is_reading: reading.clone(),
             tell,
         };
@@ -119,14 +118,15 @@ impl ReadingOut {
 }
 
 struct Follower<V> {
-    log: LiveLog,
+    hub: Hub,
+    chat: ChatId,
+    rounds: flume::Receiver<()>,
+    log: Option<Spoken>,
     voice: V,
     commands: flume::Receiver<Command>,
     to_hub: flume::Sender<Tell>,
     /// `None` until the chat's tail has come, so what was recorded before is known.
     reading: Option<Reading>,
-    before: Vec<SessionEvent>,
-    tail: Tail,
     is_reading: Arc<AtomicU8>,
     tell: flume::Sender<()>,
 }
@@ -137,7 +137,8 @@ enum Tell {
 }
 
 enum Woken<S> {
-    Changed,
+    Reconnected,
+    Changed(Option<SpeechBatch>),
     Said(S),
     Command(Command),
     Gone,
@@ -150,16 +151,20 @@ impl<V: Voice> Follower<V> {
         let mut leaving: Option<Instant> = None;
         let mut ending = None;
         loop {
-            let selector = flume::Selector::new()
-                .recv(self.log.changed(), |changed| changed.map_or(Woken::Gone, |()| Woken::Changed))
-                .recv(&said, |said| said.map_or(Woken::Gone, Woken::Said));
-            let woken = match leaving {
-                // The commands are done with once leaving, and their sender may have gone.
-                Some(until) => selector.wait_deadline(until).unwrap_or(Woken::Late),
-                None => selector.recv(&self.commands, |command| command.map_or(Woken::Gone, Woken::Command)).wait(),
-            };
+            let woken = self.next(&said, leaving);
             let done = match woken {
-                Woken::Changed => self.log.take().into_iter().flat_map(|item| self.came(item)).collect(),
+                Woken::Reconnected => {
+                    self.log =
+                        Some(Spoken::start(&self.hub, self.chat.clone(), self.reading.as_ref().map(Reading::through)));
+                    continue;
+                }
+                Woken::Changed(None) => {
+                    self.log = None;
+                    continue;
+                }
+                Woken::Changed(Some(batch)) => {
+                    self.reading.get_or_insert_with(|| Reading::opened(&batch.log)).changed(&batch.log, &batch.earlier)
+                }
                 Woken::Said(said) => match (self.voice.read(said), self.reading.as_mut()) {
                     (Some(from), Some(reading)) => reading.voice(from),
                     _ => Vec::new(),
@@ -201,32 +206,18 @@ impl<V: Voice> Follower<V> {
         self.set_reading(NOTHING);
     }
 
-    fn came(&mut self, item: LiveItem) -> Vec<Do> {
-        match item {
-            LiveItem::Before(event) => {
-                self.before.push(*event);
-                return Vec::new();
-            }
-            LiveItem::Tail(tail) => self.tail = *tail,
-            LiveItem::Delta(delta) => self.tail.apply(&delta),
-            LiveItem::Event(event) => {
-                self.tail.on_event(event.seq, event.run, &event.body);
-                if let Some(reading) = self.reading.as_mut() {
-                    let mut done = reading.recorded(&event);
-                    done.extend(reading.streaming(&self.tail));
-                    return done;
-                }
-            }
+    fn next(&self, said: &flume::Receiver<V::Said>, leaving: Option<Instant>) -> Woken<V::Said> {
+        let mut selector = flume::Selector::new()
+            .recv(&self.rounds, |_| Woken::Reconnected)
+            .recv(said, |said| said.map_or(Woken::Gone, Woken::Said));
+        if let Some(log) = &self.log {
+            selector = selector.recv(&log.changes, |change| Woken::Changed(change.ok()));
         }
-        if let Some(reading) = self.reading.as_mut() {
-            return reading.streaming(&self.tail);
+        match leaving {
+            // The commands are done with once leaving, and their sender may have gone.
+            Some(until) => selector.wait_deadline(until).unwrap_or(Woken::Late),
+            None => selector.recv(&self.commands, |command| command.map_or(Woken::Gone, Woken::Command)).wait(),
         }
-        let mut reading = Reading::from(&self.tail);
-        for event in self.before.drain(..) {
-            reading.before(&event);
-        }
-        self.reading = Some(reading);
-        Vec::new()
     }
 
     /// Does what reading out said, in order. What's for a voice that can't read yet is told back to the reading as
@@ -290,18 +281,26 @@ impl Waiting {
 /// Tells the hub what comes through `outbox`, in turn, so how a reply ended lands after how far it got, and before the
 /// mode ends. What a lost connection didn't take is told again once the next has caught up, except how far a reply got,
 /// which the next says anyway. What the hub refuses isn't told again, since it settles what the device doesn't say.
-fn tell_the_hub(id: &SessionId, hub: &Hub, outbox: &flume::Receiver<Tell>, waiting: &Waiting) {
+fn tell_the_hub(id: &ChatId, hub: &Hub, outbox: &flume::Receiver<Tell>, waiting: &Waiting) {
     while let Ok(what) = outbox.recv() {
         match what {
             Tell::Hub(ToHub::Speaking(through)) => {
-                let _ = hub.call(SessionSpeaking { id: id.clone(), through });
+                let _ = hub.ready().and_then(|connection| {
+                    connection.edit_chat(|api: protocol::client::voice::VoiceClient| api.speaking(id.clone(), through))
+                });
             }
             Tell::Hub(ToHub::Heard { message, ending }) => {
-                let heard = || hub.call(SessionReplyHeard { id: id.clone(), message: message.clone(), ending });
+                let heard = || {
+                    hub.ready().and_then(|connection| {
+                        connection.edit_chat(|api: protocol::client::voice::VoiceClient| {
+                            api.heard(id.clone(), message.clone(), ending)
+                        })
+                    })
+                };
                 let _ = waiting.again_while_lost(heard(), heard);
             }
             Tell::End(Ending { place, answer }) => {
-                let end = || hub.call(SessionConversationEnd { id: id.clone() }).map(drop);
+                let end = || hub.ready().and_then(|connection| connection.end_conversation(id));
                 place.wait_turn();
                 let told = end();
                 // A prompt written after waits for the hub's first answer, and not for a next connection, which may

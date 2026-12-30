@@ -4,4 +4,4 @@ mod navigation;
 mod reader;
 mod screen;
 
-pub(super) use screen::{Changes, ReturnToChat};
+pub(super) use screen::{Changes, ChangesEvent};

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use super::availability::{AgentAvailability, check_availability};
 use crate::capability::settings::ModelCatalog;
-use crate::model::{AccountId, AccountSource, AgentDescription, AgentKind, ModelListKey, ProviderName, Rev, Session};
+use crate::model::{AccountId, AccountSource, AgentDescription, AgentKind, ModelListKey, ProviderName, Rev};
 use crate::model_scale::ModelPreferences;
 
 #[rrpc::message]
@@ -151,34 +151,49 @@ impl Catalog {
 
     /// Resolve `agent` and its models for a new chat or workspace running on `provider`.
     pub fn for_new_chat(&self, agent: AgentKind, provider: &ProviderName) -> Resolved<'_> {
+        self.for_login(agent, provider, self.default_login(agent).unwrap_or(&DefaultLogin::Unknown))
+    }
+
+    pub fn for_login<'a>(&'a self, agent: AgentKind, provider: &ProviderName, login: &'a DefaultLogin) -> Resolved<'a> {
         let Some(base) = self.agent(agent) else { return Resolved::Missing };
         if let Some(entry) = self.static_entry(agent) {
             return resolve_entry(base, entry);
         }
-        match self.default_login(agent) {
-            Some(DefaultLogin::Ambient) => self.resolve_ambient(base, provider),
-            Some(DefaultLogin::Account(account)) => self.resolve_account(base, provider, account),
-            Some(DefaultLogin::Unavailable(reason)) => Resolved::Unavailable { agent: base, reason },
-            Some(DefaultLogin::Unknown) | None => Resolved::Missing,
+        match login {
+            DefaultLogin::Ambient => self.resolve_ambient(base, provider),
+            DefaultLogin::Account(account) => self.resolve_account(base, provider, account),
+            DefaultLogin::Unavailable(reason) => Resolved::Unavailable { agent: base, reason },
+            DefaultLogin::Unknown => Resolved::Missing,
         }
     }
 
-    /// Choosing another agent will use that agent's own login at delivery.
-    pub fn for_composer(&self, session: &Session, provider: &ProviderName) -> Resolved<'_> {
-        let agent = session.composer.as_ref().map_or(session.agent, |choice| choice.selection.agent);
-        if agent == session.agent { self.for_session(session, provider) } else { self.for_new_chat(agent, provider) }
+    pub fn for_composer(
+        &self,
+        chat: &crate::client::chat_controls::ChatControlState,
+        provider: &ProviderName,
+    ) -> Resolved<'_> {
+        let agent = chat.composer.selection.agent;
+        if agent == chat.agent.selection.agent {
+            self.for_chat(chat, provider)
+        } else {
+            self.for_new_chat(agent, provider)
+        }
     }
 
-    /// Resolve the agent and its models for an existing chat running on `provider`, honoring its bound login if any.
-    pub fn for_session(&self, session: &Session, provider: &ProviderName) -> Resolved<'_> {
-        let Some(base) = self.agent(session.agent) else { return Resolved::Missing };
-        if let Some(entry) = self.static_entry(session.agent) {
+    pub fn for_chat(
+        &self,
+        chat: &crate::client::chat_controls::ChatControlState,
+        provider: &ProviderName,
+    ) -> Resolved<'_> {
+        let agent = chat.agent.selection.agent;
+        let Some(base) = self.agent(agent) else { return Resolved::Missing };
+        if let Some(entry) = self.static_entry(agent) {
             return resolve_entry(base, entry);
         }
-        match (session.account_source, session.account.as_ref()) {
+        match (chat.agent.account.source, chat.agent.account.id.as_ref()) {
             (Some(AccountSource::Ambient), _) => self.resolve_ambient(base, provider),
             (Some(AccountSource::Hub), Some(account)) => self.resolve_account(base, provider, account),
-            (None | Some(AccountSource::Hub | AccountSource::Unknown), _) => self.for_new_chat(session.agent, provider),
+            _ => self.for_new_chat(agent, provider),
         }
     }
 

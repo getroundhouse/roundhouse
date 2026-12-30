@@ -1,7 +1,7 @@
-//! Each span starts afresh, rather than in the one it's made in, since a session or a worker's link a request brings
+//! Each span starts afresh, rather than in the one it's made in, since a chat or a worker's link a request brings
 //! about outlasts the request. They're at `error`, since one below the level a log has isn't there for its lines.
 
-use protocol::model::{InstanceId, SessionId, WorkspaceId};
+use protocol::model::{ChatId, InstanceId, WorkspaceId};
 use tracing::{Span, error_span};
 
 /// Its call's ID, which another connection's can have too, with the connection.
@@ -13,8 +13,8 @@ pub(crate) fn stream_request(connection: u64, stream: u64) -> Span {
     error_span!(parent: None, "request", connection, stream)
 }
 
-pub(crate) fn session(workspace_id: &WorkspaceId, session_id: &SessionId) -> Span {
-    error_span!(parent: None, "session", %workspace_id, %session_id)
+pub(crate) fn chat(workspace_id: &WorkspaceId, chat_id: &ChatId) -> Span {
+    error_span!(parent: None, "chat", %workspace_id, %chat_id)
 }
 
 pub(crate) fn workspace(workspace_id: &WorkspaceId) -> Span {
@@ -46,13 +46,10 @@ mod tests {
 
         super::request(3, 7).in_scope(|| {
             warn!(name: "a.request", "In the request");
-            super::session(&"w".into(), &"s".into()).in_scope(|| warn!(name: "a.session", "In the session"));
+            super::chat(&"w".into(), &"s".into()).in_scope(|| warn!(name: "a.chat", "In the chat"));
         });
 
         let contexts: Vec<_> = logs.events().into_iter().map(|event| event["context"].clone()).collect();
-        assert_eq!(
-            contexts,
-            [json!({ "connection": 3, "call": 7 }), json!({ "workspace_id": "w", "session_id": "s" })]
-        );
+        assert_eq!(contexts, [json!({ "connection": 3, "call": 7 }), json!({ "workspace_id": "w", "chat_id": "s" })]);
     }
 }

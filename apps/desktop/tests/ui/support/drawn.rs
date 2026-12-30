@@ -1,13 +1,11 @@
 #![cfg(test)]
 
-use std::sync::Arc;
-
 use gpui_kit::base::Scrollbar;
 use gpui_kit::component::Theme;
 use gpui_kit::{App, AppContext as _, Bounds, Pixels, Window};
-use protocol::client::chat_view::{ChatStatus, ChatView};
-use protocol::event::{ContentBlock, EventBody, SessionEvent};
-use protocol::model::{Seq, SessionStatus};
+use protocol::client::chat_controls::{ChatControlState, ChatStatus};
+use protocol::event::{ChatEvent, ContentBlock, EventBody};
+use protocol::model::Seq;
 
 use super::Ui;
 
@@ -26,13 +24,13 @@ pub(crate) fn scrollbar_thumb_is_painted(window: &Window, viewport: Bounds<Pixel
 }
 
 impl Ui<'_> {
-    /// They can be behind the session's log by what the transcript hasn't caught up with yet.
-    pub(crate) fn events(&self) -> Vec<SessionEvent> {
+    /// They can be behind the chat's log by what the transcript hasn't caught up with yet.
+    pub(crate) fn events(&self) -> Vec<ChatEvent> {
         let Some(transcript) = self.transcript() else { return Vec::new() };
         self.cx.read_entity(&transcript, |t, _| t.loaded_test_events())
     }
 
-    /// A page changes the session's height in three goes: as its rows in the window are measured, as the rest are, a
+    /// A page changes the chat's height in three goes: as its rows in the window are measured, as the rest are, a
     /// few to a frame, and as each long text in it is parsed. So where the list is before then isn't where it stays.
     #[track_caller]
     pub(crate) fn wait_for_the_chat_to_settle(&mut self) {
@@ -48,7 +46,7 @@ impl Ui<'_> {
     }
 
     /// Whether it's loaded or not. It has to be an event the agent sent.
-    pub(crate) fn row_of(&self, event: &SessionEvent) -> usize {
+    pub(crate) fn row_of(&self, event: &ChatEvent) -> usize {
         let transcript = self.transcript().unwrap();
         let row = self.cx.read_entity(&transcript, |t, _| t.event_row(event));
         row.unwrap_or_else(|| panic!("the chat doesn't follow {event:?}"))
@@ -77,34 +75,28 @@ impl Ui<'_> {
         });
     }
 
-    pub(crate) fn session_status(&self) -> Option<SessionStatus> {
-        let pane = self.pane()?;
-        self.cx.read_entity(&pane, |p, _| p.session().map(|s| s.status))
+    pub(crate) fn chat_controls(&self) -> Option<ChatControlState> {
+        self.cx.read_entity(&self.transcript()?, |t, _| t.controls().cloned())
     }
 
-    pub(crate) fn chat_view(&self) -> Option<Arc<ChatView>> {
-        self.cx.read_entity(&self.transcript()?, |t, _| t.chat_view().cloned())
+    pub(crate) fn chat_status(&self) -> Option<ChatStatus> {
+        self.cx.read_entity(&self.transcript()?, |t, _| t.controls().map(|chat| chat.activity.status.clone()))
     }
 
-    /// The agent has the prompt. The session's own status is running from when the hub has it.
     pub(crate) fn agent_works(&self) -> bool {
-        self.chat_view().is_some_and(|view| view.status == ChatStatus::Working)
+        self.chat_status() == Some(ChatStatus::Working)
     }
 
     #[track_caller]
     pub(crate) fn wait_for_stop(&mut self) {
-        self.wait("Stop to finish", |ui| ui.chat_view().is_some_and(|view| view.status == ChatStatus::Stopped));
+        self.wait("Stop to finish", |ui| ui.chat_status() == Some(ChatStatus::Stopped));
     }
 
-    /// The chat's status, its view and its events each come on their own, so one can say the turn is over before the
-    /// others do.
+    /// A turn can be idle before its last events reach the transcript.
     #[track_caller]
     pub(crate) fn wait_idle_with(&mut self, what: &str, mut text: impl FnMut(&str) -> bool) {
         self.wait(what, |ui| {
-            ui.session_status() == Some(SessionStatus::Idle)
-                && !ui.agent_works()
-                && ui.turn_drawn_to_its_end()
-                && text(&ui.assistant_text())
+            ui.chat_status() == Some(ChatStatus::Idle) && ui.turn_drawn_to_its_end() && text(&ui.assistant_text())
         });
     }
 
@@ -113,7 +105,7 @@ impl Ui<'_> {
     #[track_caller]
     pub(crate) fn wait_for_turn_after(&mut self, before: Option<Seq>) {
         self.wait("the turn to end", |ui| {
-            ui.session_status() == Some(SessionStatus::Idle) && ui.reply_seq() > before && ui.turn_drawn_to_its_end()
+            ui.chat_status() == Some(ChatStatus::Idle) && ui.reply_seq() > before && ui.turn_drawn_to_its_end()
         });
     }
 
@@ -129,6 +121,6 @@ impl Ui<'_> {
 
     pub(crate) fn reply_seq(&self) -> Option<Seq> {
         let pane = self.pane()?;
-        self.cx.read_entity(&pane, |p, _| p.session().map(|s| s.reply_seq))
+        self.cx.read_entity(&pane, |p, _| p.chat().map(|s| s.meta.reading.reply_seq))
     }
 }

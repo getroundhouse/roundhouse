@@ -33,7 +33,7 @@ impl Store {
     ) -> Result<FollowAsked, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
-        if let Some(found) = follow_by_key(&tx, &follow.session_id, key)? {
+        if let Some(found) = follow_by_key(&tx, &follow.chat_id, key)? {
             return Ok(FollowAsked::Again(found));
         }
         let asked = if let Some((open, told)) = open_of_the_same(&tx, follow)?
@@ -53,6 +53,8 @@ impl Store {
                 }
             })
         })?;
+        self.background_changed(&follow.chat_id);
+        self.chat_list_changed(&follow.chat_id, &follow.workspace_id);
         Ok(asked)
     }
 }
@@ -60,7 +62,7 @@ impl Store {
 fn open_of_the_same(tx: &Connection, follow: &Follow) -> Result<Option<(Follow, Told)>, StoreError> {
     let FollowOf::PullRequests(PullRequestFollow { watch: Some(asked), .. }) = &follow.of else { return Ok(None) };
     let which = "session_id = ? AND told_by = ?";
-    let open = open_follows_on(tx, which, params![follow.session_id.as_str(), text_of(&ToldBy::Prompt)])?;
+    let open = open_follows_on(tx, which, params![follow.chat_id.as_str(), text_of(&ToldBy::Prompt)])?;
     let same = |open: &Follow| {
         let FollowOf::PullRequests(PullRequestFollow { watch: Some(watch), .. }) = &open.of else { return false };
         watch.requested == asked.requested
@@ -104,7 +106,7 @@ mod tests {
 
     use super::*;
     use crate::store::columns::OneValue;
-    use crate::store::tests::store_with_session;
+    use crate::store::tests::store_with_chat;
 
     fn asked(id: &str, until: FollowUntil) -> Follow {
         let mut follow = Follow { told_by: ToldBy::Prompt, ..pull_request_wait(id) };
@@ -116,8 +118,8 @@ mod tests {
     #[test]
     fn asking_for_the_same_pull_requests_changes_the_open_follow_and_keeps_what_it_told() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
-        let read = || store.get_session(&"s".into()).unwrap().session;
+        let store = store_with_chat(dir.path());
+        let read = || store.chat(&"s".into()).unwrap();
         store.start_follow(&pull_request_wait("t")).unwrap();
         let told_once = |_: &mut Follow, told: &mut Told| told.count += 1;
         store.follow_asked(&asked("a", FollowUntil::RequiredChecks), &"a".into(), told_once).unwrap();
@@ -130,10 +132,10 @@ mod tests {
             (follow.id.as_str(), pull_requests_of(&follow).until, earlier),
             ("a", FollowUntil::Merged, FollowUntil::RequiredChecks)
         );
-        let session = read();
-        assert!(session.rev > before, "the chat's revision moved");
-        let shown: Vec<_> =
-            session.follows.iter().map(|follow| (follow.id.as_str(), pull_requests_of(follow).until)).collect();
+        let chat = read();
+        assert!(chat.rev > before, "the chat's revision moved");
+        let follows = store.open_follows(&chat.id).unwrap();
+        let shown: Vec<_> = follows.iter().map(|follow| (follow.id.as_str(), pull_requests_of(follow).until)).collect();
         assert_eq!(shown, [("a", FollowUntil::Merged), ("t", FollowUntil::RequiredChecks)]);
         let conn = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
         let told: String = conn.query_row("SELECT told FROM follows WHERE id = 'a'", [], OneValue::read).unwrap();
@@ -144,7 +146,7 @@ mod tests {
     #[test]
     fn an_ask_sent_again_finds_the_follow_it_started_even_after_it_ended_and_starts_no_other() {
         let dir = tempfile::tempdir().unwrap();
-        let store = store_with_session(dir.path());
+        let store = store_with_chat(dir.path());
         let ask = |id| store.follow_asked(&asked(id, FollowUntil::Merged), &"key".into(), |_, _| {}).unwrap();
         ask("a");
         let ended = FollowEnded { at_ms: 2, how: FollowEnd::Cancelled };

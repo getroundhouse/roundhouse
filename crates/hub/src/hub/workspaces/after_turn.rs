@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::NoticeLevel;
-use protocol::model::{Session, SessionId, Workspace, WorkspaceId};
+use protocol::model::{ChatId, Workspace, WorkspaceId};
 use tokio::sync::oneshot;
 use tracing::{Instrument as _, error};
 
@@ -15,23 +15,19 @@ use crate::store::ArchiveAfterTurn;
 use crate::store::operations::{Operation, Saved};
 
 impl Hub {
-    pub(in crate::hub) async fn request_archive(
+    pub(in crate::hub) async fn archive_request(
         &self,
-        caller: &Session,
+        caller: &crate::hub::ChatKey,
+        from: crate::scheduling::RunCaller,
         operation: Operation,
+        cancel: bool,
     ) -> Result<Saved, ApiError> {
-        self.check_terminals(&caller.workspace_id)?;
-        let caller = caller.clone();
-        operation.run(self.committing(move |store| store.request_archive(&caller))).await
-    }
-
-    pub(in crate::hub) async fn cancel_archive_request(
-        &self,
-        caller: &Session,
-        operation: Operation,
-    ) -> Result<Saved, ApiError> {
-        let caller = caller.clone();
-        operation.run(self.committing(move |store| store.cancel_archive_request(&caller))).await
+        let turn = from.turn().ok_or_else(|| ApiError::new(ErrorCode::Conflict, "the requesting turn is over"))?;
+        if !cancel {
+            self.check_terminals(&caller.workspace_id)?;
+        }
+        let chat = caller.chat_id.clone();
+        operation.run(self.committing(move |store| store.archive_request(&chat, turn, cancel))).await
     }
 
     fn check_terminals(&self, id: &WorkspaceId) -> Result<(), ApiError> {
@@ -43,7 +39,7 @@ impl Hub {
 
     /// The chat's task commits the claim with the end of the turn, then calls this. It can't wait, since the archive
     /// needs that task to stop the agent.
-    pub(crate) fn archive_after_turn(self: &Arc<Self>, chat: SessionId, archive: ArchiveAfterTurn) {
+    pub(crate) fn archive_after_turn(self: &Arc<Self>, chat: ChatId, archive: ArchiveAfterTurn) {
         let (hub, span) = (Arc::clone(self), tracing::Span::current());
         tokio::spawn(
             async move {
@@ -60,13 +56,13 @@ impl Hub {
         );
     }
 
-    async fn tell_chat_it_failed(self: &Arc<Self>, chat: &SessionId, message: String) {
+    async fn tell_chat_it_failed(self: &Arc<Self>, chat: &ChatId, message: String) {
         let told = async {
-            let chat = self.scheduled_session(chat).await?;
+            let chat = self.scheduler(chat).await?;
             chat.change(move |store, chat| store.log_notice(chat, NoticeLevel::Error, message)).await
         };
         if let Err(e) = told.await {
-            error!(name: "archive.failure_untold", session_id = %chat, error = %e, "Couldn't tell a chat its workspace wasn't archived");
+            error!(name: "archive.failure_untold", chat_id = %chat, error = %e, "Couldn't tell a chat its workspace wasn't archived");
         }
     }
 

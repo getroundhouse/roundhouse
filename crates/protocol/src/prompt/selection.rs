@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::capability::approvals::ApprovalMode;
 use crate::capability::settings::{Effort, Settings, Speed};
-use crate::model::{AgentKind, ModelName, Session};
+use crate::model::{AgentKind, ModelName};
 
 /// The concrete choice a prompt requests, independent of approval mode and when it may run.
 #[rrpc::message]
@@ -29,10 +29,6 @@ impl ModelSelection {
             speed: (!speed.is_standard()).then_some(speed),
             ..Settings::default()
         }
-    }
-
-    pub fn execution(chat: &Session) -> Self {
-        Self { agent: chat.agent, model: chat.model.clone(), effort: chat.effort.clone(), speed: chat.speed.clone() }
     }
 }
 

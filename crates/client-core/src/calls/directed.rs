@@ -47,7 +47,7 @@ pub fn directed(call: &Call, answer: Option<&str>) -> Option<(Subject, Action)> 
         return None;
     }
     let chat = |record: &serde_json::Value, action| {
-        let Link::Session(id) = record.get("chat")?.as_str()?.parse().ok()? else { return None };
+        let Link::Chat(id) = record.get("chat")?.as_str()?.parse().ok()? else { return None };
         Some((Subject::Chat(id), action))
     };
     let workspace = |action| {

@@ -9,4 +9,4 @@ mod automatic;
 mod placing;
 mod plans;
 mod reserving;
-pub(crate) use plans::session as plan_session;
+pub(crate) use plans::session as plan_chat;

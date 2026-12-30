@@ -9,7 +9,7 @@ use gpui_kit::{
 use look::{IconSizing as _, Typeset as _};
 use protocol::client::reader::{Body, Item};
 use protocol::event::TurnOutcome;
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::super::around::{Around, Heard};
 use super::super::{empty, marked_line, muted_line, row, turn_times};
@@ -23,7 +23,7 @@ use crate::read_aloud::{ReadAloud, TurnToRead};
 /// where the app can, and resting the pointer on what it says shows the turn's card.
 pub(in super::super) fn line(
     ended: &Item,
-    session: &SessionId,
+    chat: &ChatId,
     around: &Around,
     find: &FindLook,
     window: &Window,
@@ -70,7 +70,7 @@ pub(in super::super) fn line(
             let took = took_ms.map(|ms| turn_times::took(Duration::from_millis(ms)));
             let result = result.as_deref().filter(|_| !around.partial_body);
             let ending = Ending { result, card, started_at_ms, took, mark, heard };
-            finished(ended, session, ending, window, cx)
+            finished(ended, chat, ending, window, cx)
         }
     }
 }
@@ -95,7 +95,7 @@ struct Ending<'a, M> {
 /// Resting the pointer on how long it took, when it ended or the mark shows the turn's card.
 fn finished(
     ended: &Item,
-    session: &SessionId,
+    chat: &ChatId,
     ending: Ending<'_, impl IntoElement>,
     window: &Window,
     cx: &App,
@@ -127,7 +127,7 @@ fn finished(
     // sits where any other muted line would.
     let on_the_line = |button| div().flex().items_center().h_0().child(button);
     let result = result.filter(|text| !text.trim().is_empty());
-    let turn = TurnToRead { session: session.clone(), ended: ended.order.id.seq };
+    let turn = TurnToRead { chat: chat.clone(), ended: ended.order.id.seq };
     let read = result.and_then(|text| ReadAloud::button(&turn, text, cx)).map(on_the_line);
     let copy = result.map(|text| {
         let id = ItemKey::Event(ended.order.id.seq, 0).element("copy-reply");

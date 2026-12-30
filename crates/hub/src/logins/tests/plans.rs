@@ -3,7 +3,7 @@ use tool_sign_in::chatgpt::Session;
 
 use super::super::automatic::Heard;
 use super::*;
-use crate::store::SessionLogin;
+use crate::store::ChatLogin;
 
 const AGENT: AgentKind = AgentKind::Codex;
 
@@ -34,14 +34,13 @@ fn two_workspaces_can_share_an_email_and_only_access_reaches_a_worker_even_after
     let store = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap();
     let reopened = Logins::new(Arc::new(store), dir.path());
     reopened.tidy().unwrap();
-    for (on, expected) in
-        [(SessionLogin::NoneYet, "renewed-access"), (SessionLogin::Hub(second.account.id), "second-access")]
+    for (on, expected) in [(ChatLogin::NoneYet, "renewed-access"), (ChatLogin::Hub(second.account.id), "second-access")]
     {
         let handed = reopened.to_hand(AGENT, &on, &Heard::default(), 9).unwrap().unwrap();
         assert_eq!(serde_json::to_value(handed.login).unwrap(), json!({"token":expected}));
         assert_eq!(handed.supplied.expires_at_ms, Some(3_600_000));
     }
-    assert!(reopened.to_hand(AGENT, &SessionLogin::Ambient, &Heard::default(), 9).unwrap().is_none());
+    assert!(reopened.to_hand(AGENT, &ChatLogin::Ambient, &Heard::default(), 9).unwrap().is_none());
     let bytes = std::fs::read(dir.path().join("hub.db")).unwrap();
     for secret in ["synthetic-refresh", "synthetic-hint", "first-access", "renewed-access", "second-access"] {
         assert!(!bytes.windows(secret.len()).any(|w| w == secret.as_bytes()));
@@ -63,7 +62,7 @@ fn disconnect_forgets_tokens_and_a_late_sign_in_or_refresh_cannot_restore_them()
     assert!(logins.replace_plan(&id, &kept, session("first", "late")).is_err());
     assert!(logins.connect_plan(AGENT, Some(&before), session("first", "late"), 2).is_err());
     assert!(logins.connect_plan(AGENT, Some(&after), session("elsewhere", "other"), 3).is_err());
-    assert!(logins.to_hand(AGENT, &SessionLogin::NoneYet, &Heard::default(), 4).is_err());
+    assert!(logins.to_hand(AGENT, &ChatLogin::NoneYet, &Heard::default(), 4).is_err());
     let renewed = logins.connect_plan(AGENT, Some(&after), session("first", "new"), 5).unwrap();
     assert_eq!(renewed.account.id, id);
     assert!(renewed.defaults.is_none());

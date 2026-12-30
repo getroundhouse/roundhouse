@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use protocol::capability::calls::{Call, CallKind, CallOutput};
 use protocol::capability::{Capabilities, laws};
-use protocol::event::{ContentBlock, EventBody, SessionEvent, TurnOutcome};
-use protocol::model::{AgentSessionId, ClientMessageId, ModelName, Place, RunId, Seq};
+use protocol::event::{ChatEvent, ContentBlock, EventBody, TurnOutcome};
+use protocol::model::{AgentConversationId, ClientMessageId, ModelName, Place, RunId, Seq};
 use serde_json::Value;
 
 use super::scenario::{Against, Failed, Scenario};
@@ -23,18 +23,18 @@ pub struct Seen {
 pub struct Trial {
     pub seen: Vec<Seen>,
     /// What a hub would have recorded of `seen`.
-    pub log: Vec<SessionEvent>,
+    pub log: Vec<ChatEvent>,
     pub claims: Vec<(RunId, Capabilities)>,
     pub marks: Vec<(&'static str, Instant)>,
 }
 
-pub(super) fn record(log: &mut Vec<SessionEvent>, run: Option<RunId>, body: EventBody) -> Seq {
+pub(super) fn record(log: &mut Vec<ChatEvent>, run: Option<RunId>, body: EventBody) -> Seq {
     let (seq, place) = (Seq::new(log.len() as u64 + 1), Place::default());
     let interaction = protocol::model::InteractionMode::Typing;
-    log.push(SessionEvent {
+    log.push(ChatEvent {
         timing: None,
         answered_by: None,
-        session_id: "trial".into(),
+        chat_id: "trial".into(),
         seq,
         ts_ms: 0,
         run,
@@ -60,7 +60,7 @@ impl Trial {
             .iter()
             .filter_map(|seen| match &seen.output {
                 AgentOutput::Execution(ExecutionReport::Handoff { prompt, outcome }) => Some((prompt, outcome)),
-                AgentOutput::Execution(ExecutionReport::Foreground(_))
+                AgentOutput::Execution(_)
                 | AgentOutput::Event { .. }
                 | AgentOutput::Delta(_)
                 | AgentOutput::Retrying(_)
@@ -70,7 +70,7 @@ impl Trial {
             .collect();
         let sent = self.log.iter().filter(|event| matches!(event.body, EventBody::UserPrompt { .. }));
         let accepted = sent.map(|event| prompt_id(event.seq)).eq(outcomes.iter().map(|(prompt, _)| (*prompt).clone()))
-            && outcomes.iter().all(|(_, outcome)| matches!(outcome, HandoffOutcome::Accepted { .. }));
+            && outcomes.iter().all(|(_, outcome)| matches!(outcome, HandoffOutcome::Accepted));
         if accepted { Ok(()) } else { Err(format!("the prompts came to {outcomes:?}")) }
     }
 
@@ -132,10 +132,10 @@ impl Trial {
             .collect()
     }
 
-    pub fn conversations(&self) -> Vec<Option<&AgentSessionId>> {
+    pub fn conversations(&self) -> Vec<Option<&AgentConversationId>> {
         let inits = self.events().filter_map(|event| {
-            if let EventBody::AgentInit { agent_session_id, .. } = event {
-                Some(agent_session_id.as_ref())
+            if let EventBody::AgentInit { agent_conversation_id, .. } = event {
+                Some(agent_conversation_id.as_ref())
             } else {
                 None
             }

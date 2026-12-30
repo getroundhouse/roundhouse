@@ -8,15 +8,16 @@ use protocol::capability::approvals::{Asks, Decision, Request};
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::{Command, Runs};
 use protocol::capability::calls::output::Ended;
+use protocol::client::chat_controls::ChatStatus;
 use protocol::event::{About, AgentRunState, EventBody, TaskOutcome};
 use protocol::fixtures::{
     ApprovalRequest, allow_once, approval_request, command_output, deny, tool_server, typed_call, typed_command,
     typed_denied, typed_request, typed_result,
 };
-use protocol::model::{ApprovalId, SessionStatus, SubagentId, ToolServer, ToolServerName, ToolUseId};
+use protocol::model::{ApprovalId, SubagentId, ToolServer, ToolServerName, ToolUseId};
 use serde_json::json;
 use test_hub::events::{command, first_turn, launched, subagent, user_prompt};
-use test_hub::{AgentTurn, TestHub};
+use test_hub::{AgentTurn, TestHub, Turn};
 
 use crate::support::{Ui, id, one_chat, open_on_the_chat, scripted_workspace};
 
@@ -26,7 +27,7 @@ const SAYS_ITS_FOR: &str = "Run a command the test asked for";
 const UNCHECKED_REASON: &str = "Dangerous rm operation on statically-unresolvable target: command substitution output";
 
 fn outcomes(ui: &Ui) -> Vec<Option<Decision>> {
-    let outcome = |event: &protocol::event::SessionEvent| match &event.body {
+    let outcome = |event: &protocol::event::ChatEvent| match &event.body {
         EventBody::ApprovalResolved { decision, .. } => Some(decision.as_deref().cloned()),
         _ => None,
     };
@@ -146,7 +147,7 @@ fn a_tools_use_is_asked_in_the_composers_place_and_denied_in_the_persons_words(c
     ui.click(id("question-other"));
     ui.press("enter");
     ui.frame();
-    assert_eq!(ui.session_status(), Some(SessionStatus::WaitingApproval), "nothing was sent");
+    assert_eq!(ui.chat_status(), Some(ChatStatus::WaitingApproval), "nothing was sent");
     assert!(!removed.load(Ordering::SeqCst) && outcomes(&ui).is_empty());
 
     // Nor does a sentence meant for the composer: a key that types something takes back the Allow its `1` chose, so
@@ -158,7 +159,7 @@ fn a_tools_use_is_asked_in_the_composers_place_and_denied_in_the_persons_words(c
     ui.let_what_is_asked_settle();
     ui.press("enter");
     ui.view().drafts().flushed().recv().unwrap();
-    assert_eq!(ui.session_status(), Some(SessionStatus::WaitingApproval), "nothing was sent");
+    assert_eq!(ui.chat_status(), Some(ChatStatus::WaitingApproval), "nothing was sent");
     assert!(!removed.load(Ordering::SeqCst) && outcomes(&ui).is_empty());
 
     ui.click(id("question-other"));
@@ -200,7 +201,7 @@ fn subagents_that_ask_at_once_are_asked_in_turn_with_who_asks_and_how_many_wait(
     // The chat's record says it's idle on the hub's feed, apart from its events, so the answers recorded are waited
     // for, with the end of their turn, rather than read as soon as the chat is idle.
     ui.wait("the removal, and its turn to be drawn to its end", |ui| {
-        ui.session_status() == Some(SessionStatus::Idle) && removed.load(Ordering::SeqCst) && ui.turn_drawn_to_its_end()
+        ui.chat_status() == Some(ChatStatus::Idle) && removed.load(Ordering::SeqCst) && ui.turn_drawn_to_its_end()
     });
     assert_eq!(outcomes(&ui), [Some(deny(None)), Some(allow_once())]);
 }
@@ -226,7 +227,7 @@ fn a_request_to_use_a_servers_tool_names_it_as_the_person_does_and_follows_the_h
     let input = json!({ "title": "Signals should say why a train stopped" });
     let call = Call::Mcp { server: "GitHub_Northwind".into(), tool: "create_issue".into(), input };
     let events = first_turn(user_prompt("File it."), [typed_request("approval-1", "mcp-1", call)]);
-    let (hub, chat) = one_chat(SessionStatus::WaitingApproval, events);
+    let (hub, chat) = one_chat(Turn::Working, events);
     let named = |id: &str, name: &str| ToolServer { name: ToolServerName::stored(name.into()), ..tool_server(id) };
     hub.tool_servers().add(&named("github", "GitHub (Northwind)"));
     let mut ui = open_on_the_chat(cx, &hub, &chat);
@@ -270,7 +271,7 @@ fn asked_to_remove(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::new();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
-    hub.chat(&workspace, SessionStatus::WaitingApproval, events);
+    hub.chat(&workspace, Turn::Working, events);
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the request", |ui| ui.shows_label("question-given", REMOVAL));
     (hub, ui)

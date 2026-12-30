@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
 use client_core::workspace_order::Sort;
 use client_ui::sidebar::lines;
@@ -11,13 +12,14 @@ use gpui_kit::{
     Pixels, ScrollHandle, Styled, Subscription, Window, div, px,
 };
 use look::{InRegion as _, LineText, Placed, Region, RowSize};
-use protocol::model::{ProjectId, Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::{ProjectId, WorkspaceId, WorkspaceStatus};
 
 use super::bar;
 use crate::app::AppView;
+use crate::reorder;
 use crate::reorder::{Arrangement, Drawn, Hold, Places};
 use crate::sidebar::{Standing, doing, standing};
-use crate::{prompt_cache, reorder};
 
 /// As a table's rows are. The list places each row by its size, so what's drawn there takes it from here too.
 const ROW_SIZE: RowSize = RowSize::Large;
@@ -89,14 +91,14 @@ pub(crate) const SORTS: [Sort; 3] = [Sort::LastActive, Sort::Newest, Sort::Name]
 
 /// The search matches the name or the branch, in any case.
 pub(super) fn listed(
-    workspaces: &[Workspace],
+    workspaces: &[Arc<WorkspaceRow>],
     project: Option<&ProjectId>,
     archived: ArchiveFilter,
     sort: Sort,
     search: &str,
 ) -> Vec<usize> {
     let search = search.trim().to_lowercase();
-    let matches = |w: &Workspace| {
+    let matches = |w: &WorkspaceRow| {
         search.is_empty()
             || w.label().to_lowercase().contains(&search)
             || w.branch.as_str().to_lowercase().contains(&search)
@@ -167,12 +169,12 @@ pub(crate) fn page(app: &AppView, rows: Rows, window: &Window, cx: &mut Context<
         .when(!empty, |d| d.child(list))
 }
 
-fn row(app: &AppView, workspace: &Workspace, line_text: &LineText, cx: &mut Context<AppView>) -> AnyElement {
+fn row(app: &AppView, workspace: &WorkspaceRow, line_text: &LineText, cx: &mut Context<AppView>) -> AnyElement {
     let muted = look::colors(cx).text_muted;
     let Standing { signal, work, needs_a_look } = standing(app, workspace, cx);
     let project = app.project(&workspace.project_id).map_or_default(|r| r.name.clone());
-    let its_chats = app.records().sessions(&workspace.id).iter().filter(|_| prompt_cache::told_of(workspace));
-    let expiring = prompt_cache::soonest_expiring(app.records(), its_chats, look::now_ms(cx))
+    let expiring = app
+        .expiring_in_ms(&workspace.id, look::now_ms(cx))
         .map(|left_ms| line_text.detail.set(div().flex_none().text_color(muted).child(look::expires_in(left_ms))));
     let drawn = client_core::workspace_lines::drawn(workspace.status, app.records().workspace_lines(&workspace.id));
     let lines = drawn
@@ -197,7 +199,7 @@ fn row(app: &AppView, workspace: &Workspace, line_text: &LineText, cx: &mut Cont
     div().w_full().px(look::ROWS_INSET).child(row).into_any_element()
 }
 
-fn row_button(app: &AppView, workspace: &Workspace, small: &Placed, cx: &mut Context<AppView>) -> AnyElement {
+fn row_button(app: &AppView, workspace: &WorkspaceRow, small: &Placed, cx: &mut Context<AppView>) -> AnyElement {
     if let Some(waiting) = client_core::moving::doing(workspace.status) {
         return doing(format!("home-doing-{}", workspace.id), waiting, small, cx).into_any_element();
     }

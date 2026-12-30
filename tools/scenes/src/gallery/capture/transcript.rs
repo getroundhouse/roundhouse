@@ -29,7 +29,7 @@ pub(crate) fn found_both_ways(
     let (hub, document) = app.cx.update(|cx| {
         let view = transcript.read(cx);
         assert!(view.log().holds_every_event(), "sample should fit in one window");
-        let chat = view.session_id().clone();
+        let chat = view.chat_id().clone();
         (app.view.read(cx).hub().clone(), Document { chat, child: None })
     });
     let found = queries

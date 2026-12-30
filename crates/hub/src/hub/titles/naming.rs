@@ -3,17 +3,17 @@ use std::sync::Arc;
 
 use protocol::attachment::{Attachment, AttachmentBytes, NewAttachment};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{PromptLine, Session, SessionId, Title, Workspace, WorkspaceId};
+use protocol::model::{ChatId, PromptLine, Title, Workspace, WorkspaceId};
 use protocol::prompt::Prompt;
 use protocol::short_text::start_of;
 use tracing::warn;
 
 use super::super::ready::ReadyWorkspace;
-use super::super::{Hub, ModelContext};
+use super::super::{ChatKey, Hub, ModelContext};
 use super::answers;
 use crate::attachment_files::FileFor;
-use crate::store::titles::updates::ChatInput;
-use crate::store::{Retitle, SessionLogin};
+use crate::store::titles::updates::{ChatInput, TitleAuthor};
+use crate::store::{Chat, Retitle};
 
 /// Enough of a prompt to say what it's about. Past this it's usually a pasted log, which only costs more to send and
 /// to ask about.
@@ -39,12 +39,6 @@ impl Hub {
         Ok(self.publish_title(edit, HubNotice::Workspace))
     }
 
-    pub(crate) async fn session_rename(&self, id: SessionId, title: &str) -> Result<Session, ApiError> {
-        let title = Title::typed(title)?;
-        let edit = self.committing(move |store| store.retitle_session(&id, &title, Retitle::ByHand)).await?;
-        Ok(self.publish_title(edit, HubNotice::Session))
-    }
-
     /// Waits for the title, so whoever asked hears why there's none. Only for a workspace that's ready, so asking never
     /// starts a worker for one that's archived or still being made.
     pub(crate) async fn workspace_regenerate_title(self: &Arc<Self>, id: WorkspaceId) -> Result<Workspace, ApiError> {
@@ -52,7 +46,7 @@ impl Hub {
         let (workspace, chat, prompts, carried) = self
             .blocking(move |store| {
                 let workspace = store.get_workspace(&read)?;
-                let chat = store.list_sessions(&read)?.pop().map(|chat| (chat.agent, SessionLogin::of_record(&chat)));
+                let chat = store.chats(&read)?.last().map(|chat| store.chat_login(&chat.id)).transpose()?;
                 Ok((workspace, chat, store.workspace_prompt_lines(&read)?, store.workspace_prompt_images(&read)?))
             })
             .await?;
@@ -84,19 +78,20 @@ impl Hub {
     /// Show a first line immediately, without waiting for the model to name the work.
     pub(crate) async fn title_from_prompt(
         self: &Arc<Self>,
-        session: &SessionId,
+        chat: &ChatId,
         workspace: &WorkspaceId,
         prompt: &Prompt<Attachment>,
     ) {
-        let images = chosen_images(prompt.files.iter().map(|attachment| (session.clone(), attachment.clone())));
+        let images = chosen_images(prompt.files.iter().map(|attachment| (chat.clone(), attachment.clone())));
         let first_line = Title::from_first_line(&prompt.text);
         if first_line.is_none() && images.is_empty() {
             return;
         }
-        match self.first_targets(session.clone(), workspace.clone(), first_line).await {
-            Ok(Some((chat, name_workspace))) => {
+        match self.first_targets(chat.clone(), workspace.clone(), first_line).await {
+            Ok(Some((chat, author, name_workspace))) => {
                 let input = ChatInput::first(&chat, start_of(&prompt.text, MOST_PROMPT_CHARS).0.to_owned());
-                self.first_title(&chat, input, images, name_workspace);
+                let key = ChatKey { workspace_id: chat.workspace_id, chat_id: chat.id };
+                self.first_title(&key, author, input, images, name_workspace);
             }
             Ok(None) => {}
             Err(e) => {
@@ -108,43 +103,46 @@ impl Hub {
     /// A prompt with only images has no first line to publish. In either case, ask once if either title is missing.
     async fn first_targets(
         &self,
-        id: SessionId,
+        id: ChatId,
         workspace: WorkspaceId,
         first_line: Option<Title>,
-    ) -> Result<Option<(Session, bool)>, ApiError> {
-        let Some(title) = first_line else {
-            return self
-                .blocking(move |store| {
-                    let chat = store.get_session(&id)?.session;
-                    let empty = store.get_workspace(&workspace)?.title.is_none();
-                    Ok((chat.title.is_none() || empty).then_some((chat, empty)))
-                })
-                .await;
-        };
-        let (chat, space) = self
+    ) -> Result<Option<(Chat, TitleAuthor, bool)>, ApiError> {
+        let (target, space) = self
             .blocking(move |store| {
-                let chat = store.retitle_session(&id, &title, Retitle::FirstLine)?;
-                Ok((chat, store.retitle_workspace(&workspace, &title, Retitle::FirstLine)?))
+                let (chat, needed, space) = if let Some(title) = first_line {
+                    let chat = store.retitle_chat(&id, &title, Retitle::FirstLine)?;
+                    let space = store.retitle_workspace(&workspace, &title, Retitle::FirstLine)?;
+                    (chat.record, chat.changed, space)
+                } else {
+                    let chat = store.chat(&id)?;
+                    let empty = chat.title.is_none();
+                    let space = crate::store::Retitled { record: store.get_workspace(&workspace)?, changed: false };
+                    (chat, empty, space)
+                };
+                let name_workspace = space.changed || space.record.title.is_none();
+                let target = if needed || name_workspace {
+                    Some((chat, store.title_author(&id)?, name_workspace))
+                } else {
+                    None
+                };
+                Ok((target, space))
             })
             .await?;
-        let name_workspace = space.changed;
-        let needed = chat.changed || name_workspace;
         self.publish_title(space, HubNotice::Workspace);
-        let chat = self.publish_title(chat, HubNotice::Session);
-        Ok(needed.then_some((chat, name_workspace)))
+        Ok(target)
     }
 
     /// One the hub no longer has, or can't read, is left out, since a title from only the words is better than none.
-    pub(super) async fn read_images(&self, chosen: Vec<(SessionId, Attachment)>) -> Vec<NewAttachment> {
+    pub(super) async fn read_images(&self, chosen: Vec<(ChatId, Attachment)>) -> Vec<NewAttachment> {
         let mut images = Vec::with_capacity(chosen.len());
-        for (session, attachment) in chosen {
-            match self.attachment_files.read(&FileFor::Session(session.clone()), &attachment.id).await {
+        for (chat, attachment) in chosen {
+            match self.attachment_files.read(&FileFor::Chat(chat.clone()), &attachment.id).await {
                 Ok(Some(bytes)) => images.push(NewAttachment { attachment, data: AttachmentBytes::new(bytes) }),
                 Ok(None) => {}
                 Err(e) => {
                     warn!(
                         name: "title.image_unread",
-                        session_id = %session,
+                        chat_id = %chat,
                         attachment = %attachment.id,
                         error = %e,
                         "Couldn't read an image to title from"
@@ -157,11 +155,9 @@ impl Hub {
 }
 
 /// Oldest first, passing over one too big for the bytes left, so the first prompt's, which set the task, go first.
-pub(super) fn chosen_images(
-    carried: impl IntoIterator<Item = (SessionId, Attachment)>,
-) -> Vec<(SessionId, Attachment)> {
+pub(super) fn chosen_images(carried: impl IntoIterator<Item = (ChatId, Attachment)>) -> Vec<(ChatId, Attachment)> {
     let mut room = MOST_IMAGE_BYTES;
-    let fits = |(_, attachment): &(SessionId, Attachment)| {
+    let fits = |(_, attachment): &(ChatId, Attachment)| {
         let fits = attachment.media_type.is_bitmap() && attachment.size_bytes <= room;
         if fits {
             room -= attachment.size_bytes;

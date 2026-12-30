@@ -48,12 +48,11 @@ async fn start(caller: &Caller<'_>, params: &Map<String, Value>) -> Result<(Valu
     let saved = caller
         .write_chat(CHAT, call_of(params).as_ref(), chat, async |chat, op| {
             messages::target(caller, &chat).await?;
-            let id = caller.session.id.clone();
+            let id = caller.chat.chat_id.clone();
             op.run(caller.hub.committing(move |store| store.follow_chat(&id, &chat))).await
         })
         .await?;
     let Saved::Follow(id) = saved else { return Err(internal("wrong receipt for a chat follow")) };
     let follow = caller.hub.blocking(move |store| store.follow(&id)).await?;
-    caller.hub.announce_follows(&caller.session.id).await;
     Ok((json!({"chat":input.chat}), follow))
 }

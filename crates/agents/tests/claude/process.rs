@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use agents::claude::spawn_at;
 use agents::testing::Asking;
-use agents::{AgentError, AgentOptions, AgentOutput, AgentProcess, ExecutionReport, Handoff, HandoffOutcome};
+use agents::{AgentError, AgentOptions, AgentOutput, AgentProcess, ExecutionReport, HandoffOutcome};
 use protocol::capability::Report;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, Settings};
@@ -25,7 +25,7 @@ pub(crate) fn script(dir: &Path, body: &str) -> PathBuf {
 pub(crate) fn spec(dir: &Path) -> AgentSpec {
     let settings = agents::claude::description().defaults(Some(&fixtures::claude_models()));
     AgentSpec {
-        session_id: "s".into(),
+        chat_id: "s".into(),
         start: protocol::capability::conversation::Start::New { conversation: Some("s".into()) },
         ..agents::testing::agent_spec(dir, AgentKind::Claude, settings)
     }
@@ -34,7 +34,7 @@ pub(crate) fn spec(dir: &Path) -> AgentSpec {
 /// Gives it a prompt without waiting to hear that it was read, since most scripts here never say.
 pub(crate) fn give(agent: &Arc<dyn AgentProcess>, prompt: &str) {
     let agent = Arc::clone(agent);
-    let handoff = Handoff { id: "a".into(), prompt: Prompt::new(prompt), context: None };
+    let handoff = agents::testing::handoff("a", Prompt::new(prompt));
     tokio::spawn(async move { agent.hand_off(&handoff).await });
 }
 
@@ -115,7 +115,9 @@ exec sleep 100"#;
             AgentOutput::Execution(ExecutionReport::Handoff { outcome: HandoffOutcome::Blocked, .. }) => {
                 said.push("blocked".into());
             }
-            AgentOutput::Execution(ExecutionReport::Foreground(_)) => {}
+            AgentOutput::Execution(
+                ExecutionReport::Begin { .. } | ExecutionReport::During { .. } | ExecutionReport::Between { .. },
+            ) => {}
             other => panic!("{other:?}"),
         }
     }

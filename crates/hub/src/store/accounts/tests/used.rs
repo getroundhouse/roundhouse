@@ -7,7 +7,7 @@ fn used_at(store: &Store, account: &str) -> Option<i64> {
 #[test]
 fn what_the_person_sends_a_chats_agent_is_when_the_chats_account_was_last_used_and_nothing_else_is() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.launched_under(&"s".into(), &logged_in("ada@example.com", "Max")).unwrap();
     let before = store.account(&"claude-ada@example.com".into()).unwrap().unwrap();
 
@@ -28,7 +28,7 @@ fn what_the_person_sends_a_chats_agent_is_when_the_chats_account_was_last_used_a
 #[test]
 fn a_chats_account_named_once_the_person_had_sent_its_agent_something_was_used_then() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let (sent, _) = person_sends(&store);
 
     let launched = store.launched_under(&"s".into(), &logged_in("ada@example.com", "Max")).unwrap();
@@ -41,7 +41,7 @@ fn a_chats_account_named_once_the_person_had_sent_its_agent_something_was_used_t
 #[test]
 fn an_account_used_later_by_another_chat_keeps_that() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.launched_under(&"s".into(), &logged_in("ada@example.com", "Max")).unwrap();
     lock(&store.writer).execute("UPDATE accounts SET used_at_ms = ?", [i64::MAX]).unwrap();
 
@@ -54,7 +54,7 @@ fn an_account_used_later_by_another_chat_keeps_that() {
 #[test]
 fn a_chat_that_moves_to_another_account_leaves_what_it_was_sent_with_the_first() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.launched_under(&"s".into(), &logged_in("ada@example.com", "Max")).unwrap();
     let (sent, _) = person_sends(&store);
 
@@ -69,7 +69,7 @@ fn a_chat_that_moves_to_another_account_leaves_what_it_was_sent_with_the_first()
 #[test]
 fn a_launch_filed_after_another_chat_used_its_account_leaves_that_later_use() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.account_made(&"claude-ada@example.com".into()).unwrap();
     person_sends(&store);
     lock(&store.writer).execute("UPDATE accounts SET used_at_ms = ?", [i64::MAX]).unwrap();

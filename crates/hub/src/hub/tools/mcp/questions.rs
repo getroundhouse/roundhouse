@@ -119,18 +119,14 @@ impl Item {
     }
 }
 
-fn question_run(caller: &Caller<'_>) -> Result<protocol::model::RunId, ApiError> {
-    caller.session.agent_capabilities.as_ref().map(|c| c.run).ok_or_else(|| invalid(protocol::worker::ASK_PARENT))
-}
-
 pub(super) async fn ask(caller: &Caller<'_>, params: &Map<String, Value>) -> Result<Value, ApiError> {
     let args: Ask = messages::args(params)?;
     let saved = caller
         .write_chat(ASK_QUESTION, call_of(params).as_ref(), args, async |args, op| {
             let questions = args.questions.into_iter().map(Item::checked).collect::<Result<Vec<_>, _>>()?;
             ChatQuestion::check_group(&questions).map_err(|e| invalid(e.to_string()))?;
-            let run = question_run(caller)?;
-            let chat = caller.hub.scheduled_session(&caller.session.id).await?;
+            let run = caller.from.run;
+            let chat = caller.hub.scheduler(&caller.chat.chat_id).await?;
             let id = ApprovalId::from(new_id());
             let asked = id.clone();
             op.run(chat.change(move |store, chat| store.ask_question(chat, run, asked, questions))).await?;
@@ -156,8 +152,8 @@ pub(super) async fn withdraw(caller: &Caller<'_>, params: &Map<String, Value>) -
             if why.is_empty() {
                 return Err(invalid("Say why you’re withdrawing the question."));
             }
-            let run = question_run(caller)?;
-            let chat = caller.hub.scheduled_session(&caller.session.id).await?;
+            let run = caller.from.run;
+            let chat = caller.hub.scheduler(&caller.chat.chat_id).await?;
             let (id, why) = (args.question_id.clone(), why.to_owned());
             op.run(chat.change(move |store, chat| store.withdraw_question(chat, run, id, why))).await?;
             Ok(Saved::Question(args.question_id))
@@ -215,7 +211,7 @@ pub(super) async fn answer(caller: &Caller<'_>, params: &Map<String, Value>) -> 
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|e| invalid(e.to_string()))?;
             let change = ChatQuestionAnswers { id: chat, question_id: args.question_id.clone(), answers };
-            op.run(caller.hub.answer_question(change, Some(caller.session.id.clone()))).await?;
+            op.run(caller.hub.answer_question(change, Some(caller.chat.chat_id.clone()))).await?;
             Ok(Saved::Question(args.question_id))
         })
         .await?;

@@ -2,12 +2,58 @@ use std::sync::Arc;
 
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{NewWorkspaceDraftToKeep, ProjectId, Session};
+use protocol::model::{ChatId, NewWorkspaceDraftToKeep, ProjectId, WorkspaceId};
 use protocol::prompt::{ComposerSelection, ModelSelection, SelectionOrigin};
 
 use crate::hub::{Hub, ModelContext};
 
 impl Hub {
+    pub(super) async fn first_chat(
+        self: &Arc<Self>,
+        workspace: &WorkspaceId,
+        draft: &NewWorkspaceDraftToKeep,
+    ) -> Result<(ChatId, ModelSelection, Option<ApiError>), ApiError> {
+        let kind = draft.agent.unwrap_or_else(|| self.new_chat_kind());
+        let chat = self.ensure_open_chat(workspace.clone(), kind, |_| true).await?;
+        let id = chat.clone();
+        let (selection, mode) = self.blocking(move |store| store.chat_settings(&id)).await?;
+        if draft.agent.is_some_and(|agent| agent != selection.agent) {
+            let why = ApiError::new(ErrorCode::Conflict, "the workspace already has a chat with another agent");
+            return Ok((chat, selection, Some(why)));
+        }
+        let now = crate::chat::ChatSettings::from_choice(selection.clone(), mode);
+        let mut chosen = first_settings(draft);
+        chosen.speed = draft.speed.clone();
+        if now.clone().changed(&chosen) == now {
+            return Ok((chat, selection, None));
+        }
+        if let Err(error) = self.configure_chat(chat.clone(), selection.agent, chosen, None).await {
+            // If the catalog changed, keep a returned draft in plan mode even when no app has its chat open.
+            if let Some(plan) = draft.mode.filter(|plan| plan.plan && *plan != mode) {
+                let only_mode = Settings { mode: Some(plan), ..Settings::default() };
+                if let Err(refusal) = self.configure_chat(chat.clone(), selection.agent, only_mode, None).await {
+                    return Ok((chat, selection, Some(refusal)));
+                }
+            }
+            return Ok((chat, selection, Some(error)));
+        }
+        let id = chat.clone();
+        let selected = self.blocking(move |store| store.chat_selection(&id)).await?;
+        Ok((chat, selected, None))
+    }
+
+    pub(in crate::hub) async fn seed_origin(
+        &self,
+        id: ChatId,
+        selection: ModelSelection,
+        origin: SelectionOrigin,
+    ) -> Result<(), ApiError> {
+        let choice = ComposerSelection { selection: selection.clone(), origin };
+        let before = ComposerSelection { selection, origin: SelectionOrigin::Unknown };
+        self.committing(move |store| store.write_composer(&id, &choice, Some(&before))).await?;
+        Ok(())
+    }
+
     /// A client can send the exact preview, or leave the whole choice to the hub. Only the latter
     /// consults the priority list. An explicit model that disappeared must never fall through it.
     pub(super) async fn choose_first(
@@ -48,29 +94,6 @@ impl Hub {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "Choose an agent and model."));
         }
         Ok(())
-    }
-
-    pub(super) async fn first_origin(
-        &self,
-        chat: Session,
-        draft: &NewWorkspaceDraftToKeep,
-    ) -> Result<Session, ApiError> {
-        if draft.agent.is_none() || draft.model.is_none() {
-            return Ok(chat);
-        }
-        let origin = draft.level_id.map_or(SelectionOrigin::Manual, SelectionOrigin::Level);
-        self.seed_origin(chat, origin).await
-    }
-
-    pub(in crate::hub) async fn seed_origin(
-        &self,
-        chat: Session,
-        origin: SelectionOrigin,
-    ) -> Result<Session, ApiError> {
-        let selection = ModelSelection::execution(&chat);
-        let choice = ComposerSelection { selection: selection.clone(), origin };
-        let before = ComposerSelection { selection, origin: SelectionOrigin::Unknown };
-        self.change_session(move |store| store.write_composer(&chat.id, &choice, Some(&before))).await
     }
 }
 

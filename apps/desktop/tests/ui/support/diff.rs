@@ -9,8 +9,8 @@ use desktop::review::{Review, ReviewEvent};
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::{ElementSnapshot, TestWindowExt as _};
 use gpui_kit::{AppContext as _, Bounds, ElementId, Entity, Pixels, SharedString, TestAppContext, Window};
-use protocol::model::{DiffSide, SessionStatus, WorkspaceId};
-use test_hub::TestHub;
+use protocol::model::{DiffSide, WorkspaceId};
+use test_hub::{TestHub, Turn};
 
 use super::{Ui, one_chat};
 
@@ -21,7 +21,7 @@ pub(crate) fn open_on_changes(
     cx: &mut TestAppContext,
     setup: impl FnOnce(&TestHub, &WorkspaceId),
 ) -> (TestHub, Ui<'_>, Diff, WorkspaceId) {
-    let (hub, _) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, _) = one_chat(Turn::Idle, Vec::new());
     let workspace = hub.workspaces()[0].id.clone();
     setup(&hub, &workspace);
     let mut ui = Ui::open_on(cx, &hub);

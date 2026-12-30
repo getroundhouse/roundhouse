@@ -73,12 +73,13 @@ impl Service {
     ) -> rrpc::Result<Feed<Snapshot, Delta>> {
         self.scan_until(cx.open_deadline(), |_| async {
             check(initial)?;
-            let chat = self.chat(&document.chat).await?;
-            let changes = chat.transcript().changes();
+            let transcript =
+                self.hub.transcript(&document.chat).await.map_err(|e| crate::server::chats::gone(&e.into()))?;
+            let changes = transcript.changes();
             let resolved = self.resolve_child(&mut document).await?;
             let reader = ReaderId(NEXT.fetch_add(1, Ordering::Relaxed));
             let request = Request { window: initial, generation: 0 };
-            let (through, writing) = super::stream::snapshot(chat.transcript(), &document, initial);
+            let (through, writing) = super::stream::snapshot(&transcript, &document, initial);
             let baseline = Snapshot { reader, through, writing };
             if !cx.watching() {
                 return Ok(Feed::new(baseline, through.get()));
@@ -86,7 +87,7 @@ impl Service {
             let (sender, desired) = watch::channel(request);
             self.readers.active.lock().insert(reader, sender);
             let registration = Registration { readers: self.readers.clone(), id: reader, desired };
-            let stream = Stream::new(self.clone(), registration, chat, changes, document, resolved, &baseline);
+            let stream = Stream::new(self.clone(), registration, transcript, changes, document, resolved, &baseline);
             Ok(Feed::new(baseline, through.get()).follow(stream))
         })
         .await

@@ -1,17 +1,15 @@
-use protocol::capability::settings::Settings;
 use protocol::event::EventBody;
 use protocol::event::diagnostic::Report;
-use protocol::model::{AgentKind, ClientMessageId, PromptDrop, RunId, SessionId, StoppedBy};
-use protocol::prompt::ModelSelection;
-use protocol::worker::sessions::{PromptFailure, WorkerEvent};
+use protocol::model::{AgentKind, ChatId, ClientMessageId, PromptDrop, RunId, StoppedBy};
+use protocol::worker::executions::{PromptFailure, WorkerEvent};
 
+use super::super::chats::{change_closed_on, chat_login_of, set_settings};
 use super::super::database::bump;
 use super::super::events::{change_agent, insert_scheduled};
 use super::super::follows::stopped_on;
 use super::super::lifecycle::warn_if_setup_failed;
 use super::super::prompts::settled_on;
 use super::super::run_logins::record_run_login;
-use super::super::sessions::{change_closed_on, session_login_of, set_settings};
 use super::super::{LaunchLogin, Store, StoreError};
 use super::commit::Commit;
 use super::reporting::Recorder;
@@ -20,7 +18,7 @@ use super::said::cancel_approvals;
 use super::submitting::log_prompt;
 use super::{FromWorker, Schedule};
 use crate::scheduling::{
-    Agents, Attempt, Disposition, Ending, Failure, Hold, PromptRecord, SavedSession, SessionControl,
+    Agents, Attempt, Disposition, Ending, Failure, Hold, PromptRecord, SavedSchedule, ScheduleControl,
 };
 
 pub(super) struct Stop {
@@ -41,22 +39,23 @@ impl Store {
         id: &ClientMessageId,
         agents: &Agents,
     ) -> Result<Option<PromptRecord>, StoreError> {
-        chat.change(self, |tx, session, now, saved| {
+        chat.change(self, |tx, chat, now, saved| {
             let Some(mut prompt) = still_next(saved, id) else { return Ok(None) };
             if let Some(to) = saved.change_for(&prompt) {
                 let Some((changed, settings)) = agents.change(saved.conversation.agent, to, saved.mode) else {
                     return Ok(None);
                 };
                 let conversation = agents.new_conversation_id(to.agent);
-                change_agent(tx, session, to.agent, conversation.as_ref())?;
-                set_settings(tx, session, &settings, None, false)?;
-                insert_scheduled(tx, session, now, None, &changed, None)?;
-                (saved.conversation, saved.mode) = read_conversation(tx, session)?;
+                change_agent(tx, chat, to.agent, conversation.as_ref())?;
+                set_settings(tx, chat, &settings, None, false)?;
+                insert_scheduled(tx, chat, now, None, &changed, None)?;
+                (saved.conversation, saved.mode) = read_conversation(tx, chat)?;
                 saved.goal = None;
             }
             if prompt.disposition == Disposition::Queued {
-                log_prompt(tx, session, now, saved, &mut prompt)?;
-                super::rows::rewrite_prompt(tx, session, &prompt)?;
+                log_prompt(tx, chat, now, saved, &mut prompt)?;
+                super::rows::rewrite_prompt(tx, chat, &prompt)?;
+                tx.queue_changed.set(true);
                 if let Some(waiting) = saved.queue.iter_mut().find(|waiting| waiting.id == *id) {
                     waiting.clone_from(&prompt);
                 }
@@ -73,25 +72,21 @@ impl Store {
         id: &ClientMessageId,
         login: Option<&LaunchLogin>,
     ) -> Result<Option<RunId>, StoreError> {
-        chat.change(self, |tx, session, now, saved| {
+        chat.change(self, |tx, chat, now, saved| {
             let Some(prompt) = still_next(saved, id) else { return Ok(None) };
             let Some(selection) = prompt.prompt.selection.as_deref() else { return Ok(None) };
             let run = RunId::new(bump(tx, "run")?);
             if let Some(login) = login
-                && !record_launch(tx, session, saved, run, selection.agent, login)?
+                && !record_launch(tx, chat, saved, run, selection.agent, login)?
             {
                 return Ok(None);
             }
-            let ModelSelection { agent: _, model, effort, speed } = selection.clone();
-            let settings =
-                Settings { model: Some(model), effort: Some(effort), speed: Some(speed), ..Settings::default() };
-            set_settings(tx, session, &settings, None, false)?;
-            warn_if_setup_failed(tx, session, now)?;
+            warn_if_setup_failed(tx, chat, now)?;
             saved.handoff = Some(id.clone());
             if let Some(prompt_seq) = prompt.logged {
                 let sent = EventBody::Diagnostic { fact: Box::new(Report::PromptDispatched { prompt_seq }) };
                 let to = saved.run().map_or(run, |running| running.id);
-                insert_scheduled(tx, session, now, Some(to), &sent, None)?;
+                insert_scheduled(tx, chat, now, Some(to), &sent, None)?;
             }
             Ok(Some(run))
         })
@@ -105,9 +100,9 @@ impl Store {
         id: &ClientMessageId,
         cause: String,
     ) -> Result<(), StoreError> {
-        chat.change(self, |tx, session, now, saved| {
+        chat.change(self, |tx, chat, now, saved| {
             let Some(prompt) = still_next(saved, id) else { return Ok(()) };
-            let mut recorder = Recorder::new(tx, session, now, saved, FromWorker::default());
+            let mut recorder = Recorder::new(tx, chat, now, saved, FromWorker::default());
             if prompt.disposition == Disposition::Queued {
                 recorder.fail(Failure::Launch { cause });
                 return Ok(());
@@ -116,11 +111,11 @@ impl Store {
         })
     }
 
-    /// For one the connection then refused.
+    /// The connection refused it or its worker has caught up without it.
     pub(crate) fn never_handed_over(&self, chat: &mut Schedule) -> Result<(), StoreError> {
-        chat.change(self, |_, _, _, saved| {
-            saved.handoff = None;
-            Ok(())
+        chat.change(self, |tx, chat, now, saved| {
+            let Some(prompt) = saved.handoff.clone() else { return Ok(()) };
+            Recorder::new(tx, chat, now, saved, FromWorker::default()).record(&WorkerEvent::PromptBlocked { prompt })
         })
     }
 
@@ -131,20 +126,26 @@ impl Store {
         close: bool,
         may_be_running: bool,
     ) -> Result<(), StoreError> {
-        chat.change(self, |tx, session, now, saved| {
-            let (files, mut told) = change_closed_on(tx, session, close.then_some(now))?;
+        let speaking = chat.change(self, |tx, chat, now, saved| {
+            let (files, mut told) = change_closed_on(tx, chat, close.then_some(now))?;
             if !files.is_empty() {
-                told.files.chats.push((session.clone(), files));
+                told.files.chats.push((chat.clone(), files));
             }
             tx.told(told);
-            saved.hold = read_hold(tx, session)?;
+            saved.hold = read_hold(tx, chat)?;
             if close {
                 let why = PromptDrop::ChatClosed;
-                stop(tx, session, now, saved, Stop { by: StoppedBy::Person, why, may_be_running })?;
+                stop(tx, chat, now, saved, Stop { by: StoppedBy::Person, why, may_be_running })?;
             }
-            Ok::<_, StoreError>(())
+            Ok::<_, StoreError>(saved.interaction.device().is_some())
         })?;
+        self.needs_changed();
+        if speaking {
+            self.conversations_changed();
+        }
         if close {
+            self.composer_changed(&chat.id);
+            self.decision_changed(&chat.id);
             self.grant_changes.send_replace(());
         }
         Ok(())
@@ -152,25 +153,20 @@ impl Store {
 
     /// A delayed wakeup can't stop a chat after the workspace has reopened.
     pub(crate) fn stop_for_archive(&self, chat: &mut Schedule, may_be_running: bool) -> Result<(), StoreError> {
-        chat.change(self, |tx, session, now, saved| {
+        chat.change(self, |tx, chat, now, saved| {
             if saved.hold == Some(Hold::EndingForArchive)
-                && matches!(saved.control, SessionControl::Active | SessionControl::Failed { .. })
+                && matches!(saved.control, ScheduleControl::Active | ScheduleControl::Failed { .. })
             {
                 let why = PromptDrop::Archived;
-                stop(tx, session, now, saved, Stop { by: StoppedBy::Unknown, why, may_be_running })?;
+                stop(tx, chat, now, saved, Stop { by: StoppedBy::Unknown, why, may_be_running })?;
             }
             Ok(())
         })
     }
 
-    pub(crate) fn stop_session(
-        &self,
-        chat: &mut Schedule,
-        by: StoppedBy,
-        may_be_running: bool,
-    ) -> Result<(), StoreError> {
-        chat.change(self, |tx, session, now, saved| {
-            stop(tx, session, now, saved, Stop { by, why: PromptDrop::NotTaken, may_be_running })
+    pub(crate) fn stop_chat(&self, chat: &mut Schedule, by: StoppedBy, may_be_running: bool) -> Result<(), StoreError> {
+        chat.change(self, |tx, chat, now, saved| {
+            stop(tx, chat, now, saved, Stop { by, why: PromptDrop::NotTaken, may_be_running })
         })
     }
 }
@@ -180,26 +176,24 @@ impl Store {
 /// own login, so the chat isn't put on this one.
 pub(super) fn record_launch(
     tx: &Commit<'_>,
-    chat: &SessionId,
-    saved: &SavedSession,
+    chat: &ChatId,
+    saved: &SavedSchedule,
     run: RunId,
     agent: AgentKind,
     login: &LaunchLogin,
 ) -> Result<bool, StoreError> {
-    if session_login_of(tx, chat)?.as_ref() != Some(&login.on) {
+    if chat_login_of(tx, chat)?.as_ref() != Some(&login.on) {
         return Ok(false);
     }
     if let Some((account, placed)) = &login.given {
         let placed = (!saved.has_running(agent)).then_some(*placed);
-        if let Some(account) = record_run_login(tx, chat, run, account, placed)? {
-            tx.account_used(account);
-        }
+        tx.assigned(record_run_login(tx, chat, run, account, placed)?);
     }
     Ok(true)
 }
 
 /// Another chat's commit, a hold or a Stop can have come between the decision and this.
-fn still_next(saved: &SavedSession, id: &ClientMessageId) -> Option<PromptRecord> {
+fn still_next(saved: &SavedSchedule, id: &ClientMessageId) -> Option<PromptRecord> {
     let next = if saved.hold.is_none() { saved.next_in_line() } else { None };
     next.filter(|prompt| prompt.id == *id).cloned()
 }
@@ -208,14 +202,17 @@ fn still_next(saved: &SavedSession, id: &ClientMessageId) -> Option<PromptRecord
 /// can already have a pending prompt, so whether its agent got it stays open until the stream settles it.
 pub(super) fn stop(
     tx: &Commit<'_>,
-    chat: &SessionId,
+    chat: &ChatId,
     now: i64,
-    saved: &mut SavedSession,
+    saved: &mut SavedSchedule,
     stop: Stop,
 ) -> Result<(), StoreError> {
     let Stop { by, why, may_be_running } = stop;
     if let Some(control) = saved.control.stopped(by, may_be_running) {
         saved.control = control;
+    }
+    if let Some(turn) = saved.turn() {
+        super::super::archive_after_turn::take_archive_request(tx, chat, turn)?;
     }
     // Whatever they let the agent do is what's being stopped.
     saved.answered.clear();
@@ -240,7 +237,7 @@ pub(super) fn stop(
 }
 
 /// For a prompt that never reached the agent and won't.
-pub(super) fn log_drop(tx: &Commit<'_>, chat: &SessionId, now: i64, prompt: &PromptRecord) -> Result<(), StoreError> {
+pub(super) fn log_drop(tx: &Commit<'_>, chat: &ChatId, now: i64, prompt: &PromptRecord) -> Result<(), StoreError> {
     if let Some(prompt) = prompt.logged {
         insert_scheduled(tx, chat, now, None, &EventBody::PromptDropped { prompt }, None)?;
     }

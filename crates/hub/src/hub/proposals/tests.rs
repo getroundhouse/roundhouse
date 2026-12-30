@@ -7,7 +7,6 @@ use protocol::worker::Propose;
 
 use crate::attachment_files::FileFor;
 use crate::hub::tests::hub_in;
-use crate::store::now_ms;
 
 pub(super) fn asking(key: &str) -> Propose {
     Propose {
@@ -38,10 +37,10 @@ async fn the_images_a_proposal_points_to_are_kept_with_it_once() {
         made.current.images.iter().map(|image| (image.address.as_str(), image.attachment.id.as_str())).collect();
     assert_eq!(named, [("docs/flow.svg", "a1")]);
     assert_eq!(again, made, "the one made the first time");
-    let kept = hub.file_read(FileFor::Session("s".into()), "a1".into()).await.unwrap();
+    let kept = hub.file_read(FileFor::Chat("s".into()), "a1".into()).await.unwrap();
     assert_eq!(kept.as_slice(), b"<svg/>");
-    assert!(hub.file_read(FileFor::Session("s".into()), "a2".into()).await.is_err(), "nothing kept the second time");
-    let listed = hub.session_records("s".into()).await.unwrap().proposals;
+    assert!(hub.file_read(FileFor::Chat("s".into()), "a2".into()).await.is_err(), "nothing kept the second time");
+    let listed = hub.related_records("s".into()).await.unwrap().proposals;
     assert_eq!(listed[0].current.images, made.current.images, "and it's read back from the store");
 }
 
@@ -55,7 +54,7 @@ async fn a_proposal_is_made_once_for_its_ask_and_the_feed_is_told() {
     let again = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
 
     assert_eq!(again, made);
-    assert_eq!((made.session_id.as_str(), made.current.call.as_ref().map(ToolUseId::as_str)), ("s", Some("toolu_1")));
+    assert_eq!((made.chat_id.as_str(), made.current.call.as_ref().map(ToolUseId::as_str)), ("s", Some("toolu_1")));
     let told = waiting::task::for_signal("proposal notice", async {
         loop {
             if let Ok(HubNotice::Proposal(proposal)) = feed.recv().await.map(std::sync::Arc::unwrap_or_clone) {
@@ -64,7 +63,7 @@ async fn a_proposal_is_made_once_for_its_ask_and_the_feed_is_told() {
         }
     });
     assert_eq!(told.await, made);
-    let listed = hub.session_records("s".into()).await.unwrap();
+    let listed = hub.related_records("s".into()).await.unwrap();
     assert_eq!(listed.proposals, [made]);
 }
 
@@ -78,7 +77,7 @@ async fn a_proposal_that_doesnt_check_is_refused_saying_why_and_nothing_is_kept(
 
     assert_eq!(refused.code, ErrorCode::InvalidRequest);
     assert!(refused.message.contains("questions"), "{}", refused.message);
-    assert!(hub.session_records("s".into()).await.unwrap().proposals.is_empty());
+    assert!(hub.related_records("s".into()).await.unwrap().proposals.is_empty());
 }
 
 #[tokio::test]
@@ -86,10 +85,8 @@ async fn a_chat_reads_its_own_proposals_and_not_anothers() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let made = hub.propose(&"w".into(), "s".into(), asking("k")).await.unwrap().proposal;
-    let other = crate::store::tests::idle_session(now_ms());
-    let other =
-        crate::store::StoredSession { session: protocol::model::Session { id: "t".into(), ..other.session }, ..other };
-    hub.store.insert_session(&other, None).unwrap();
+    let other = crate::store::tests::new_chat("t", "w");
+    hub.store.create_chat(&other, crate::store::Creation::Seed).unwrap().unwrap();
 
     let read = hub.read_proposal(&"s".into(), made.id.clone()).await.unwrap();
     let refused = hub.read_proposal(&"t".into(), made.id.clone()).await.unwrap_err();

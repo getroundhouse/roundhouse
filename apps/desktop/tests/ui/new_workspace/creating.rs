@@ -7,10 +7,10 @@ use gpui_kit::{
     size,
 };
 use protocol::event::EventBody;
-use protocol::model::{Seq, SessionStatus, WorkspaceId};
+use protocol::model::{Seq, WorkspaceId, WorkspaceStatus};
 use protocol::prompt::Prompt;
 use protocol::worker::{PrepareWorkspace, RestoreWorkspace};
-use test_hub::TestHub;
+use test_hub::{TestHub, Turn};
 
 use crate::support::{Ui, sidebar_row};
 
@@ -54,8 +54,7 @@ fn what_was_typed_is_the_first_prompt_of_a_workspace_made_in_the_repository_and_
     ui.wait("both repositories", |ui| ui.view().records().projects().len() == 2);
     let second = ui.view().records().projects()[1].id.clone();
     let made = |ui: &Ui<'_>, workspace| {
-        let place = |w: &protocol::model::Workspace| (w.project_id.clone(), w.provider.to_string());
-        ui.view().records().workspaces().iter().find(|w| w.id == workspace).map(place)
+        ui.view().records().workspace(&workspace).map(|w| (w.project_id.clone(), w.provider.to_string()))
     };
     let before = ui.view().records().workspaces().len();
 
@@ -105,7 +104,7 @@ fn switching_workspaces_keeps_the_draft_and_moves_focus(cx: &mut TestAppContext)
     let project = hub.project("signals");
     let workspaces = ["ledger", "points"].map(|name| {
         let workspace = hub.workspace(&project, name);
-        hub.chat(&workspace, SessionStatus::Idle, Vec::new());
+        hub.chat(&workspace, Turn::Idle, Vec::new());
         workspace
     });
     let mut ui = Ui::open_on(cx, &hub);
@@ -195,8 +194,13 @@ fn what_was_opened_while_a_workspace_is_made_stays_showing_once_it_is(cx: &mut T
     let third =
         ui.view().records().workspaces().iter().map(|w| w.id.clone()).find(|id| ![&first, &second].contains(&id));
     let third = third.unwrap();
-    let prompted = |ui: &mut Ui| ui.view().records().sessions(&third).iter().any(|c| c.user_active_at_ms.is_some());
-    ui.wait("the third workspace's chat to have its prompt", prompted);
+    ui.wait("the third workspace's chat to have its prompt", |_| {
+        hub.chats(&third).iter().any(|row| {
+            hub.events_from(&row.id, protocol::model::Seq::default())
+                .iter()
+                .any(|event| matches!(&event.body, EventBody::UserPrompt { prompt, .. } if prompt.text == "say:on it"))
+        })
+    });
 
     making.hold_again();
     start_making(&mut ui, 2, "");
@@ -320,7 +324,17 @@ fn one_editor_keeps_the_follow_up_separate_while_the_hub_makes_the_workspace(cx:
         !ui.labelled("extra.txt").is_empty() || ui.texts_shown().contains("extra.txt")
     });
     ui.press("left");
+    let directory = hub.wire().held_workspaces.clone();
+    directory.hold();
     making.release();
+    ui.wait("the chat before the directory catches up", |ui| {
+        directory.held() > 0 && ui.is_free() && ui.view().selected() == Some(&id) && ui.transcript().is_some()
+    });
+    assert_eq!(ui.view().records().workspace(&id).unwrap().status, WorkspaceStatus::Creating);
+    directory.let_go();
+    ui.wait("the ready row", |ui| {
+        ui.view().records().workspace(&id).is_some_and(|w| w.status == WorkspaceStatus::Ready)
+    });
     assert_eq!(ui.wait_for_a_new_workspace(0), id);
     let pane = ui.pane().unwrap();
     assert_eq!(focus, ui.cx.read_entity(&pane, |p, cx| p.composer().focus_handle(cx)));
@@ -367,7 +381,7 @@ fn retry_reads_the_first_prompt_once_and_leaves_the_follow_up_in_the_composer(cx
     ui.wait("the tab to clear", |ui| !ui.has("chat-connection") && !ui.has("retry-chat"));
     ui.wait_for_commands();
     assert_eq!(ui.composer_text(), "Check this too");
-    let chat = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.session_id().clone());
+    let chat = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.chat_id().clone());
     let events = hub.events_from(&chat, Seq::FIRST);
     assert_eq!(events.iter().filter(|e| matches!(e.body, EventBody::UserPrompt { .. })).count(), 1);
 }

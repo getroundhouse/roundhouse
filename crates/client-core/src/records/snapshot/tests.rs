@@ -1,10 +1,9 @@
-use protocol::client::HubNotice;
-use protocol::client::listed::SessionRecords;
+use protocol::client::{HubNotice, related_records};
 use protocol::fixtures::{github_account, github_app, github_sign_in, github_user, tool_server};
 use protocol::model::{
     AddressForm, AgentKind, DiffComment, DiffSide, GithubAccount, GithubAppId, GithubAppSaid, GithubRepositoryName,
     GithubUser, GithubUserId, Linking, ModelList, ModelListKey, ModelLookup, Observation, Observed, Project, Proposal,
-    Reach, Record, RecordKey, Records, RepoLink, Rev, Session, Subagent, Terminal, Title, Unlinked, Workspace,
+    Reach, Record, RecordKey, Records, RepoLink, Rev, Subagent, Terminal, ToolServer, Unlinked, Workspace,
 };
 
 use crate::records::HubRecords;
@@ -19,16 +18,6 @@ fn workspace(id: &str, created_at_ms: i64, rev: u64) -> Workspace {
         created_at_ms,
         rev: Rev::new(rev),
         ..protocol::fixtures::workspace(id)
-    }
-}
-
-fn session(id: &str, workspace: &str, created_at_ms: i64, rev: u64) -> Session {
-    Session {
-        workspace_id: workspace.into(),
-        created_at_ms,
-        title: Title::tidied(id),
-        rev: Rev::new(rev),
-        ..protocol::fixtures::session(id)
     }
 }
 
@@ -50,20 +39,39 @@ fn terminal(id: &str, workspace: &str, opened_at_ms: i64, rev: u64) -> Terminal 
     Terminal { id: id.into(), workspace_id: workspace.into(), opened_at_ms, rev: Rev::new(rev) }
 }
 
-fn subagent(session: &str, call: &str, started_at_ms: i64, rev: u64) -> Subagent {
-    Subagent { session_id: session.into(), started_at_ms, rev: Rev::new(rev), ..protocol::fixtures::subagent(call) }
+fn subagent(chat: &str, call: &str, started_at_ms: i64, rev: u64) -> Subagent {
+    Subagent { chat_id: chat.into(), started_at_ms, rev: Rev::new(rev), ..protocol::fixtures::subagent(call) }
 }
 
 fn listed() -> Records {
-    Records {
-        projects: vec![repo("r2", "zeta"), repo("r", "alpha")],
-        workspaces: vec![workspace("w2", 20, 3), workspace("w", 10, 2)],
-        sessions: vec![session("s2", "w", 30, 5), session("s", "w", 10, 4), session("t", "w2", 0, 6)],
-        comments: vec![comment("c", "w", 7)],
-        terminals: vec![terminal("t1", "w", 30, 3), terminal("t2", "w", 10, 1)],
-        rev: Rev::new(7),
-        ..Records::default()
-    }
+    Records { projects: vec![repo("r2", "zeta"), repo("r", "alpha")], rev: Rev::new(7), ..Records::default() }
+}
+
+fn directory(held: &mut HubRecords, workspaces: &[Workspace]) {
+    let workspaces =
+        workspaces.iter().map(|w| std::sync::Arc::new(protocol::client::chat_lists::WorkspaceRow::from(w))).collect();
+    held.apply_workspaces(protocol::client::chat_lists::WorkspaceIndex { workspaces }.into());
+}
+
+fn held_with_workspaces() -> HubRecords {
+    let mut held = HubRecords::default();
+    held.apply_list(listed());
+    directory(&mut held, &[workspace("w", 10, 2), workspace("w2", 20, 3)]);
+    held.apply_detail(
+        protocol::client::workspaces::WorkspaceDetail {
+            comments: vec![comment("c", "w", 7)],
+            ..workspace("w", 10, 2).into()
+        }
+        .into(),
+    );
+    held.apply_terminals(
+        protocol::client::workspaces::WorkspaceTerminals {
+            id: "w".into(),
+            terminals: vec![terminal("t2", "w", 10, 1), terminal("t1", "w", 30, 3)],
+        }
+        .into(),
+    );
+    held
 }
 
 fn ids<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&str> {
@@ -72,54 +80,42 @@ fn ids<T>(items: &[T], id: impl Fn(&T) -> &str) -> Vec<&str> {
 
 #[test]
 fn each_kind_is_listed_in_the_order_views_show_it_and_found_by_its_id() {
-    let mut held = HubRecords::default();
-    held.apply_list(listed());
-
+    let held = held_with_workspaces();
     let shown = held.snapshot();
-
     assert_eq!(ids(shown.projects(), |r| r.name.as_str()), ["alpha", "zeta"], "by name");
     assert_eq!(ids(shown.workspaces(), |w| w.id.as_str()), ["w", "w2"], "oldest first");
-    assert_eq!(ids(shown.sessions(&"w".into()), |s| s.id.as_str()), ["s", "s2"], "oldest first");
-    assert_eq!(shown.session(&"t".into()).map(|s| s.workspace_id.as_str()), Some("w2"));
     assert_eq!(shown.workspace(&"w2".into()).map(|w| w.created_at_ms), Some(20));
     assert_eq!(shown.project(&"r".into()).map(|r| r.name.as_str()), Some("alpha"));
     assert_eq!(ids(shown.comments(&"w".into()), |c| c.id.as_str()), ["c"]);
-    assert!(shown.comments(&"w2".into()).is_empty() && shown.sessions(&"gone".into()).is_empty());
+    assert!(shown.comments(&"w2".into()).is_empty());
     assert_eq!(ids(shown.terminals(&"w".into()), |t| t.id.as_str()), ["t2", "t1"], "in the order they opened");
     assert!(shown.terminals(&"w2".into()).is_empty());
-    assert_eq!(shown.every_session().count(), 3);
-}
-
-#[test]
-fn a_snapshot_stays_as_it_was_taken_and_is_made_once_for_each_change() {
-    let mut held = HubRecords::default();
-    held.apply_list(listed());
-    let before = held.snapshot();
-
-    assert!(!held.snapshot().changes_since(&before).any(), "nothing changed, so it's the same one");
-    held.apply_notice(HubNotice::Session(session("s", "w", 10, 8)));
-
-    assert_eq!(before.session(&"s".into()).map(|s| s.rev), Some(Rev::new(4)));
-    assert_eq!(held.snapshot().session(&"s".into()).map(|s| s.rev), Some(Rev::new(8)));
 }
 
 #[test]
 fn a_view_is_told_which_parts_changed_since_it_last_looked() {
-    let mut held = HubRecords::default();
-    held.apply_list(listed());
+    let mut held = held_with_workspaces();
     let before = held.snapshot();
-
-    held.apply_notice(HubNotice::Session(session("s2", "w", 30, 8)));
-    held.apply_notice(HubNotice::Removed { record: RecordKey::Comment { id: "c".into() }, rev: Rev::new(9) });
-    held.apply_notice(HubNotice::Terminal(terminal("t3", "w2", 40, 10)));
+    assert!(!held.snapshot().changes_since(&before).any());
+    held.apply_terminals(
+        protocol::client::workspaces::WorkspaceTerminals {
+            id: "w2".into(),
+            terminals: vec![terminal("t3", "w2", 40, 10)],
+        }
+        .into(),
+    );
     let branches =
         protocol::model::Branches { head: protocol::model::Head::Branch { name: "another".into() }, had: vec![] };
-    held.apply_notice(HubNotice::Observation(protocol::fixtures::observed::branches("w", branches)));
+    held.apply_detail(
+        protocol::client::workspaces::WorkspaceDetail {
+            branches: Observed::Current { value: branches },
+            ..workspace("w", 10, 2).into()
+        }
+        .into(),
+    );
     let now = held.snapshot();
     let changes = now.changes_since(&before);
-
     assert!(changes.any());
-    assert!(changes.sessions(&"w".into()) && !changes.sessions(&"w2".into()), "only the workspace it's in");
     assert!(changes.comments(&"w".into()), "one went");
     assert!(changes.terminals(&"w2".into()) && !changes.terminals(&"w".into()), "one opened, in the second");
     assert!(!changes.workspace(&"w".into()) && !changes.workspace(&"w2".into()), "no workspace's own record");
@@ -134,54 +130,27 @@ fn a_view_is_told_which_parts_changed_since_it_last_looked() {
 }
 
 #[test]
-fn a_terminal_that_closes_goes_from_its_workspace() {
-    let mut held = HubRecords::default();
-    held.apply_list(listed());
+fn retiring_a_terminal_view_drops_only_its_list() {
+    let mut held = held_with_workspaces();
     let before = held.snapshot();
-
-    held.apply_notice(HubNotice::Removed { record: RecordKey::Terminal { id: "t1".into() }, rev: Rev::new(8) });
+    let id = "w".into();
+    held.forget_terminals(&id);
     let now = held.snapshot();
-
-    assert_eq!(ids(now.terminals(&"w".into()), |t| t.id.as_str()), ["t2"]);
-    assert!(now.changes_since(&before).terminals(&"w".into()));
+    assert!(!now.terminals_loaded(&id));
+    assert!(now.changes_since(&before).terminals(&id));
+    assert!(!now.changes_since(&before).workspaces());
+    assert_eq!(before.terminals(&id).len(), 2);
+    assert_eq!(now.comments(&id).len(), 1);
 }
 
 #[test]
-fn a_record_that_goes_is_a_change_even_when_it_was_not_the_newest() {
+fn a_chats_subagents_are_listed_as_they_started_and_found_by_their_call() {
     let mut held = HubRecords::default();
-    held.apply_list(listed());
-    held.apply_notice(HubNotice::Session(session("s", "w", 10, 8)));
-    let before = held.snapshot();
-
-    held.apply_notice(HubNotice::Removed { record: RecordKey::Session { id: "s2".into() }, rev: Rev::new(9) });
-    let now = held.snapshot();
-
-    assert!(now.changes_since(&before).sessions(&"w".into()));
-    assert_eq!(ids(now.sessions(&"w".into()), |s| s.id.as_str()), ["s"]);
-}
-
-#[test]
-fn the_same_copy_listed_again_is_no_change_to_a_view() {
-    let mut held = HubRecords::default();
-    held.apply_list(listed());
-    let before = held.snapshot();
-
-    let mut again = listed();
-    again.rev = Rev::new(8);
-    held.apply_list(again);
-    let changes_now = held.snapshot();
-    let changes = changes_now.changes_since(&before);
-
-    assert!(!changes.sessions(&"w".into()) && !changes.workspace(&"w".into()) && !changes.comments(&"w".into()));
-}
-
-#[test]
-fn a_sessions_subagents_are_listed_as_they_started_and_found_by_their_call() {
-    let mut held = HubRecords::default();
-    held.want_session(&"s".into());
+    held.want_chat(&"s".into());
     let subagents = vec![subagent("s", "b", 2, 5), subagent("s", "a", 1, 4)];
-    let listed = SessionRecords {
-        session_id: "s".into(),
+    let listed = related_records::Snapshot {
+        starts: Vec::new(),
+        chat_id: "s".into(),
         subagents,
         proposals: Vec::new(),
         open_questions: Vec::new(),
@@ -189,7 +158,7 @@ fn a_sessions_subagents_are_listed_as_they_started_and_found_by_their_call() {
         observations: Vec::new(),
         rev: Rev::new(5),
     };
-    held.apply_session_list(listed);
+    held.related(&std::sync::Arc::new(listed));
     let before = held.snapshot();
 
     held.apply_notice(HubNotice::Subagent(subagent("s", "a", 1, 6)));
@@ -201,7 +170,7 @@ fn a_sessions_subagents_are_listed_as_they_started_and_found_by_their_call() {
     assert!(!now.changes_since(&before).subagents(&"t".into()));
     let unchanged = |snapshot: &super::Snapshot| snapshot.subagent(&"s".into(), &"b".into()).cloned().unwrap();
     assert!(std::sync::Arc::ptr_eq(&unchanged(&before), &unchanged(&now)), "one that didn't change is shared");
-    let gone = RecordKey::Subagent { session_id: "s".into(), subagent: subagent("s", "b", 2, 5).id.clone() };
+    let gone = RecordKey::Subagent { chat_id: "s".into(), subagent: subagent("s", "b", 2, 5).id.clone() };
     assert!(held.apply_notice(HubNotice::Removed { record: gone, rev: Rev::new(7) }), "removed, as a record can be");
     assert_eq!(ids(held.snapshot().subagents(&"s".into()), |s| s.call.as_str()), ["a"]);
 }
@@ -270,7 +239,7 @@ fn a_workspace_says_what_a_push_from_it_meets_by_its_repositorys_reach() {
     let mut held = HubRecords::default();
     held.apply_list(Records {
         providers: vec![super::of_providers::configured("vms".into())],
-        workspaces: vec![Workspace { provider: "vms".into(), ..workspace("w", 10, 2) }],
+
         observations: vec![
             reach_of("repo-r", refused.clone(), 6),
             protocol::fixtures::observed::managed_provider("vms"),
@@ -278,6 +247,7 @@ fn a_workspace_says_what_a_push_from_it_meets_by_its_repositorys_reach() {
         ..listed()
     });
 
+    directory(&mut held, &[Workspace { provider: "vms".into(), ..workspace("w", 10, 2) }]);
     let shown = held.snapshot();
     let providers = shown.provider_configurations();
     assert_eq!(shown.github_reach(&"repo-r".into()), Some(&refused));
@@ -335,11 +305,12 @@ fn a_workspace_on_a_provider_left_to_its_machine_says_nothing_of_its_repositorys
     let mut held = HubRecords::default();
     held.apply_list(Records {
         providers: vec![super::of_providers::configured("vms".into())],
-        workspaces: vec![on_vms, workspace("w", 10, 2)],
+
         observations,
         ..listed()
     });
 
+    directory(&mut held, &[workspace("w", 10, 2), on_vms]);
     let shown = held.snapshot();
     let mut providers = shown.provider_configurations();
     assert_eq!(shown.in_workspace(&"w".into()).unwrap().github_reach(None), None, "on the local provider");
@@ -356,11 +327,11 @@ fn a_workspace_on_a_provider_left_to_its_machine_says_nothing_of_its_repositorys
 }
 
 #[test]
-fn a_sessions_proposals_are_followed_with_its_subagents_and_their_changes_told_apart() {
+fn a_chats_proposals_are_followed_with_its_subagents_and_their_changes_told_apart() {
     let mut held = HubRecords::default();
     let proposal = |rev: u64| Proposal { rev: Rev::new(rev), ..protocol::fixtures::proposal("p") };
-    assert!(!held.apply_notice(HubNotice::Proposal(proposal(1))), "nobody follows the session");
-    held.want_session(&"s".into());
+    assert!(!held.apply_notice(HubNotice::Proposal(proposal(1))), "nobody follows the chat");
+    held.want_chat(&"s".into());
     let before = held.snapshot();
 
     held.apply_notice(HubNotice::Proposal(proposal(2)));
@@ -369,7 +340,7 @@ fn a_sessions_proposals_are_followed_with_its_subagents_and_their_changes_told_a
     let changes = now.changes_since(&before);
     assert!(changes.any() && changes.proposals(&"s".into()) && !changes.subagents(&"s".into()));
     assert_eq!(now.proposal(&"s".into(), &"p".into()).map(|p| p.rev), Some(Rev::new(2)));
-    assert!(held.forget_session(&"s".into()));
+    assert!(held.forget_chat(&"s".into()));
     assert!(held.snapshot().proposals(&"s".into()).is_empty());
     assert!(!held.apply_notice(HubNotice::Proposal(proposal(3))), "let go of, so nothing of it is kept");
 }
@@ -388,12 +359,35 @@ fn settings_uses_artwork_only_from_a_chat_reporting_that_project_server_by_id() 
     other.tool_servers = Some([].into());
     let here = &mut records.projects[1];
     here.tool_servers = Some([server.id.clone()].into());
-    records.workspaces[1].project_id = here.id.clone();
-    records.observations.push(protocol::fixtures::observed::tool_servers("s", vec![reported.clone()]));
+    directory(&mut held, &[Workspace { project_id: here.id.clone(), ..workspace("w", 10, 2) }]);
     held.apply_list(records);
+    let chat = "s".into();
+    held.want_chat(&chat);
+    let observation = protocol::fixtures::observed::tool_servers("s", vec![reported.clone()]);
+    held.related(&std::sync::Arc::new(related_records::Snapshot {
+        chat_id: chat.clone(),
+        rev: Rev::new(7),
+        observations: vec![observation.try_into().unwrap()],
+        starts: Vec::new(),
+        subagents: Vec::new(),
+        proposals: Vec::new(),
+        open_questions: Vec::new(),
+        replies_heard: Vec::new(),
+    }));
 
     let snapshot = held.snapshot();
     let project = snapshot.project(&"r".into()).unwrap();
     assert_eq!(snapshot.tool_server_icons(project).get(&server.id), Some(&reported.icons));
-    assert!(snapshot.tool_server_icons(snapshot.project(&"r2".into()).unwrap()).is_empty());
+    let other = snapshot.project(&"r2".into()).unwrap();
+    assert!(snapshot.tool_server_icons(other).is_empty());
+
+    assert!(held.forget_chat(&chat));
+    let settings = held.snapshot();
+    assert!(settings.tool_servers_said(&chat).is_none());
+    assert_eq!(settings.tool_server_icons(project).get(&server.id), Some(&reported.icons));
+    assert!(settings.tool_server_icons(other).is_empty());
+
+    assert!(held.remove(&RecordKey::ToolServer { id: server.id.clone() }, Rev::new(8)));
+    assert!(held.apply_record(Record::ToolServer(ToolServer { rev: Rev::new(9), ..server })));
+    assert!(held.snapshot().tool_server_icons(project).is_empty());
 }

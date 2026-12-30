@@ -7,7 +7,7 @@ use client_core::tool_servers::{ChatServerId, ChatToolServers};
 use gpui_kit::assets::IconName;
 use gpui_kit::{AnyElement, App, ClickEvent, Context, Entity, FocusHandle, ScrollHandle, Window};
 use look::{ButtonKind, ControlSize, Side};
-use protocol::model::SessionId;
+use protocol::model::ChatId;
 
 use super::plug::Offers;
 use super::{list, tools};
@@ -35,7 +35,7 @@ pub(super) enum Open {
 
 impl Inspector {
     pub(super) fn card(
-        id: &SessionId,
+        id: &ChatId,
         servers: &ChatToolServers,
         offers: &Offers,
         window: &mut Window,

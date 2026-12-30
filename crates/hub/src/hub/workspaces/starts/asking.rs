@@ -6,7 +6,7 @@ use protocol::attachment::{Attachment, NewAttachment};
 use protocol::capability::approvals::ModeChoice;
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{
-    AskKey, Follow, FollowId, FollowOf, ProjectId, ProviderName, Repository, SessionId, StartedBy, Title, TitleSource,
+    AskKey, ChatId, Follow, FollowId, FollowOf, ProjectId, ProviderName, Repository, StartedBy, Title, TitleSource,
     ToldBy, ToolUseId, Workspace, WorkspaceId,
 };
 use protocol::prompt::Prompt;
@@ -62,11 +62,11 @@ impl Hub {
     pub(in crate::hub) async fn start_workspace(
         self: &Arc<Self>,
         asking: &WorkspaceId,
-        session: SessionId,
+        chat: ChatId,
         mut asked: StartWorkspace,
         model: StartModel,
     ) -> Result<Follow, ApiError> {
-        if let Some(earlier) = self.previous_start(&session, &asked.key).await? {
+        if let Some(earlier) = self.previous_start(&chat, &asked.key).await? {
             return Ok(earlier);
         }
         let project_id = match asked.project_id.take() {
@@ -85,13 +85,13 @@ impl Hub {
         let chosen = self.select_start(context, model, asked.mode).await?;
         // Refused here, before anything is recorded, as the app's New workspace is.
         let (repository, placement) = self.workspace_on(&project.id, Some(&repository.id), provider.as_ref()).await?;
-        let started_by = StartedBy::Session { session_id: session.clone(), call: asked.call.clone() };
-        let mut workspace = self.unmade_workspace(&repository, provider_name, started_by).await?;
+        let started_by = StartedBy::Chat { chat_id: chat.clone(), call: asked.call.clone() };
+        let mut workspace = self.unmade_workspace(new_id().into(), &repository, provider_name, started_by).await?;
         if let Some(title) = &asked.initial_title {
             workspace.title = Some(title.clone());
             workspace.title_source = TitleSource::Generated;
         }
-        let follow = follow_of_start(asking, session, &asked, &workspace);
+        let follow = follow_of_start(asking, chat, &asked, &workspace);
         let id = workspace.id.clone();
         let keeping = FileFor::Start(id.clone());
         let files = match self.keep_prompt_files(&keeping, std::mem::take(&mut asked.attachments)).await {
@@ -122,7 +122,6 @@ impl Hub {
         self.notify(HubNotice::Workspace(workspace.clone()));
         // A follow can send news even when the agent isn't running.
         self.work_changed();
-        self.announce_chat_of(&follow).await;
         let span = spans::workspace(&workspace.id);
         let making = Making { repository, placement, workspace, names, base_ref: asked.base_ref, provider };
         tokio::spawn(self.clone().make_started(making).instrument(span));
@@ -131,19 +130,19 @@ impl Hub {
 
     pub(in crate::hub) async fn previous_start(
         self: &Arc<Self>,
-        session: &SessionId,
+        chat: &ChatId,
         key: &AskKey,
     ) -> Result<Option<Follow>, ApiError> {
-        let (owned, key) = (session.clone(), key.clone());
+        let (owned, key) = (chat.clone(), key.clone());
         self.blocking(move |store| store.follow_of_key(&owned, &key)).await
     }
 }
 
 /// The asking chat's follow of the start of `workspace`.
-fn follow_of_start(asking: &WorkspaceId, session: SessionId, asked: &StartWorkspace, workspace: &Workspace) -> Follow {
+fn follow_of_start(asking: &WorkspaceId, chat: ChatId, asked: &StartWorkspace, workspace: &Workspace) -> Follow {
     Follow {
         id: FollowId::from(new_id()),
-        session_id: session,
+        chat_id: chat,
         workspace_id: asking.clone(),
         call: asked.call.clone(),
         started_at_ms: workspace.created_at_ms,
@@ -168,6 +167,6 @@ fn pending(follow: &Follow, asked: &StartWorkspace, chosen: ChosenStart, files: 
         speed: Some(settings.speed),
         origin: Some(origin),
         mode: asked.mode,
-        session: None,
+        chat: None,
     }
 }

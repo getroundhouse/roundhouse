@@ -7,7 +7,7 @@ use parking_lot::Mutex;
 use protocol::capability::turns::OwnTurn;
 use protocol::capability::{Capabilities, Report};
 use protocol::event::EventBody;
-use protocol::model::{RunId, SessionId};
+use protocol::model::{ChatId, RunId};
 use protocol::worker::AgentSpec;
 
 use super::capabilities::{default_prompt_handler, scripted_capabilities};
@@ -23,9 +23,9 @@ pub struct ScriptedAgents(Arc<Mutex<Script>>);
 
 struct Script {
     finished: bool,
-    running: HashMap<SessionId, Weak<Run>>,
+    running: HashMap<ChatId, Weak<Run>>,
     /// Every prompt each chat's agents took, which outlasts a run as a CLI's own record of the conversation does.
-    history: HashMap<SessionId, Arc<Mutex<Vec<String>>>>,
+    history: HashMap<ChatId, Arc<Mutex<Vec<String>>>>,
     attachments: HashMap<String, Vec<u8>>,
     started: Vec<AgentSpec>,
     /// What each run claimed as it started, which can change between runs.
@@ -100,22 +100,22 @@ impl ScriptedAgents {
     }
 
     /// Has the chat's agent start a turn by itself. `false` if none is running, or it's in a turn.
-    pub fn own_turn<F, Fut>(&self, session_id: &SessionId, why: OwnTurn, handler: F) -> bool
+    pub fn own_turn<F, Fut>(&self, chat_id: &ChatId, why: OwnTurn, handler: F) -> bool
     where
         F: FnOnce(AgentTurn) -> Fut + Send + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
-        self.running(session_id).is_some_and(|run| run.own_turn(EventBody::OwnTurn(why), handler))
+        self.running(chat_id).is_some_and(|run| run.own_turn(EventBody::OwnTurn(why), handler))
     }
 
     /// Has the chat's agent say this, in a turn or between turns. An `AgentExited` ends it. `false` if none is running.
-    pub fn say(&self, session: &SessionId, body: EventBody) -> bool {
-        self.running(session).inspect(|run| run.event(body, Vec::new())).is_some()
+    pub fn say(&self, chat: &ChatId, body: EventBody) -> bool {
+        self.running(chat).inspect(|run| run.event(body, Vec::new())).is_some()
     }
 
     /// As [`Self::say`] does.
-    pub fn report(&self, session: &SessionId, report: Report) -> bool {
-        self.running(session).inspect(|run| run.say(AgentOutput::Report(report))).is_some()
+    pub fn report(&self, chat: &ChatId, report: Report) -> bool {
+        self.running(chat).inspect(|run| run.say(AgentOutput::Report(report))).is_some()
     }
 
     /// Ends even agents scripted never to answer, including any still starting as the test ends.
@@ -130,7 +130,7 @@ impl ScriptedAgents {
         }
     }
 
-    /// Once the sessions have published everything their agents have said so far.
+    /// Once the executions have published everything their agents have said so far.
     pub(crate) async fn published(&self) {
         let runs: Vec<_> = self.0.lock().running.values().filter_map(Weak::upgrade).collect();
         for run in runs {
@@ -138,8 +138,8 @@ impl ScriptedAgents {
         }
     }
 
-    fn running(&self, session: &SessionId) -> Option<Arc<Run>> {
-        self.0.lock().running.get(session).and_then(Weak::upgrade).filter(|run| !run.is_gone())
+    fn running(&self, chat: &ChatId) -> Option<Arc<Run>> {
+        self.0.lock().running.get(chat).and_then(Weak::upgrade).filter(|run| !run.is_gone())
     }
 
     pub(super) fn next_turn(&self) -> Option<TurnHandler> {
@@ -157,16 +157,16 @@ impl ScriptedAgents {
 
     pub(super) fn start(&self, launched: Launched) -> Arc<dyn AgentProcess> {
         let mut script = self.0.lock();
-        let (session, id) = (launched.spec.session_id.clone(), launched.spec.run);
+        let (chat, id) = (launched.spec.chat_id.clone(), launched.spec.run);
         let capabilities = script.capabilities.clone();
         script.started.push(launched.spec.clone());
         script.claimed.insert(id, capabilities.clone());
-        let history = script.history.entry(session.clone()).or_default().clone();
+        let history = script.history.entry(chat.clone()).or_default().clone();
         let run = Run::start(self.clone(), launched, capabilities, history);
         if script.finished {
             run.abandon();
         } else {
-            script.running.insert(session, Arc::downgrade(&run));
+            script.running.insert(chat, Arc::downgrade(&run));
         }
         run
     }

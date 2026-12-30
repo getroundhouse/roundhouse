@@ -8,8 +8,8 @@ use connection_iroh::{
     RecoveringListener, SecretKey, TransportError,
 };
 use parking_lot::Mutex;
-use protocol::dialing::{ClientProtocol, HubAddress, PAIR_ALPN, WORKER_ALPN};
-use protocol::worker::v7::WorkerV7;
+use protocol::dialing::{ClientProtocol, HubAddress, PAIR_ALPN, WorkerProtocol};
+use protocol::worker::v8::WorkerV8;
 use tracing::{info, warn};
 
 use crate::announcements::Announcement;
@@ -164,12 +164,12 @@ impl HubEndpoint {
         ports: Ports,
         clients: Option<&Clients>,
     ) -> Result<Self, EndpointError> {
-        Self::bind_offering(key_file, relays, ports, &[WorkerV7::ALPN, WORKER_ALPN], clients.cloned()).await
+        Self::bind_offering(key_file, relays, ports, WorkerProtocol::OFFERED, clients.cloned()).await
     }
 
-    /// Dedicated loopback Worker 7 listener used by Worker 7 transport tests.
-    pub async fn bind_worker_v7(key_file: &Path) -> Result<Self, EndpointError> {
-        Self::bind_offering(key_file, Relays::None, LOOPBACK_PORTS, &[WorkerV7::ALPN], None).await
+    /// Dedicated loopback Worker 8 listener used by Worker 8 transport tests.
+    pub async fn bind_worker_v8(key_file: &Path) -> Result<Self, EndpointError> {
+        Self::bind_offering(key_file, Relays::None, LOOPBACK_PORTS, &[WorkerV8::ALPN], None).await
     }
 
     async fn bind_offering(

@@ -1,13 +1,11 @@
 #![cfg(test)]
 
 use std::path::Path;
-use std::time::Instant;
 
-use client_core::Ended;
+use protocol::client::chat_controls::ChatControlsClient;
 use protocol::client::{ClientRequest, ErrorCode, ReplyOutcome, Request};
-use protocol::model::Seq;
 
-use crate::support::{RawConnection, TIMEOUT, TestDaemon, terminate, wait_until};
+use crate::support::{RawConnection, TestDaemon, terminate, wait_until};
 
 /// A request no hub knows, as from a client newer than it.
 struct FromANewerClient;
@@ -108,10 +106,10 @@ fn dropping_a_client_really_disconnects_it() {
     let count = || watcher.hub_status().unwrap().clients;
     // The client `TestDaemon::start` waits for the hub with may not have been seen to leave yet.
     wait_until("the hub to see the test daemon's own client leave", || count() == 1);
-    let (_, session) = daemon.workspace(&watcher);
+    let (_, chat) = daemon.workspace(&watcher);
 
     let other = daemon.client();
-    let _subscription = other.follow_session(&session.id, Seq::new(1)).unwrap();
+    let _subscription = other.snapshot(|api: ChatControlsClient| api.state(chat.id).watch()).unwrap();
     let clone = other.clone();
     assert_eq!(count(), 2);
     drop(other);
@@ -133,13 +131,17 @@ fn a_second_hub_refuses_to_start_and_leaves_the_first_alone() {
 fn losing_the_hub_ends_a_subscription_with_a_clear_signal() {
     let mut daemon = TestDaemon::start();
     let client = daemon.client();
-    let (_, session) = daemon.workspace(&client);
-    let subscription = client.follow_session(&session.id, Seq::new(1)).unwrap();
+    let (_, chat) = daemon.workspace(&client);
+    let mut subscription = client.snapshot(|api: ChatControlsClient| api.state(chat.id).watch()).unwrap();
     daemon.kill_hub();
-    let deadline = Instant::now() + TIMEOUT;
-    while subscription.items.recv_timeout(deadline.saturating_duration_since(Instant::now())).is_ok() {}
-
-    assert_eq!(subscription.ended(), Some(Ended::Disconnected));
-    assert!(client.is_disconnected());
+    let ended = test_hub::block_on(waiting::task::for_signal("the chat watch to end", async {
+        loop {
+            if let Err(error) = subscription.next().await {
+                return error;
+            }
+        }
+    }));
+    assert_eq!(ended, rrpc::Error::Disconnected);
+    wait_until("the control connection to close", || client.is_disconnected());
     assert!(client.hub_status().unwrap_err().no_response());
 }

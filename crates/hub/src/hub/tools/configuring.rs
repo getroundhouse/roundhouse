@@ -8,15 +8,15 @@ use protocol::capability::approvals::SettingsChange;
 use protocol::client::aws::SaveAwsRole;
 use protocol::client::switches::Switch;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{ApprovalId, AwsRole, ProjectId, ProviderName, Session};
+use protocol::model::{ApprovalId, AwsRole, ProjectId, ProviderName};
 use protocol::worker::REVIEW_WITHIN;
 use ring::digest::{SHA256, digest};
 use serde::Serialize;
 use tokio::time::Instant;
 
-use super::super::Hub;
 use super::super::aws::NOT_A_ROLE;
 use super::super::workspace_scripts::validate_script;
+use super::super::{ChatKey, Hub};
 use crate::scheduling::RunCaller;
 
 #[derive(serde::Deserialize, Serialize)]
@@ -48,7 +48,7 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(45);
 
 /// Who's asking for a change, the revision of the setting they read, and why they want it.
 struct Asking<'a> {
-    session: &'a Session,
+    chat: &'a ChatKey,
     caller: RunCaller,
     revision: String,
     reason: String,
@@ -73,30 +73,30 @@ fn read_at(change: &SettingsChange) -> String {
 impl Hub {
     pub(super) async fn configure_project(
         self: &Arc<Self>,
-        session: &Session,
+        chat: &ChatKey,
         caller: RunCaller,
         asked: ConfigureProject,
     ) -> Result<(), ApiError> {
         let ConfigureProject { revision, reason, image, aws } = asked;
-        let id = self.workspace(&session.workspace_id).await?.project_id;
+        let id = self.workspace(&chat.workspace_id).await?.project_id;
         let change = match (image, aws) {
             (Some(image), None) => self.image_change(&id, image).await?,
             (None, Some(role)) => self.role_change(&id, role).await?,
             (Some(_), Some(_)) | (None, None) => return Err(one_setting()),
         };
-        self.change_setting(&id, Asking { session, caller, revision, reason }, change).await
+        self.change_setting(&id, Asking { chat, caller, revision, reason }, change).await
     }
 
     pub(super) async fn configure_hub(
         self: &Arc<Self>,
-        session: &Session,
+        chat: &ChatKey,
         caller: RunCaller,
         asked: ConfigureHub,
     ) -> Result<(), ApiError> {
         let ConfigureHub { revision, reason, public_address } = asked;
-        let id = self.workspace(&session.workspace_id).await?.project_id;
+        let id = self.workspace(&chat.workspace_id).await?.project_id;
         let change = self.address_change(public_address.ok_or_else(one_setting)?).await?;
-        self.change_setting(&id, Asking { session, caller, revision, reason }, change).await
+        self.change_setting(&id, Asking { chat, caller, revision, reason }, change).await
     }
 
     /// Returns once the change has taken effect. `None` is for a setting that already has the value asked for.
@@ -106,7 +106,7 @@ impl Hub {
         asking: Asking<'_>,
         change: Option<SettingsChange>,
     ) -> Result<(), ApiError> {
-        let Asking { session, caller, revision, reason } = asking;
+        let Asking { chat, caller, revision, reason } = asking;
         let Some(change) = change else { return Ok(()) };
         if revision != read_at(&change) {
             return Err(changed());
@@ -116,7 +116,7 @@ impl Hub {
         }
         let answer_by = Instant::now() + REVIEW_WITHIN + ANSWERS_WITHIN;
         let id = ApprovalId::for_settings_change(&super::super::new_id());
-        self.scheduled_session(&session.id).await?.approve_change(caller, id, change.asked(reason)).await?;
+        self.scheduler(&chat.chat_id).await?.approve_change(caller, id, change.asked(reason)).await?;
         if self.make(project.clone(), change, answer_by).await? { Ok(()) } else { Err(changed()) }
     }
 

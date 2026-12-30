@@ -1,7 +1,7 @@
 use gpui_kit::{IntoElement, div};
 use look::on_boards::Undecided;
 use protocol::capability::turns::{Goal, GoalStatus};
-use protocol::client::agent::GoalChange;
+use protocol::client::chat_controls::GoalChange;
 
 use crate::goals::{self, Bar, Blocked, Usage};
 

@@ -2,18 +2,17 @@
 
 use std::path::PathBuf;
 
-use crate::support::{TestDaemon, git, wait_for_turn_end};
+use crate::support::{TestDaemon, git};
 
 #[test]
 fn an_agent_is_told_where_to_keep_its_own_files_and_what_it_keeps_there_never_shows_as_a_change() {
     let daemon = TestDaemon::start();
     let client = daemon.client();
-    let (workspace, session) = daemon.workspace(&client);
+    let (workspace, chat) = daemon.workspace(&client);
     let worktree = PathBuf::from(workspace.path.unwrap());
 
     let script = "tool:mkdir .context/research && echo what I tried > .context/research/notes.md";
-    client.session_prompt(&session.id, script, None).unwrap();
-    wait_for_turn_end(&client, &session.id, 1);
+    crate::support::prompt_and_wait(&client, &chat.id, script);
 
     let launched = std::fs::read_to_string(daemon.agent_state().join("last-args")).unwrap();
     // In a file named for the worktree, so a listing of processes finds the agent's CLI by the worktree's name.

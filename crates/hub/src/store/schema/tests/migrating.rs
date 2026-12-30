@@ -1,11 +1,8 @@
 use std::fs;
 
-use protocol::event::{AgentTask, TaskKind};
-
 use super::super::*;
 use super::older::older_database;
 use crate::store::backup::files_in;
-use crate::store::tests::store_with_session;
 use crate::store::{ByColumn, Columns, OneValue, Store, WorkspacePlacement, columns};
 
 #[test]
@@ -146,21 +143,6 @@ fn retrying_an_update_that_stops_part_way_keeps_the_copy_from_before_it() {
         .collect();
     versions.sort_unstable();
     assert_eq!(versions, [KNOWN, KNOWN + 1]);
-}
-
-/// Every change to it comes with its status today, which moves the revision anyway, so this writes only
-/// `background_tasks`.
-#[test]
-fn writing_whats_running_in_the_background_gives_the_session_a_newer_revision() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    let before = store.get_session(&"s".into()).unwrap().session.rev;
-    let task = AgentTask { description: Some("Run the tests".into()), ..AgentTask::new("t", TaskKind::Monitor) };
-    let listed = serde_json::to_string(&[&task]).unwrap();
-    store.writer.lock().execute("UPDATE chats SET background_tasks = ? WHERE id = 's'", [listed]).unwrap();
-    let after = store.get_session(&"s".into()).unwrap().session;
-    assert!(after.rev > before, "{} isn't past {before}", after.rev);
-    assert_eq!(after.background_tasks, [task]);
 }
 
 columns! {

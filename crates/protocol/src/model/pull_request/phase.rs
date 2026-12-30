@@ -3,13 +3,20 @@ use super::status::{MergeState, PrState, QueueState};
 
 /// A pull request's phase as GitHub colours it: a draft is a draft whether or not it conflicts, and one in the merge
 /// queue is queued.
+#[rrpc::message(open)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
+    #[n(1)]
     Open,
+    #[n(2)]
     Draft,
-    Queued(QueueState),
+    #[n(3)]
+    Queued(#[n(1)] QueueState),
+    #[n(4)]
     Merged,
+    #[n(5)]
     Closed,
+    #[n(6)]
     Unknown,
 }
 

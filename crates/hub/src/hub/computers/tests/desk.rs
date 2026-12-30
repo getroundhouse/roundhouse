@@ -13,7 +13,7 @@ use crate::hub::Hub;
 pub(in crate::hub) struct Desk {
     pub(super) key: &'static str,
     pub(super) host: Host,
-    session: SevenSession,
+    chat: SevenSession,
     home: tempfile::TempDir,
 }
 
@@ -23,8 +23,8 @@ impl Desk {
         let home = tempfile::tempdir().unwrap();
         let machine = WholeEnvironment::for_a_test(home.path()).given().with("SHELL", "/bin/sh");
         let host = Host::new(Commands::new(machine, home.path().to_path_buf()));
-        let session = hub.seven_serving(key, "Studio", Handle::current(), host.answering(key.into()));
-        Self { key, host, session, home }
+        let chat = hub.seven_serving(key, "Studio", Handle::current(), host.answering(key.into()));
+        Self { key, host, chat, home }
     }
 
     pub(in crate::hub) async fn allowing(hub: &Arc<Hub>, key: &'static str) -> Self {
@@ -39,12 +39,12 @@ impl Desk {
     }
 
     pub(super) async fn advertise(&self) {
-        let access = ComputerAccessClient::new(self.session.client.clone());
+        let access = ComputerAccessClient::new(self.chat.client.clone());
         access.advertise(self.host.offer()).await.unwrap().unwrap();
     }
 
     pub(super) async fn disconnect(&self, hub: &Hub) {
-        self.session.closer().close();
+        self.chat.closer().close();
         let gone = || hub.computers.offers.of(&self.key.into()).err() == Some(Refusal::NotConnected);
         waiting::task::wait("the desktop to go", gone).await;
     }
@@ -52,7 +52,7 @@ impl Desk {
     #[cfg(unix)]
     pub(super) async fn reconnect(&mut self, hub: &Arc<Hub>) {
         let serves = self.host.answering(self.key.into());
-        self.session = hub.seven_serving(self.key, "Studio", Handle::current(), serves);
+        self.chat = hub.seven_serving(self.key, "Studio", Handle::current(), serves);
         self.advertise().await;
     }
 

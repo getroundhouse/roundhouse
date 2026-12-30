@@ -28,7 +28,7 @@ pub fn proposal(id: &str) -> Proposal {
     Proposal {
         id: id.into(),
         workspace_id: "w".into(),
-        session_id: "s".into(),
+        chat_id: "s".into(),
         revisions: vec![current.summary()],
         withdrawn: None,
         current,

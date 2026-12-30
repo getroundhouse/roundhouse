@@ -1,5 +1,5 @@
-use protocol::client::chat_view::{ChatViewsClient, PromptRefusal, Saved, Timing};
-use protocol::model::{AttachmentId, ClientMessageId, SessionId};
+use protocol::client::prompts::{PromptRefusal, PromptsClient, Saved, Timing};
+use protocol::model::{AttachmentId, ChatId, ClientMessageId};
 use protocol::prompt::Prompt;
 
 use super::{ClientError, Connection};
@@ -25,16 +25,16 @@ impl ChatError {
 }
 
 impl Connection {
-    /// Each of its files has to have been added to the session. The reply says the hub saved it, not that an agent has
+    /// Each of its files has to have been added to the chat. The reply says the hub saved it, not that an agent has
     /// it.
     pub(crate) fn submit(
         &self,
-        session: &SessionId,
+        chat: &ChatId,
         id: ClientMessageId,
         prompt: Prompt<AttachmentId>,
         timing: Timing,
     ) -> Result<Saved, ChatError> {
-        let asked = self.send(|api: ChatViewsClient| api.submit(session.clone(), id, prompt, timing));
+        let asked = self.send(|api: PromptsClient| api.submit(chat.clone(), id, prompt, timing));
         Ok(asked.wait().map_err(ClientError::from)??)
     }
 }
@@ -45,67 +45,63 @@ mod testing {
     use rrpc::Command;
 
     use super::{
-        AttachmentId, ChatError, ChatViewsClient, ClientError, ClientMessageId, Connection, Prompt, PromptRefusal,
-        Saved, SessionId, Timing,
+        AttachmentId, ChatError, ChatId, ClientError, ClientMessageId, Connection, Prompt, PromptRefusal,
+        PromptsClient, Saved, Timing,
     };
 
     impl Connection {
         /// For the model the chat has. Returns where the transcript has the prompt, which says nothing of whether an
         /// agent does.
-        pub fn session_prompt(
-            &self,
-            session: &SessionId,
-            text: &str,
-            id: Option<ClientMessageId>,
-        ) -> Result<Seq, ChatError> {
-            self.session_prompt_with(session, id, Prompt::new(text))
+        pub fn chat_prompt(&self, chat: &ChatId, text: &str, id: Option<ClientMessageId>) -> Result<Seq, ChatError> {
+            self.chat_prompt_with(chat, id, Prompt::new(text))
         }
 
         /// Each file is added first with [`Connection::attachment_add`].
-        pub fn session_prompt_with(
+        pub fn chat_prompt_with(
             &self,
-            session: &SessionId,
+            chat: &ChatId,
             id: Option<ClientMessageId>,
             prompt: Prompt<AttachmentId>,
         ) -> Result<Seq, ChatError> {
             let id = id.unwrap_or_else(crate::client::new_message_id);
-            match self.submit(session, id, self.choosing(session, prompt)?, Timing::Now)? {
+            match self.submit(chat, id, self.choosing(chat, prompt)?, Timing::Now)? {
                 Saved::Sent { logged } => Ok(logged),
                 Saved::Queued => Err(ClientError::Unexpected("queued a prompt to send now".into()).into()),
             }
         }
 
-        pub fn session_queue(&self, session: &SessionId, id: ClientMessageId, text: &str) -> Result<(), ChatError> {
-            match self.submit(session, id, self.choosing(session, Prompt::new(text))?, Timing::Later)? {
+        pub fn chat_queue(&self, chat: &ChatId, id: ClientMessageId, text: &str) -> Result<(), ChatError> {
+            match self.submit(chat, id, self.choosing(chat, Prompt::new(text))?, Timing::Later)? {
                 Saved::Queued => Ok(()),
                 sent @ Saved::Sent { .. } => Err(ClientError::Unexpected(format!("queued it as {sent:?}")).into()),
             }
         }
 
-        fn choosing(
-            &self,
-            session: &SessionId,
-            prompt: Prompt<AttachmentId>,
-        ) -> Result<Prompt<AttachmentId>, ClientError> {
+        fn choosing(&self, chat: &ChatId, prompt: Prompt<AttachmentId>) -> Result<Prompt<AttachmentId>, ClientError> {
             if prompt.selection.is_some() {
                 return Ok(prompt);
             }
-            let chat = self.records()?.sessions.into_iter().find(|chat| chat.id == *session);
-            Ok(chat.map_or(prompt.clone(), |chat| prompt.with_selection(chat.composer_selection())))
+            let chat = self.snapshot(|api: protocol::client::chat_controls::ChatControlsClient| {
+                api.state(chat.clone()).snapshot()
+            })?;
+            Ok(prompt.with_selection(chat.composer_selection()))
         }
 
-        pub fn session_send_queued(&self, session: &SessionId, id: ClientMessageId) -> Result<(), ChatError> {
-            self.ask_chat(|api| api.send_now(session.clone(), id))
+        pub fn chat_send_queued(&self, chat: &ChatId, id: ClientMessageId) -> Result<(), ChatError> {
+            self.ask_chat(|api| api.send_now(chat.clone(), id))
         }
 
         /// Says the hub saved the Stop, not that the agent has ended.
-        pub fn session_cancel(&self, session: &SessionId) -> Result<(), ChatError> {
-            self.ask_chat(|api| api.stop(session.clone()))
+        pub fn chat_cancel(&self, chat: &ChatId) -> Result<(), ChatError> {
+            Ok(self
+                .send(|api: protocol::client::chat_controls::ChatControlsClient| api.stop(chat.clone()))
+                .wait()
+                .map_err(ClientError::from)??)
         }
 
         fn ask_chat(
             &self,
-            ask: impl FnOnce(ChatViewsClient) -> Command<Result<(), PromptRefusal>>,
+            ask: impl FnOnce(PromptsClient) -> Command<Result<(), PromptRefusal>>,
         ) -> Result<(), ChatError> {
             Ok(self.send(ask).wait().map_err(ClientError::from)??)
         }

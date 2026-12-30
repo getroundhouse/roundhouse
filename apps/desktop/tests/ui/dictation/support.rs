@@ -8,18 +8,17 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput, TestAppContext};
 use models::ModelFiles;
 use protocol::event::EventBody;
-use protocol::model::SessionStatus;
-use test_hub::{Asked, TestHub};
+use test_hub::{Asked, TestHub, Turn};
 
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
 pub(super) fn open_on_a_chat(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
-    let (hub, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
     let ui = open_on_the_chat(cx, &hub, &chat);
     (hub, ui)
 }
 
-pub(super) fn open_accepting(cx: &mut TestAppContext, status: SessionStatus) -> (TestHub, Ui<'_>, Asked) {
+pub(super) fn open_accepting(cx: &mut TestAppContext, status: Turn) -> (TestHub, Ui<'_>, Asked) {
     let (hub, chat) = one_chat(status, Vec::new());
     let asked = hub.asked();
     let ui = open_on_the_chat(cx, &hub, &chat);

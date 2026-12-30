@@ -3,7 +3,7 @@ use std::num::NonZeroU16;
 
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{AgentAccount, SessionId};
+use protocol::model::{AgentAccount, ChatId};
 use protocol::provider::machines::GithubCredentials;
 use protocol::worker::connection::{StopOutcome, Worker};
 use protocol::worker::link_settings::LinkSettings;
@@ -84,10 +84,10 @@ impl Preparation for Serves {
     fn prepare(
         &self,
         cx: Context,
-        session: SessionId,
+        id: ChatId,
         chat: ChatPreparation,
     ) -> impl Future<Output = HandlerResult<Result<(), PrepareRefusal>>> {
-        let prepared = self.worker.prepare(&self.chats, session, chat).map_err(|error| {
+        let prepared = self.worker.prepare(&self.chats, id, chat).map_err(|error| {
             if error == rrpc::Error::Disconnected { PrepareRefusal::Superseded } else { PrepareRefusal::Stopping }
         });
         ready(cx.reply(prepared))

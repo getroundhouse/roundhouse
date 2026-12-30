@@ -6,6 +6,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use awake::Awake;
+use chats::Schedulers;
 use connection_iroh::RelayMode;
 use feed::Feed;
 use github::Github;
@@ -17,7 +18,6 @@ use protocol::model::{
     AgentKind, ClientRequestId, GithubSignInId, Level, ProviderName, Records, Workspace, WorkspaceId,
 };
 use providers::Provider;
-use sessions::SessionOwners;
 use tokio::sync::{Mutex as AsyncMutex, Notify, Semaphore, watch};
 use tool_sign_in::{CLIENT_DOCUMENT, ToolSignIn};
 
@@ -29,7 +29,7 @@ use super::parts::HubParts;
 use super::terminals::Terminals;
 use super::tool_servers::ToolSignIns;
 use super::updates::Updates;
-use super::{HubDirs, awake, feed, github_observed, github_reads, pull_requests, sessions};
+use super::{HubDirs, awake, chats, feed, github_observed, github_reads, pull_requests};
 use crate::attachment_files::AttachmentFiles;
 use crate::browser_sessions::BrowserSessions;
 use crate::cache_file::CacheFile;
@@ -84,7 +84,7 @@ pub struct Hub {
     pub(super) provider_changes: watch::Sender<()>,
     pub(super) provider_records: AsyncMutex<Vec<protocol::model::ConfiguredProvider>>,
     pub(super) agents: Vec<AgentOffer>,
-    pub(super) worker_v7: super::worker_links_v7::Links,
+    pub(super) worker_v8: super::worker_links_v8::Links,
     pub(crate) disconnected: super::Disconnected,
     /// Held while a workspace's worker starts or is cleaned up, so an instance never has two. One per workspace, so a
     /// stuck worker holds up no other. Its `bool` is whether nothing but the workspace's worker on the current link
@@ -95,7 +95,7 @@ pub struct Hub {
     /// The agent whose chat each workspace being made is for, so a first chat asked for meanwhile, such as by a client
     /// showing the workspace once it's ready, is the one chosen.
     pub(super) first_chats: Mutex<HashMap<WorkspaceId, AgentKind>>,
-    pub(super) sessions: SessionOwners,
+    pub(super) schedulers: Schedulers,
     pub(super) terminals: Terminals,
     pub(super) model_lists: ModelLists,
     #[cfg(any(test, feature = "testing"))]
@@ -278,12 +278,10 @@ impl Hub {
     pub(crate) async fn records_list(&self) -> Result<Records, ApiError> {
         let providers = self.provider_records.lock().await;
         let listing = self.model_lists.listed_with(self.blocking(Store::list_records));
-        let listing = self.terminals.listed_with(listing);
-        let (((listed, model_lists), terminals), observations) =
-            self.observations.listed_with(&Level::Hub, listing).await;
+        let ((listed, model_lists), observations) = self.observations.listed_with(&Level::Hub, listing).await;
         let listed = listed?;
         let hub_settings = listed.hub_settings.map(|settings| self.as_clients_see(settings));
-        Ok(Records { providers: providers.clone(), terminals, model_lists, observations, hub_settings, ..listed })
+        Ok(Records { providers: providers.clone(), model_lists, observations, hub_settings, ..listed })
     }
 
     pub(crate) async fn workspace(&self, id: &WorkspaceId) -> Result<Workspace, ApiError> {
@@ -292,19 +290,18 @@ impl Hub {
     }
 
     pub(crate) fn status(&self) -> HubStatus {
-        let running_sessions = self.sessions.count_chats(crate::scheduling::SessionView::counts_as_running);
         HubStatus {
             pid: std::process::id(),
             hub_version: self.build.version().to_string(),
             protocol_version: versions::CLIENTS.newest,
             started_at_ms: self.started_at_ms,
             workers: u32::try_from(self.running_workers().len()).unwrap_or(u32::MAX),
-            running_sessions: u32::try_from(running_sessions).unwrap_or(u32::MAX),
+            running_chats: u32::try_from(self.schedulers.running_chats()).unwrap_or(u32::MAX),
             clients: self.clients.load(Ordering::Relaxed),
             on_demand: self.start == HubStart::OnDemand,
             started_by: Some(self.start),
             build_number: self.build.number(),
-            running_setups: u32::try_from(self.sessions.running_setups()).unwrap_or(u32::MAX),
+            running_setups: u32::try_from(self.schedulers.running_setups()).unwrap_or(u32::MAX),
             requests: self.requests.load(Ordering::Relaxed),
             keeping_awake: self.awake.holding(),
             // Every worker dials its hub, and a restart leaves them running.
@@ -322,4 +319,9 @@ impl Hub {
 
 pub(super) fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
+}
+
+/// IDs name files and are compared as text, so accept only the form the hub writes.
+pub(super) fn is_uuid(id: &str) -> bool {
+    uuid::Uuid::try_parse(id).is_ok_and(|uuid| uuid.to_string() == id)
 }

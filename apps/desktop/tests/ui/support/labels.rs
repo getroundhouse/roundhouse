@@ -1,7 +1,7 @@
 //! Finds what's drawn by its label, for what a test can't know the ID of, such as a tool call's line.
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{App, AppContext as _, ElementId, SharedString, Window};
-use scenes::support::open_menu_item;
+use scenes::support::{MENU, open_menu_item};
 
 use super::Ui;
 use super::click::{click_at, pressable};
@@ -53,7 +53,8 @@ impl Ui<'_> {
     }
 
     pub(crate) fn click_menu_item(&mut self, label: &str) {
-        self.frame();
+        // A workspace menu reads its chats before it offers any actions.
+        self.wait(label, |ui| ui.shows_label(MENU, label));
         self.cx.update_window(self.handle, |_, window, cx| click_menu_item_drawn(window, label, cx)).unwrap();
         self.frame();
     }

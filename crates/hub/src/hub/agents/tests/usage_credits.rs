@@ -5,14 +5,14 @@ use protocol::capability::settings::{Effort, ModelCatalog};
 use protocol::client::agent_catalog::{AgentCatalogClient, Catalog};
 use protocol::client::switches::Switch;
 use protocol::fixtures::offer;
-use protocol::model::{AgentAccount, AgentKind, ModelName, ProviderName, Session, SessionId};
+use protocol::model::{AgentAccount, AgentKind, ChatId, ModelName, ProviderName};
 use rrpc::{Apply as _, Update};
 
 use super::super::discovery::PreflightAnswer;
 use super::pinning::{hub_with_providers, preflight, wait_answered};
 use crate::hub::tests::store_of;
 use crate::hub::{Hub, ModelContext};
-use crate::store::tests::idle_session;
+use crate::store::tests::new_chat;
 
 const EVERY: [&str; 2] = ["fable", "opus"];
 
@@ -45,9 +45,9 @@ fn login(plan: &str) -> AgentAccount {
 async fn models_a_plan_runs_on_usage_credits_follow_the_switch_and_the_login() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_providers(dir.path(), false, Some("0.178.0"), Vec::new());
-    let mut chat = idle_session(hub.now_ms());
-    chat.session = Session { id: SessionId::from("codex-s"), agent: AgentKind::Codex, ..chat.session };
-    store_of(&hub).insert_session(&chat, None).unwrap();
+    let mut chat = new_chat("codex-s", "w");
+    chat.composer.selection.agent = AgentKind::Codex;
+    store_of(&hub).create_chat(&chat, crate::store::Creation::Seed).unwrap().unwrap();
     let lookups = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&lookups);
     hub.set_preflight_stand_in(Some(Arc::new(move |_, _, _| {
@@ -68,7 +68,7 @@ async fn models_a_plan_runs_on_usage_credits_follow_the_switch_and_the_login() {
 
     let launched = async |plan, after_ms| {
         let at = hub.now_ms() + after_ms;
-        hub.launched_under(&SessionId::from("codex-s"), login(plan), at).await.unwrap();
+        hub.launched_under(&ChatId::from("codex-s"), login(plan), at).await.unwrap();
     };
     for (step, offered) in [("on", &EVERY[..]), ("off", &["opus"]), ("Max", &EVERY), ("Pro", &["opus"])] {
         match step {

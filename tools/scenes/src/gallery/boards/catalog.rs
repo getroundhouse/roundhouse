@@ -1,5 +1,5 @@
-use protocol::model::{SessionStatus, Title};
-use test_hub::TestHub;
+use protocol::model::Title;
+use test_hub::{TestHub, Turn};
 
 use super::super::approval_chats;
 use super::super::frame::{CHAT, COMPOSER, SIDEBAR};
@@ -68,7 +68,7 @@ fn connected_computers() -> TestHub {
         workspace.title = Title::tidied("Show PR state in the sidebar");
         workspace.branch = "sidebar-pr-state".into();
     });
-    hub.chat(&focus, SessionStatus::Idle, messages);
+    hub.chat(&focus, Turn::Idle, messages);
     hub
 }
 

@@ -1,8 +1,8 @@
 //! A block stays beside its reply. The command that ended it can be many pages later.
 
 use protocol::capability::turns::{GoalResolution, GoalTarget};
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{Seq, SessionId};
+use protocol::event::{ChatEvent, EventBody};
+use protocol::model::{ChatId, Seq};
 use rusqlite::{Connection, params};
 
 use super::rows::{EventColumns, event_in};
@@ -11,9 +11,9 @@ use crate::store::{ByColumn, Columns, OneValue, StoreError, seq_column};
 /// Where the log has the block `target` is waiting on, and when that was. `None` once someone has resolved it.
 pub(in crate::store) fn blocked_goal_on(
     conn: &Connection,
-    id: &SessionId,
+    id: &ChatId,
     target: &GoalTarget,
-) -> Result<Option<SessionEvent>, StoreError> {
+) -> Result<Option<ChatEvent>, StoreError> {
     let mut statement = conn.prepare_cached(&format!(
         "SELECT {}, NULL FROM events WHERE session_id = ? AND kind = 'goal_blocked' ORDER BY seq DESC LIMIT 1",
         EventColumns::ROW
@@ -31,8 +31,8 @@ pub(in crate::store) fn blocked_goal_on(
 /// Fill only the copy sent with this page. The stored events remain immutable.
 pub(super) fn show_resolutions(
     conn: &Connection,
-    id: &SessionId,
-    events: &mut [SessionEvent],
+    id: &ChatId,
+    events: &mut [ChatEvent],
     through: Option<Seq>,
 ) -> Result<(), StoreError> {
     for event in events {
@@ -45,7 +45,7 @@ pub(super) fn show_resolutions(
 
 fn resolution(
     conn: &Connection,
-    id: &SessionId,
+    id: &ChatId,
     blocked: Seq,
     through: Option<Seq>,
 ) -> Result<Option<GoalResolution>, StoreError> {

@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-mod by_session;
+mod by_chat;
 mod copies;
 mod github;
 mod github_said;
@@ -16,7 +16,7 @@ mod of_providers;
 mod of_references;
 mod of_workspaces;
 mod tool_servers;
-pub(super) use by_session::SessionsListed;
+pub(super) use by_chat::ChatsListed;
 pub(super) use copies::Listed;
 pub use copies::{Changes, InWorkspace, Snapshot};
 pub use github_said::WorkspacePullRequest;
@@ -25,3 +25,4 @@ pub use of_accounts::{AccountIdentity, GithubName};
 pub use of_models::ListOfModels;
 pub use of_references::Tie;
 pub use of_workspaces::WorkerBuild;
+pub(super) use tool_servers::ServerArtwork;

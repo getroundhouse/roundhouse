@@ -1,7 +1,7 @@
 use super::{ModelChoice, ModelPreferences, ScaleLevelId};
 use crate::capability::settings::ModelCatalog;
-use crate::client::agent_catalog::{Catalog, Resolved};
-use crate::model::{AgentKind, ProviderName, Session};
+use crate::client::agent_catalog::{Catalog, DefaultLogin, Resolved};
+use crate::model::{AgentKind, ProviderName};
 use crate::prompt::ModelSelection;
 
 impl ModelPreferences {
@@ -30,15 +30,15 @@ impl Catalog {
         &self,
         id: ScaleLevelId,
         provider: &ProviderName,
-        chat: Option<&Session>,
+        bound: Option<(AgentKind, &DefaultLogin)>,
         mut enabled: impl FnMut(AgentKind) -> bool,
     ) -> Option<ModelSelection> {
         self.preferences.as_ref()?.resolve(id, |agent| {
             if !enabled(agent) || !self.is_agent_available(agent, provider) {
                 return None;
             }
-            let resolved = match chat {
-                Some(chat) if chat.agent == agent => self.for_session(chat, provider),
+            let resolved = match bound {
+                Some((kind, login)) if kind == agent => self.for_login(agent, provider, login),
                 _ => self.for_new_chat(agent, provider),
             };
             let Resolved::Ready { models, .. } = resolved else { return None };

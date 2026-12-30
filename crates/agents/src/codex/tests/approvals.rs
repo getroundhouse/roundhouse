@@ -19,7 +19,7 @@ fn native_questions_preserve_choices_open_text_and_secrets() {
 use protocol::capability::Control;
 use protocol::capability::approvals::Decision;
 use protocol::capability::settings::Settings;
-use protocol::event::{ContentBlock, EventBody, TurnOutcome};
+use protocol::event::{ContentBlock, EventBody};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
 
@@ -104,31 +104,6 @@ async fn an_unrepresentable_effort_cannot_silently_become_the_native_default() {
     assert!(agent.control(&Control::Change(settings)).await.is_err());
     assert_eq!(agent.shared.state.lock().settings, before);
     agent.stop().await;
-}
-
-#[tokio::test]
-async fn codex_refusing_the_turn_after_an_approved_plan_ends_the_plans_turn_and_leaves_it_running() {
-    use protocol::capability::asking::PlanContext;
-    let mut h = Harness::new(&json!([{"on":"turn/start","actions":[{"error":{"code":-32600,"message":"busy"}}]}]));
-    let agent = h.started().await;
-    let saved = crate::codex::plans::Plan::save(&agent.shared, "Make the change".into()).await.unwrap();
-    crate::codex::approvals::plan(&agent.shared, saved).await;
-    let id = loop {
-        if let AgentOutput::Event { body: EventBody::ApprovalRequested { approval_id, .. }, .. } = h.next().await {
-            break approval_id;
-        }
-    };
-    let decision = Decision::ApprovePlan { context: PlanContext::Kept };
-    assert!(agent.control(&Control::Decide { approval: id, decision }).await.is_err());
-    assert!(!agent.is_gone(), "a refusal proves nothing was started, so there's nothing to stop");
-    agent.stop().await;
-    let mut ends = Vec::new();
-    while let Some(output) = h.rx.recv().await {
-        if let AgentOutput::Event { body: EventBody::TurnEnded { outcome, errors, .. }, .. } = output {
-            ends.push((outcome, errors));
-        }
-    }
-    assert_eq!(ends, [(TurnOutcome::Error, vec!["busy".to_owned()])], "the plan's turn ends, with why");
 }
 
 /// What Codex is told of its two questions, a color to choose and a name that can be typed.

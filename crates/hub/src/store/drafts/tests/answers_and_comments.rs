@@ -2,8 +2,15 @@ use protocol::event::EventBody;
 use protocol::model::{AnswerSoFar, CommentDraft, DecisionDraft, DiffSide, SoFar, WorkspaceId};
 
 use super::id;
-use crate::store::tests::{open_in, store_with_session};
+use crate::store::tests::{open_in, store_with_chat};
 use crate::store::{StoreError, cancelled_approval};
+
+fn ask(store: &crate::store::Store, approval: &str) {
+    use protocol::fixtures::{approval_request, asking, question};
+    let request =
+        approval_request(approval, asking(vec![question("Which?", &["A", "B"], false), question("Why?", &[], false)]));
+    store.append(&id(), None, &request.into()).unwrap();
+}
 
 fn answer(typed: &str) -> DecisionDraft {
     let so_far = AnswerSoFar { picked: vec![1], typed: typed.to_string(), other: true };
@@ -24,81 +31,96 @@ fn comment(text: &str) -> CommentDraft {
 #[test]
 fn a_decision_being_drafted_is_kept_until_another_replaces_it_and_none_clears_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    assert_eq!(store.get_session(&id()).unwrap().session.decision_draft, None, "nothing's typed yet");
-    let before = store.get_session(&id()).unwrap().session.rev;
+    let store = store_with_chat(dir.path());
+    ask(&store, "q");
+    assert_eq!(store.decision_draft(&id()), None, "nothing's typed yet");
+    let before = store.chat(&id()).unwrap().rev;
 
-    let kept = store.set_decision_draft(&id(), Some(&answer("half"))).unwrap();
+    let (_, kept) = store.set_decision_draft(&id(), &"q".into(), Some(&answer("half"))).unwrap();
 
-    assert!(kept.changed);
+    assert!(kept);
     assert!(
-        kept.session.session.rev > before,
+        store.chat(&id()).unwrap().rev > before,
         "clients follow records by revision, so the feed would miss it otherwise"
     );
-    assert_eq!(kept.session.session, store.get_session(&id()).unwrap().session, "it comes back as stored");
-    assert_eq!(kept.session.session.decision_draft, Some(answer("half")));
-    store.set_decision_draft(&id(), Some(&answer("half an answer"))).unwrap();
-    let again = store.set_decision_draft(&id(), Some(&answer("half an answer"))).unwrap();
-    assert!(!again.changed, "nothing changed, so nothing is announced");
-    assert_eq!(again.session.session.decision_draft, Some(answer("half an answer")));
-    let cleared = [None, None].map(|draft| store.set_decision_draft(&id(), draft).unwrap().changed);
+    assert_eq!(store.decision_draft(&id()), Some(answer("half")));
+    store.set_decision_draft(&id(), &"q".into(), Some(&answer("half an answer"))).unwrap();
+    let (_, again) = store.set_decision_draft(&id(), &"q".into(), Some(&answer("half an answer"))).unwrap();
+    assert!(!again, "nothing changed, so nothing is announced");
+    assert_eq!(store.decision_draft(&id()), Some(answer("half an answer")));
+    let cleared = [None, None].map(|draft| store.set_decision_draft(&id(), &"q".into(), draft).unwrap().1);
     assert_eq!(cleared, [true, false]);
-    assert_eq!(store.get_session(&id()).unwrap().session.decision_draft, None);
+    assert_eq!(store.decision_draft(&id()), None);
 }
 
 #[test]
 fn closing_a_chat_lets_go_of_the_decision_being_drafted_and_it_keeps_none_after() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.set_decision_draft(&id(), Some(&answer("half"))).unwrap();
+    let store = store_with_chat(dir.path());
+    ask(&store, "q");
+    store.set_decision_draft(&id(), &"q".into(), Some(&answer("half"))).unwrap();
 
     store.closes("s", true);
 
-    assert_eq!(store.get_session(&id()).unwrap().session.decision_draft, None);
-    let typed_late = store.set_decision_draft(&id(), Some(&answer("typed as it closed"))).unwrap();
-    assert!(!typed_late.changed, "a closed session keeps none");
+    assert_eq!(store.decision_draft(&id()), None);
+    let (_, typed_late) = store.set_decision_draft(&id(), &"q".into(), Some(&answer("typed as it closed"))).unwrap();
+    assert!(!typed_late, "a closed chat keeps none");
 }
 
 #[test]
 fn deciding_a_request_takes_the_draft_of_it_and_none_is_kept_for_it_after() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.set_decision_draft(&id(), Some(&answer("half"))).unwrap();
+    let store = store_with_chat(dir.path());
+    ask(&store, "q");
+    store.set_decision_draft(&id(), &"q".into(), Some(&answer("half"))).unwrap();
     store.append(&id(), None, &cancelled_approval("another".into())).unwrap();
-    let decision_draft = || store.get_session(&id()).unwrap().session.decision_draft;
+    let decision_draft = || store.decision_draft(&id());
     assert_eq!(decision_draft(), Some(answer("half")), "another question's answer isn't this one's");
 
     store.append(&id(), None, &cancelled_approval("q".into())).unwrap();
 
     assert_eq!(decision_draft(), None);
-    let typed_late = store.set_decision_draft(&id(), Some(&answer("typed elsewhere as it was answered"))).unwrap();
-    assert!(!typed_late.changed, "nobody can send it now");
+    let (_, typed_late) =
+        store.set_decision_draft(&id(), &"q".into(), Some(&answer("typed elsewhere as it was answered"))).unwrap();
+    assert!(!typed_late, "nobody can send it now");
     let next = DecisionDraft { approval_id: "next".into(), ..answer("for the next question") };
-    assert!(store.set_decision_draft(&id(), Some(&next)).unwrap().changed);
+    ask(&store, "next");
+    assert!(store.set_decision_draft(&id(), &next.approval_id, Some(&next)).unwrap().1);
+    for old in ["missing", "q"] {
+        let stale = DecisionDraft { approval_id: old.into(), ..answer("late") };
+        for draft in [Some(&stale), None] {
+            let (saved, changed) = store.set_decision_draft(&id(), &stale.approval_id, draft).unwrap();
+            assert!(!changed);
+            assert!(!saved.open);
+            assert!(saved.draft.is_none());
+            assert_eq!(decision_draft().as_ref(), Some(&next));
+        }
+    }
 }
 
 #[test]
 fn a_draft_with_nothing_chosen_or_typed_is_kept_as_none() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
-    store.set_decision_draft(&id(), Some(&answer("half"))).unwrap();
+    let store = store_with_chat(dir.path());
+    ask(&store, "q");
+    store.set_decision_draft(&id(), &"q".into(), Some(&answer("half"))).unwrap();
     let other = AnswerSoFar { other: true, ..AnswerSoFar::default() };
     let nothing = DecisionDraft {
         approval_id: "q".into(),
         so_far: SoFar::Answers { answers: vec![other, AnswerSoFar::default()] },
     };
 
-    let kept = store.set_decision_draft(&id(), Some(&nothing)).unwrap();
+    let (_, kept) = store.set_decision_draft(&id(), &nothing.approval_id, Some(&nothing)).unwrap();
 
-    assert!(kept.changed);
-    assert_eq!(kept.session.session.decision_draft, None);
-    assert!(!store.set_decision_draft(&id(), None).unwrap().changed, "it's the same as none");
+    assert!(kept);
+    assert_eq!(store.decision_draft(&id()), None);
+    assert!(!store.set_decision_draft(&id(), &"q".into(), None).unwrap().1, "it's the same as none");
 }
 
 #[test]
 fn a_comment_being_written_is_kept_on_its_workspace_until_none_clears_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let workspace = WorkspaceId::from("w");
     let before = store.get_workspace(&workspace).unwrap();
     assert_eq!(before.comment_draft, None, "nothing's being written yet");
@@ -132,7 +154,7 @@ fn a_comment_being_written_on_a_workspace_that_isnt_there_is_refused() {
 #[test]
 fn secret_answers_never_reach_the_shared_draft_or_recorded_decision() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let request: EventBody = serde_json::from_value(serde_json::json!({
         "type":"approval_requested","approval_id":"q",
         "request":{"asks":{"asks":"questions","questions":[
@@ -145,7 +167,8 @@ fn secret_answers_never_reach_the_shared_draft_or_recorded_decision() {
     let public = AnswerSoFar { typed: "public".into(), other: true, picked: Vec::new() };
     let draft =
         DecisionDraft { approval_id: "q".into(), so_far: SoFar::Answers { answers: vec![secret, public.clone()] } };
-    store.set_decision_draft(&id(), Some(&draft)).unwrap();
-    let kept = store.get_session(&id()).unwrap().session.decision_draft.unwrap();
+    let (reply, _) = store.set_decision_draft(&id(), &draft.approval_id, Some(&draft)).unwrap();
+    let kept = store.decision_draft(&id()).unwrap();
     assert_eq!(kept.so_far, SoFar::Answers { answers: vec![AnswerSoFar::default(), public] });
+    assert_eq!(reply.draft, Some(kept));
 }

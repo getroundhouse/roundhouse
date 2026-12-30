@@ -3,24 +3,21 @@ use std::sync::Arc;
 
 use protocol::capability::settings::{Effort, Speed};
 use protocol::model::{AgentKind, ModelName};
-use protocol::prompt::{ModelSelection, Prompt};
+use protocol::prompt::ModelSelection;
 use serde_json::{Value, json};
 
+use crate::AgentOptions;
 use crate::antigravity::running::AntigravityProcess;
 use crate::antigravity::tests::harness::{Harness, append_transcript, update};
-use crate::{AgentOptions, Handoff};
+pub(super) use crate::testing::prompt;
 
 pub(super) fn launched() -> ModelSelection {
     let model = ModelName::named("gemini-4-neon");
     ModelSelection { agent: AgentKind::Antigravity, model, effort: Effort::High, speed: Speed::Standard }
 }
 
-pub(super) fn prompt(id: &str) -> Handoff {
-    Handoff { id: id.into(), prompt: Prompt::new(id), context: None }
-}
-
 /// What the run reports up to and including `last`.
-pub(super) async fn until(h: &mut Harness, last: &str) -> Vec<String> {
+pub(in crate::antigravity::tests) async fn until(h: &mut Harness, last: &str) -> Vec<String> {
     crate::testing::heard(&mut h.rx, &launched(), last).await
 }
 

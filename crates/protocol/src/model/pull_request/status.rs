@@ -151,12 +151,16 @@ pub struct LeftQueue {
 }
 
 /// Against the pull request's head on GitHub, as of the last fetch.
+#[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Local {
     /// Files changed and not committed.
+    #[n(1)]
     pub uncommitted: u32,
     /// Commits here that the pull request doesn't have and that haven't been pushed, since GitHub's word on its head
     /// can lag a push.
+    #[n(2)]
     pub ahead: u32,
+    #[n(3)]
     pub behind: u32,
 }

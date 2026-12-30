@@ -280,11 +280,11 @@ async fn a_dialog_cannot_take_an_invitation_or_a_late_reply_to_another_hub() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_outline_reports_a_missing_chat_on_both_a_watch_and_a_snapshot() {
     use protocol::client::transcripts::{OutlineCursor, OutlineOutcome, TranscriptsClient};
-    use protocol::model::{Seq, SessionId};
+    use protocol::model::{ChatId, Seq};
 
     let running = Running::start().await;
     let client = running.local.application_client::<TranscriptsClient>().unwrap();
-    let id = SessionId::from("absent");
+    let id = ChatId::from("absent");
     let watch = client.outline(id.clone(), None).watch().await.unwrap();
     assert_eq!(watch.initial, OutlineOutcome::TranscriptMissing);
     assert_eq!(watch.through(), 0);
@@ -343,9 +343,7 @@ async fn a_paired_window_keeps_its_clients_and_replaces_the_status_history_after
     let api: HubClient = hub.client();
     let switches: HubSwitchesClient = hub.client();
     let status = client_core::ListWatch::new(api.status());
-    assert_eq!(hub.new_workspace_id(), None, "there's no hub to take it yet");
     wait("the window to catch up", || hub.caught_up() && status.fresh().unwrap().is_some()).await;
-    assert!(hub.new_workspace_id().is_some(), "the hub it dialed takes one");
     let first = hub.round();
     link.connect_now();
     wait("a new dial", || hub.caught_up() && hub.round() != first).await;

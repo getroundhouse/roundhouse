@@ -4,7 +4,7 @@ use std::hash::Hash;
 use super::links::Links;
 use super::needs;
 use crate::capability::Capabilities;
-use crate::event::{EventBody, SessionEvent};
+use crate::event::{ChatEvent, EventBody};
 use crate::model::{ApprovalId, RunId, Seq, SubagentId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -15,7 +15,7 @@ pub enum Law {
     ApprovalResolvesOnce,
     /// A run's turn ends with none of its requests for approval open, a cancelled turn's resolved as cancelled.
     NoRequestOpenAtTurnEnd,
-    /// A call ID occurs once in the session.
+    /// A call ID occurs once in the chat.
     UniqueCall,
     /// A result answers one earlier call in the same conversation, at most once.
     ResultFollowsCall,
@@ -37,7 +37,7 @@ pub struct Breach {
 }
 
 /// Each breach of a law in `log`, in the log's order.
-pub fn check<'c>(log: &[SessionEvent], claims: impl Fn(RunId) -> &'c Capabilities) -> Vec<Breach> {
+pub fn check<'c>(log: &[ChatEvent], claims: impl Fn(RunId) -> &'c Capabilities) -> Vec<Breach> {
     let mut ledger = Ledger::default();
     let mut breaches = Vec::new();
     for event in log {
@@ -58,7 +58,7 @@ struct Ledger<'a> {
 }
 
 impl<'a> Ledger<'a> {
-    fn read<'c>(&mut self, event: &'a SessionEvent, claims: &impl Fn(RunId) -> &'c Capabilities) -> Vec<Law> {
+    fn read<'c>(&mut self, event: &'a ChatEvent, claims: &impl Fn(RunId) -> &'c Capabilities) -> Vec<Law> {
         let mut broken = Vec::new();
         let body = &event.body;
         let by_agent = event.run.is_some();

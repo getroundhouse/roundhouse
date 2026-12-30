@@ -5,21 +5,21 @@ use protocol::client::reader::{Body, Command, Document};
 use protocol::client::window::Window;
 use protocol::computer::{Answer, ComputerAccessClient, ComputerRequest, Refusal};
 use protocol::event::EventBody;
-use protocol::model::{ApprovalId, ClientDevice, Seq, SessionId};
+use protocol::model::{ApprovalId, ChatId, Seq};
 use protocol::prompt::Prompt;
 use tokio::runtime::Handle;
 
 use super::super::{CommandAsked, CommandState, CommandView, Ran};
 use super::Desk;
 use crate::hub::Hub;
-use crate::hub::stand_in_workers::{Asked, a_chat, hub_with_stand_in_workers, the_agent_says};
+use crate::hub::stand_in_workers::{Asked, hub_with_stand_in_workers, the_agent_says};
 use crate::scheduling::RunCaller;
 
 /// A hub with a chat whose agent is on a turn.
 pub(super) struct Working {
     pub(super) hub: Arc<Hub>,
     pub(super) asked: Arc<Asked>,
-    pub(super) chat: SessionId,
+    pub(super) chat: ChatId,
     _dir: tempfile::TempDir,
 }
 
@@ -27,9 +27,9 @@ impl Working {
     pub(super) async fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let (hub, asked) = hub_with_stand_in_workers(dir.path());
-        let (_, chat) = a_chat(&hub).await;
-        on_a_turn(&hub, &asked, &chat.id).await;
-        Self { hub, asked, chat: chat.id, _dir: dir }
+        let chat = ChatId::from("s");
+        on_a_turn(&hub, &asked, &chat).await;
+        Self { hub, asked, chat, _dir: dir }
     }
 
     /// Captures the caller now, so the test can let the call reach the hub late.
@@ -108,9 +108,9 @@ pub(super) enum Settled {
     Withdrawn,
 }
 
-async fn on_a_turn(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId) {
-    let from = ClientDevice { id: "studio".into(), name: "Studio".into() };
-    let selection = protocol::prompt::ModelSelection::execution(&hub.session_get(chat.clone()).await.unwrap());
+async fn on_a_turn(hub: &Arc<Hub>, asked: &Asked, chat: &ChatId) {
+    let from = "studio".into();
+    let selection = hub.store.chat_selection(chat).unwrap();
     let prompt = Prompt::new("work").with_selection(selection);
     let sent = hub
         .submit_prompt(chat.clone(), "work".into(), prompt, crate::scheduling::Timing::Now, Some(&from))

@@ -2,8 +2,9 @@
 //! something else of them.
 
 use github::PullRequestState;
+use protocol::client::background::BackgroundWork;
 use protocol::fixtures::pull_requests_of;
-use protocol::model::{Follow, FollowEnd, FollowNews, FollowUntil, PullRequestSelection};
+use protocol::model::{FollowEnd, FollowNews, FollowOf, FollowUntil, PullRequestSelection};
 use protocol::worker::{FollowAnswer, PullRequestWaitUntil, StartFollow};
 
 use super::following::{Following, asked, news, number};
@@ -18,9 +19,16 @@ async fn following_the_same_pull_request_again_changes_the_chats_follow_which_te
     following.read().await;
     let failed = following.hears().await;
 
-    let mut feed = following.hub.subscribe_feed();
+    let client = crate::hub::tests::chats(&following.hub);
+    let mut background = client.background(following.chat.clone()).watch().await.unwrap();
+    let until = |work: &BackgroundWork| {
+        let [follow] = &work.follows[..] else { panic!("one open follow") };
+        let FollowOf::PullRequests(pr) = &follow.of else { panic!("following pull requests") };
+        pr.until
+    };
+    assert_eq!(until(&background.initial), FollowUntil::RequiredChecks);
     let merging = following.answer(asked("toolu_2", PullRequestWaitUntil::Merged)).await;
-    let announced = following.announced(&mut feed);
+    let announced = crate::hub::tests::until_chat(&mut background, |work| until(work) == FollowUntil::Merged).await;
     let pushed = following.answer(asked("toolu_3", PullRequestWaitUntil::Merged)).await;
     let open = following.open();
     following.read().await;
@@ -36,11 +44,9 @@ async fn following_the_same_pull_request_again_changes_the_chats_follow_which_te
     let earlier = [first.earlier, merging.earlier, pushed.earlier];
     assert_eq!(earlier, [None, Some(FollowUntil::RequiredChecks), Some(FollowUntil::Merged)]);
     assert_eq!([&merging.follow.id, &pushed.follow.id], [&follow.id; 2]);
-    let shown = |open: &[Follow]| -> Vec<_> {
-        open.iter().map(|open| (open.id.clone(), pull_requests_of(open).until)).collect()
-    };
-    assert_eq!(shown(&open), [(follow.id.clone(), FollowUntil::Merged)], "one follow, until it merges");
-    assert_eq!(shown(&announced.unwrap()), shown(&open), "as clients were told");
+    let [open] = &open[..] else { panic!("one open follow") };
+    assert_eq!((&open.id, pull_requests_of(open).until), (&follow.id, FollowUntil::Merged));
+    assert_eq!(announced.follows[0].id, follow.id, "as clients were told");
     let checks_failed = FollowNews::ChecksFailed { pull_request: number(7), checks: vec!["checks".into()] };
     assert_eq!(merging.already, [checks_failed], "said, and not told again");
     assert_eq!((failed, failing_still, passed), (vec![news(follow, 1)], Vec::new(), Vec::new()));

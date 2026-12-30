@@ -23,7 +23,7 @@ impl Hub {
         let (link, settings) = match self.start_worker_on(instance_id, provider, serves).await {
             Ok(opened) => opened,
             Err(failed) => {
-                self.retire_worker_v7(instance_id);
+                self.retire_worker_v8(instance_id);
                 if let Err(e) = provider.kill_worker(instance_id).await {
                     warn!(name: "worker.failed_start_ended", %instance_id, error = error_chain(&e), "Couldn't end a worker that failed to start");
                 }
@@ -53,11 +53,11 @@ impl Hub {
     ) -> Result<(WorkerLink, Settings), ApiError> {
         let endpoint = Endpoint::dialed_by(provider.workers_reach());
         self.tidy_worker_log(instance_id);
-        self.worker_v7.starting(instance_id)?;
+        self.worker_v8.starting(instance_id)?;
         let ticket = self.incoming.worker_ticket(instance_id, endpoint).await?;
         provider.start(instance_id, &self.worker_builds(), &ticket).await.map_err(|e| provider_failed(&e))?;
         let within = provider.starts_or_stops_within();
-        let link = self.take_worker_v7(instance_id, within).await.ok_or_else(|| {
+        let link = self.take_worker_v8(instance_id, within).await.ok_or_else(|| {
             ApiError::new(ErrorCode::Worker, format!("the worker didn't dial the hub within {within:?}"))
         })?;
         let settings = self.set_up_link(&link, provider, serves, false).await?;
@@ -67,7 +67,7 @@ impl Hub {
     /// Returns once nothing of it is left on the instance, which can then be copied, or its provider couldn't end it.
     pub(in crate::hub) async fn stop_worker_on(&self, link: &WorkerLink, provider: &dyn Provider) {
         self.stop_link(link, Instant::now() + self.timers.shutdown_grace).await;
-        self.retire_worker_v7(link.instance());
+        self.retire_worker_v8(link.instance());
         self.clear_instance(provider, link.instance()).await;
     }
 }

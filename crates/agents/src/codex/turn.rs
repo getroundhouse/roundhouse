@@ -51,6 +51,7 @@ pub(super) async fn start(shared: &Shared, input: Vec<Value>) -> Result<(), Agen
     // By the time the caller takes the reply, the reader can have finished this turn and even the next one.
     if state.turn.is_none() && state.last_ended == last_ended {
         state.turn = Some(id);
+        state.finishing = false;
     }
     Ok(())
 }

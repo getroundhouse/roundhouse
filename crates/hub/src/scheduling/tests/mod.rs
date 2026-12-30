@@ -28,5 +28,6 @@ mod stopping;
 mod switching_with_a_goal;
 mod turn_times;
 mod unconfirmed;
+mod views;
 mod worker_loss;
 mod workspace;

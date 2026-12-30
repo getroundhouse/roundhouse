@@ -1,28 +1,21 @@
 use std::cmp::Reverse;
 
-use protocol::model::{ArchiveFilter, Workspace};
+use protocol::client::chat_lists::WorkspaceRow;
+use protocol::model::ArchiveFilter;
 
-use crate::records::Snapshot;
-
-pub fn archived(w: &Workspace) -> bool {
+pub fn archived(w: &WorkspaceRow) -> bool {
     ArchiveFilter::Only.lists(w.status)
 }
 
-pub fn number(records: &Snapshot, w: &Workspace) -> Option<String> {
-    use protocol::model::Observed;
+pub fn number(w: &WorkspaceRow) -> Option<String> {
     if let Some(link) = w.pull_request_linked() {
         return Some(format!("#{}", link.number));
     }
-    match records.workspace_pull_request(&w.id) {
-        Observed::Current { value } | Observed::AsOf { value, .. } => {
-            value.map(|pr| format!("#{}", pr.own.pull_request.number.get()))
-        }
-        Observed::NotKnown | Observed::Unknown => None,
-    }
+    w.pull_request.map(|pr| format!("#{}", pr.number.get()))
 }
 
 /// Exact names, branches and PRs before substring matches within each archive state.
-pub fn rank(w: &Workspace, pr: Option<&str>, query: &str) -> Option<(bool, bool, Reverse<i64>)> {
+pub fn rank(w: &WorkspaceRow, pr: Option<&str>, query: &str) -> Option<(bool, bool, Reverse<i64>)> {
     let name = w.name.to_lowercase();
     let branch = w.branch.as_str().to_lowercase();
     let pr = pr.unwrap_or_default();

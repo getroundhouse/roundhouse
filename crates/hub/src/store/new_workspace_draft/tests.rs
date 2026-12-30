@@ -6,7 +6,7 @@ const OPUS: ModelName = ModelName::named("opus");
 
 use super::*;
 use crate::store::Store;
-use crate::store::tests::store_with_session;
+use crate::store::tests::store_with_chat;
 
 fn log_file(id: &str) -> Attachment {
     Attachment { id: id.into(), name: format!("{id}.log"), media_type: MediaType::Text, size_bytes: 3 }
@@ -31,7 +31,7 @@ fn typed(text: &str, files: &[&str]) -> NewWorkspaceDraftToKeep {
 #[test]
 fn a_hub_starts_with_nothing_kept_and_a_revision_for_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
 
     let draft = store.new_workspace_draft().unwrap();
 
@@ -43,7 +43,7 @@ fn a_hub_starts_with_nothing_kept_and_a_revision_for_it() {
 #[test]
 fn whats_kept_is_there_until_something_else_is() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let before = store.new_workspace_draft().unwrap().rev;
 
     let (kept, changed) = store.set_new_workspace_draft(&typed("fix the login", &[])).unwrap();
@@ -61,7 +61,7 @@ fn whats_kept_is_there_until_something_else_is() {
 #[test]
 fn its_files_are_named_as_the_hub_has_them_and_one_it_hasnt_been_given_is_left_out() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_new_workspace_draft_file(&log_file("a1")).unwrap();
 
     let (kept, _) = store.set_new_workspace_draft(&typed("", &["a1", "a2"])).unwrap();
@@ -72,7 +72,7 @@ fn its_files_are_named_as_the_hub_has_them_and_one_it_hasnt_been_given_is_left_o
 #[test]
 fn adding_a_file_again_keeps_the_first() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_new_workspace_draft_file(&log_file("a1")).unwrap();
 
     let again = store.add_new_workspace_draft_file(&Attachment { name: "other.log".into(), ..log_file("a1") }).unwrap();
@@ -83,7 +83,7 @@ fn adding_a_file_again_keeps_the_first() {
 #[test]
 fn a_file_is_let_go_of_only_once_the_draft_no_longer_names_it() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_new_workspace_draft_file(&log_file("a1")).unwrap();
     store.set_new_workspace_draft(&typed("", &["a1"])).unwrap();
 
@@ -101,7 +101,7 @@ fn a_file_is_let_go_of_only_once_the_draft_no_longer_names_it() {
 #[test]
 fn a_file_nothing_names_is_let_go_of_once_its_waited_long_enough() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     for id in ["named", "unnamed"] {
         store.add_new_workspace_draft_file(&log_file(id)).unwrap();
     }
@@ -118,7 +118,7 @@ fn a_file_nothing_names_is_let_go_of_once_its_waited_long_enough() {
 #[test]
 fn a_file_renewed_waits_as_long_again_to_be_named() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     for id in ["renewed", "not"] {
         store.add_new_workspace_draft_file(&log_file(id)).unwrap();
     }
@@ -136,7 +136,7 @@ fn a_file_renewed_waits_as_long_again_to_be_named() {
 #[test]
 fn whats_in_the_dialog_is_replaced_only_if_it_says_what_was_asked() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     store.add_new_workspace_draft_file(&log_file("f1")).unwrap();
     let (made, _) = store.set_new_workspace_draft(&typed("fix the login", &["f1"])).unwrap();
     let emptied = typed("", &[]);
@@ -160,7 +160,7 @@ fn whats_in_the_dialog_is_replaced_only_if_it_says_what_was_asked() {
 #[test]
 fn the_selected_agent_survives_reopening_and_an_agent_change_prevents_clearing_the_draft() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let codex = NewWorkspaceDraftToKeep { agent: Some(AgentKind::Codex), ..typed("read the code", &[]) };
     let (kept, changed) = store.set_new_workspace_draft(&codex).unwrap();
     assert!(changed);

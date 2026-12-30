@@ -1,9 +1,9 @@
 use protocol::model::{
-    CommentId, CommitId, ContextPart, ContextPartKind, ContextUsage, DiffComment, DiffSide, FileContents, GitDiff,
-    MaxSetBy, PullRequestNumber, Rev, SessionStatus, SetupStatus, Title, WorkspaceId, WorkspaceStatus,
+    AccountSource, AgentKind, CommentId, CommitId, ContextPart, ContextPartKind, ContextUsage, DiffComment, DiffSide,
+    FileContents, GitDiff, MaxSetBy, PullRequestNumber, Rev, SetupStatus, Title, WorkspaceId, WorkspaceStatus,
 };
 use spec_screens::chats;
-use test_hub::{HOUR_MS, HubBuild, NOW_MS, TestHub};
+use test_hub::{HOUR_MS, HubBuild, NOW_MS, TestHub, Turn};
 
 use super::super::screens::FOCUS;
 use super::super::{patch, pull_requests, worktree};
@@ -35,17 +35,12 @@ fn older_hub(on_demand: bool) -> TestHub {
 pub(in super::super) fn sidebar(hub: &TestHub) -> WorkspaceId {
     let roundhouse = hub.project("roundhouse");
     let signal_box = hub.project("signal-box");
-    for (name, status) in
-        [("alder", SessionStatus::Idle), ("birch", SessionStatus::Running), ("cedar", SessionStatus::WaitingApproval)]
-    {
-        let id = hub.workspace(&roundhouse, name);
-        hub.chat(&id, status, Vec::new());
-    }
+    hub.chat(&hub.workspace(&roundhouse, "alder"), Turn::Idle, Vec::new());
+    hub.chat(&hub.workspace(&roundhouse, "birch"), Turn::Working, Vec::new());
+    hub.chat(&hub.workspace(&roundhouse, "cedar"), Turn::Working, chats::sidebar_approval());
     let focus = hub.workspace(&roundhouse, FOCUS);
-    for (name, status) in [("elm", SessionStatus::Interrupted), ("fir", SessionStatus::Idle)] {
-        let id = hub.workspace(&signal_box, name);
-        hub.chat(&id, status, Vec::new());
-    }
+    hub.chat(&hub.workspace(&signal_box, "elm"), Turn::Interrupted, Vec::new());
+    hub.chat(&hub.workspace(&signal_box, "fir"), Turn::Idle, Vec::new());
     let archived = hub.workspace(&signal_box, "hazel");
     hub.update_workspace(&archived, |ws| ws.status = WorkspaceStatus::Archived);
     worktree::put_in(hub);
@@ -96,14 +91,14 @@ pub(in super::super) fn context() -> TestHub {
     context_on(accounts::found(), how_full())
 }
 
-pub(super) fn context_in(hub: &TestHub) {
-    context_with(hub, accounts::found(), how_full());
+pub(super) fn context_in(hub: &TestHub, agent: AgentKind) {
+    context_with(hub, accounts::for_tools(agent), how_full());
 }
 
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(super) fn context_base() -> TestHub {
     let hub = conversation();
-    let chat = hub.last_session_id().unwrap();
+    let chat = hub.last_chat_id().unwrap();
     hub.say_context(&chat, how_full());
     hub
 }
@@ -117,8 +112,11 @@ fn context_on(account: accounts::Heard, context: ContextUsage) -> TestHub {
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 fn context_with(hub: &TestHub, account: accounts::Heard, context: ContextUsage) {
     conversation_on(hub);
-    let chat = hub.last_session_id().unwrap();
-    hub.update_session(&chat, |session| session.account = Some(account.account.id.clone()));
+    let chat = hub.last_chat_id().unwrap();
+    hub.set_agent(&chat, |record| {
+        record.account.id = Some(account.account.id.clone());
+        record.account.source = account.account.held_login.as_ref().map(|_| AccountSource::Hub);
+    });
     hub.say_context(&chat, context);
     accounts::hold(hub, vec![account]);
 }
@@ -171,7 +169,7 @@ pub(in super::super) fn context_without_limits() -> TestHub {
 
 /// It took a little longer as the hub saw it than the agent counted, and the hub's count is the one shown.
 pub(in super::super) fn finished_chat(hub: &TestHub, workspace: &WorkspaceId) {
-    let chat = hub.chat(workspace, SessionStatus::Idle, chats::finished());
+    let chat = hub.chat(workspace, Turn::Idle, chats::finished());
     hub.last_turn_took(&chat, 108_000);
 }
 
@@ -182,15 +180,27 @@ pub(in super::super) fn planning() -> TestHub {
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
 pub(in super::super) fn in_plan_mode(hub: TestHub) -> TestHub {
     let focus = hub.find_workspace(FOCUS).unwrap();
-    let chat = hub.sessions(&focus)[0].id.clone();
-    hub.update_session(&chat, |session| session.mode = protocol::fixtures::plan_mode());
+    let chat = hub.chats(&focus)[0].id.clone();
+    hub.set_agent(&chat, |record| record.mode = protocol::fixtures::plan_mode());
     hub
 }
 
-#[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
+pub(in super::super) fn untitled_workspace() -> TestHub {
+    let hub = TestHub::new();
+    let workspace = sidebar(&hub);
+    with_open_pr(&hub, &workspace);
+    hub.chat(&workspace, Turn::Idle, Vec::new());
+    hub
+}
+
 pub(in super::super) fn converse(hub: &TestHub, focus: &WorkspaceId) {
-    hub.update_workspace(focus, |ws| ws.branch = "sidebar-pr-state".into());
+    with_open_pr(hub, focus);
     finished_chat(hub, focus);
+}
+
+#[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]
+fn with_open_pr(hub: &TestHub, focus: &WorkspaceId) {
+    hub.update_workspace(focus, |ws| ws.branch = "sidebar-pr-state".into());
     let mut open = pull_requests::checked(pull_requests::open(), 5, 0, 0);
     open.pull_request.number = PullRequestNumber::try_from(182).unwrap();
     let about = &mut open.pull_request.summary.said.about;
@@ -209,14 +219,14 @@ pub(in super::super) fn unread() -> TestHub {
         "Why does the hub log a warning on every reconnect?",
         "It logs one each time a client goes without saying goodbye. That's ordinary, so it should be a debug line.",
     );
-    let elsewhere = hub.chat(&alder, SessionStatus::Idle, reply);
+    let elsewhere = hub.chat(&alder, Turn::Idle, reply);
     hub.unread(&elsewhere);
     // Older than the conversation, so the app opens the workspace on that instead, as it opens the chat last worked in.
     let reply = chats::answered(
         "Which colours does GitHub use for a PR's state?",
         "Green for open, purple for merged, red for closed, and grey for a draft.",
     );
-    let other_chat = hub.chat(&focus, SessionStatus::Idle, reply);
+    let other_chat = hub.chat(&focus, Turn::Idle, reply);
     hub.unread(&other_chat);
     converse(&hub, &focus);
     hub
@@ -235,7 +245,7 @@ pub(in super::super) fn chat_tabs() -> TestHub {
             "It logs one each time a client goes without saying goodbye.",
         ),
     ] {
-        hub.chat(&focus, SessionStatus::Idle, chats::answered(prompt, reply));
+        hub.chat(&focus, Turn::Idle, chats::answered(prompt, reply));
     }
     converse(&hub, &focus);
     hub
@@ -256,7 +266,7 @@ pub(in super::super) fn closed_chats() -> TestHub {
             9,
         ),
     ] {
-        let chat = hub.chat(&focus, SessionStatus::Idle, chats::answered(prompt, reply));
+        let chat = hub.chat(&focus, Turn::Idle, chats::answered(prompt, reply));
         hub.close(&chat, minutes_before_now);
     }
     converse(&hub, &focus);
@@ -300,10 +310,10 @@ fn with_titles(hub: TestHub) -> TestHub {
     hub
 }
 
-pub fn chat_world(status: SessionStatus, events: Vec<protocol::event::EventBody>) -> TestHub {
+pub fn chat_world(turn: Turn, events: Vec<protocol::event::EventBody>) -> TestHub {
     let hub = TestHub::new();
     let focus = sidebar(&hub);
-    hub.chat(&focus, status, events);
+    hub.chat(&focus, turn, events);
     hub
 }
 
@@ -342,7 +352,7 @@ pub(in super::super) fn setup_failed(events: Vec<protocol::event::EventBody>) ->
     let hub = TestHub::new();
     let focus = sidebar(&hub);
     hub.update_workspace(&focus, |ws| ws.setup = SetupStatus::Failed { code: Some(1) });
-    hub.chat(&focus, SessionStatus::Idle, events);
+    hub.chat(&focus, Turn::Idle, events);
     hub.set_setup_log(&focus, chats::SETUP_LOG);
     hub
 }

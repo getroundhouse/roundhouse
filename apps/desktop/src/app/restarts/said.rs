@@ -21,11 +21,8 @@ pub(in super::super) fn unsent_note(chats: usize, comments: usize, going: &str) 
 /// A terminal's shell runs in its workspace's worker, as an agent does, so stopping one stops the other.
 fn running(status: &HubStatus) -> Option<String> {
     let count = |n: u32| usize::try_from(n).unwrap_or(usize::MAX);
-    let running = [
-        (status.running_sessions, "agent"),
-        (status.running_setups, "setup script"),
-        (status.open_terminals, "terminal"),
-    ];
+    let running =
+        [(status.running_chats, "agent"), (status.running_setups, "setup script"), (status.open_terminals, "terminal")];
     let running: Vec<String> = running.into_iter().filter_map(|(n, what)| counted(count(n), what)).collect();
     match running.as_slice() {
         [] => None,
@@ -35,7 +32,7 @@ fn running(status: &HubStatus) -> Option<String> {
 }
 
 fn picks_up(status: &HubStatus) -> &'static str {
-    match status.running_sessions {
+    match status.running_chats {
         0 => "",
         1 => " The agent picks up its conversation at its next prompt.",
         _ => " Each agent picks up its conversation at its next prompt.",
@@ -48,7 +45,7 @@ pub(in super::super) fn stopping_note(status: &HubStatus) -> Option<String> {
 
 pub(in super::super) fn left_running_note(status: &HubStatus) -> String {
     if crate::permissions::HAS_PERMISSIONS {
-        let work = match (status.running_sessions, status.running_setups, status.open_terminals) {
+        let work = match (status.running_chats, status.running_setups, status.open_terminals) {
             (1, 0, 0) => "your agent".to_owned(),
             (agents, 0, 0) if agents > 1 => format!("your {agents} agents"),
             _ => {
@@ -107,7 +104,7 @@ mod tests {
             protocol_version: protocol::client::CLIENT_PROTOCOL_VERSION,
             started_at_ms: 0,
             workers: agents,
-            running_sessions: agents,
+            running_chats: agents,
             clients: 1,
             on_demand: true,
             started_by: None,

@@ -73,7 +73,8 @@ impl WorkspacePane {
         match &self.diff {
             Some(diff) if open || diff.tab.is_some() => self.reread_worktree(cx),
             // The changes it starts reading choose the tab, and All files lists its files if it's the one.
-            None if open => self.make_diff(cx),
+            // Wait for the saved comment draft before offering to start another.
+            None if open && self.detail().is_some() => self.make_diff(cx),
             Some(_) | None => {}
         }
     }

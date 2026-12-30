@@ -47,13 +47,6 @@ pub(super) fn read_frames(inner: &Arc<Inner>, stream: impl std::io::Read) {
 pub(super) fn feed(inner: &Inner, frame: HubFrame) -> bool {
     match frame {
         HubFrame::Reply { .. } => return false,
-        HubFrame::Event { subscription_id, event } => {
-            deliver(inner, subscription_id, SubscriptionItem::Event(Box::new(event)));
-        }
-        HubFrame::Tail { subscription_id, tail } => deliver(inner, subscription_id, SubscriptionItem::Tail(tail)),
-        HubFrame::Delta { subscription_id, delta } => {
-            deliver(inner, subscription_id, SubscriptionItem::Delta(delta));
-        }
         HubFrame::Notice { subscription_id, notice } => {
             deliver(inner, subscription_id, SubscriptionItem::Notice(Box::new(notice)));
         }

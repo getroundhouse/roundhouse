@@ -13,7 +13,8 @@ use tracing::Instrument as _;
 use super::super::Shared;
 use super::lately::Lately;
 use super::stand_in::{StandIn, Starting};
-use crate::{AgentOutput, HandoffOutcome};
+use crate::claude::normalize::PromptProgress;
+use crate::{AgentOutput, Handoff};
 
 /// How long a busy agent, and one only thinking about what was said, has to answer before its line is said, as the
 /// spec's cover-line rule says.
@@ -23,8 +24,7 @@ pub(super) const THINKING: Duration = Duration::from_millis(2_500);
 struct Wait {
     number: CoverWait,
     prompt: ClientMessageId,
-    /// Until the CLI takes it, a turn ending is the end of the turn before, since one sent mid-turn is taken only once
-    /// that turn ends.
+    /// A prompt sent mid-turn can wait for the next turn. Only a result after `started` can answer it.
     taken: bool,
     said: bool,
 }
@@ -47,9 +47,6 @@ impl State {
 
 pub(in super::super) struct Covering {
     state: Mutex<State>,
-    /// Held while a line is checked and sent, and while each of the agent's output is taken in and sent on, so a line
-    /// is sent before the words that answer what it covers, or not at all.
-    pub(in super::super) saying: tokio::sync::Mutex<()>,
     stand_in: Mutex<StandIn>,
     /// Held weakly, so the output ends when the agent's supervisor lets go of it, whatever a line waiting holds.
     output: mpsc::WeakSender<AgentOutput>,
@@ -59,7 +56,6 @@ impl Covering {
     pub(in super::super) fn new(starting: Starting, mode: InteractionMode, output: &mpsc::Sender<AgentOutput>) -> Self {
         let covering = Self {
             state: Mutex::new(State::default()),
-            saying: tokio::sync::Mutex::new(()),
             stand_in: Mutex::new(StandIn::new(starting)),
             output: output.downgrade(),
         };
@@ -74,7 +70,7 @@ impl Covering {
     }
 
     async fn say(&self, shared: &Shared, report: Report) {
-        let _saying = self.saying.lock().await;
+        let _saying = shared.state.lock().await;
         if let Some(output) = self.output.upgrade() {
             super::super::output::send_on(shared, &output, AgentOutput::Report(report)).await;
         }
@@ -106,8 +102,8 @@ impl Covering {
         self.stand_in.lock().stop();
     }
 
-    /// Takes `output` in, for a caller holding `saying`, before `output` is sent on. The closing it returns goes after
-    /// `output`.
+    /// Takes `output` in, for a caller holding the conversation lock, before `output` is sent on. The closing it
+    /// returns goes after `output`.
     pub(in super::super) fn took_in(&self, output: &AgentOutput) -> Option<Report> {
         let mut state = self.state.lock();
         let answers = match output {
@@ -124,25 +120,27 @@ impl Covering {
         if answers { state.close() } else { None }
     }
 
-    /// Takes in what came of `prompt`, as [`Self::took_in`] does with the agent's output.
-    pub(in super::super) fn settled(&self, prompt: &ClientMessageId, outcome: &HandoffOutcome) -> Option<Report> {
+    /// A late `completed` can be the first evidence Claude took the prompt. Its answer won't follow in a later turn.
+    pub(in super::super) fn progress(&self, prompt: &ClientMessageId, progress: PromptProgress) -> Option<Report> {
         let mut state = self.state.lock();
-        let same_prompt = state.open.as_ref().is_some_and(|wait| wait.prompt == *prompt);
-        match outcome {
-            HandoffOutcome::Accepted { .. } => {
-                state.lately.in_turn = true;
-                if let Some(wait) = state.open.as_mut().filter(|_| same_prompt) {
-                    wait.taken = true;
-                }
+        let wait = state.open.as_mut().filter(|wait| wait.prompt == *prompt)?;
+        match progress {
+            PromptProgress::Started => {
+                wait.taken = true;
                 None
             }
-            HandoffOutcome::Blocked | HandoffOutcome::Rejected { .. } if same_prompt => state.close(),
-            HandoffOutcome::Blocked | HandoffOutcome::Rejected { .. } | HandoffOutcome::Unknown { .. } => None,
+            PromptProgress::Cancelled
+            | PromptProgress::Discarded
+            | PromptProgress::Refused
+            | PromptProgress::Completed => state.close(),
+            PromptProgress::Other | PromptProgress::Queued => None,
         }
     }
 
-    pub(in super::super) fn sent(shared: &Arc<Shared>, prompt: &ClientMessageId, text: &str, spoken: bool) {
-        let Some((number, asked, wait, closed)) = shared.covering.opening(prompt, text, spoken) else { return };
+    pub(in super::super) fn sent(shared: &Arc<Shared>, handoff: &Handoff, in_turn: bool) {
+        let Some((number, asked, wait, closed)) = shared.covering.opening(handoff, in_turn) else {
+            return;
+        };
         let shared = shared.clone();
         let span = shared.run.span();
         tokio::spawn(
@@ -155,7 +153,7 @@ impl Covering {
                 #[expect(clippy::disallowed_methods, reason = "the agent's time to answer before its line is said")]
                 tokio::time::sleep_until(due).await;
                 let Some(text) = line else { return };
-                let _saying = shared.covering.saying.lock().await;
+                let _saying = shared.state.lock().await;
                 if let Some(said) = shared.covering.unanswered(number, text)
                     && let Some(output) = shared.covering.output.upgrade()
                 {
@@ -170,24 +168,24 @@ impl Covering {
     /// the wait it replaced.
     pub(super) fn opening(
         &self,
-        prompt: &ClientMessageId,
-        text: &str,
-        spoken: bool,
+        handoff: &Handoff,
+        in_turn: bool,
     ) -> Option<(CoverWait, String, Duration, Option<Report>)> {
         let mut state = self.state.lock();
-        let covered = spoken && state.on && !state.gone;
-        let asking = covered.then(|| (state.lately.asking(text), if state.lately.in_turn { BUSY } else { THINKING }));
+        let text = &handoff.prompt.text;
+        let covered = handoff.prompt.spoken && state.on && !state.gone;
+        let asking = covered.then(|| (state.lately.asking(text, in_turn), if in_turn { BUSY } else { THINKING }));
         state.lately.said_to(text);
         let (asked, wait) = asking?;
         let closed = state.close();
         state.opened += 1;
         let number = CoverWait(state.opened);
-        state.open = Some(Wait { number, prompt: prompt.clone(), taken: false, said: false });
+        state.open = Some(Wait { number, prompt: handoff.id.clone(), taken: false, said: false });
         Some((number, asked, wait, closed))
     }
 
     /// The first cover line of wait `number`, saying `text`, if that wait is still open and hasn't said one. For a
-    /// caller holding `saying`, which sends it before anything else.
+    /// caller holding the conversation lock, which sends it before anything else.
     pub(super) fn unanswered(&self, number: CoverWait, text: String) -> Option<Report> {
         let mut state = self.state.lock();
         // Turning the mode off closes it, so one still open is in the mode.

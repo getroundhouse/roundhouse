@@ -15,7 +15,7 @@ use crate::store::search::loading::{BATCH, Finder, messages};
 use crate::store::search::ranked::groups;
 use crate::store::search::tally::Read;
 use crate::store::search::warming::Pass;
-use crate::store::tests::{idle_session, store_with_session, workspace_w};
+use crate::store::tests::{new_chat, store_with_chat, workspace_w};
 use crate::store::{OneValue, Scan, Store, WorkspacePlacement, lock, migrated_for_memory};
 
 /// The chat `s` says "alder notes", then the chat `closed` of the archived workspace `old` says "birch secret" twice,
@@ -25,11 +25,8 @@ fn with_an_archive(store: &Store) {
     old.status = WorkspaceStatus::Archived;
     old.archived_at_ms = Some(4);
     store.insert_workspace(&old, &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
-    let mut chat = idle_session(1);
-    chat.session.id = "closed".into();
-    chat.session.workspace_id = old.id;
-    chat.agent_session_id = Some("closed".into());
-    store.insert_session(&chat, None).unwrap();
+    let chat = new_chat("closed", "old");
+    store.create_chat(&chat, crate::store::Creation::Seed).unwrap().unwrap();
     store.seed_events(&"s".into(), &[(1, user_prompt("alder notes"))]).unwrap();
     store.seed_events(&"closed".into(), &vec![(2, user_prompt("birch secret")); 2]).unwrap();
 }
@@ -54,7 +51,7 @@ fn delete_and_reuse(store: &Store) {
 #[test]
 fn a_message_in_a_deleted_one_s_row_is_found_by_its_own_words_at_once() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     with_an_archive(&store);
     store.warm_search(&|| true).unwrap();
     assert_eq!(store.search_unread(), 0);
@@ -74,7 +71,7 @@ fn a_message_in_a_deleted_one_s_row_is_found_by_its_own_words_at_once() {
 #[test]
 fn a_deletion_is_written_beside_a_search_which_shows_nothing_of_it_and_what_was_read_is_forgotten_after() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     with_an_archive(&store);
     store.warm_search(&|| true).unwrap();
     let emptied = store.search_emptied();
@@ -106,7 +103,7 @@ fn a_deletion_is_written_beside_a_search_which_shows_nothing_of_it_and_what_was_
 #[test]
 fn a_batch_read_before_a_deletion_is_thrown_away_and_its_pass_ends() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     with_an_archive(&store);
     let wanted = || true;
     let pass = Pass::new(&store, &wanted);
@@ -132,7 +129,7 @@ fn a_batch_read_before_a_deletion_is_thrown_away_and_its_pass_ends() {
 #[test]
 fn two_readers_take_different_rows_and_a_search_meanwhile_reads_them_itself() {
     let dir = tempfile::tempdir().unwrap();
-    let store = store_with_session(dir.path());
+    let store = store_with_chat(dir.path());
     let said = 2 * BATCH + 7;
     store.seed_events(&"s".into(), &vec![(1, user_prompt("the sidebar")); said]).unwrap();
     let wanted = || true;
@@ -159,7 +156,7 @@ fn two_readers_take_different_rows_and_a_search_meanwhile_reads_them_itself() {
 #[test]
 fn a_pass_reads_no_more_once_it_isn_t_wanted_and_one_that_fails_leaves_searches_working() {
     let dir = tempfile::tempdir().unwrap();
-    let mut store = store_with_session(dir.path());
+    let mut store = store_with_chat(dir.path());
     store.seed_events(&"s".into(), &vec![(1, user_prompt("the sidebar")); 3 * BATCH]).unwrap();
 
     let asked = AtomicUsize::new(0);
@@ -177,7 +174,7 @@ fn a_store_in_memory_is_read_ahead_like_one_in_a_file() {
     let store = Store::in_memory(Clock::fixed(1), migrated_for_memory()).unwrap();
     store.add_project(&"r".into(), &"repo-r".into(), "repo", "/repo", 1).unwrap();
     store.insert_workspace(&workspace_w(1), &WorkspacePlacement::local_checkout("/repo"), None).unwrap();
-    store.insert_session(&idle_session(1), None).unwrap();
+    store.create_chat(&new_chat("s", "w"), crate::store::Creation::Seed).unwrap().unwrap();
     store.seed_events(&"s".into(), &vec![(1, user_prompt("the sidebar")); BATCH + 1]).unwrap();
 
     store.warm_search(&|| true).unwrap();

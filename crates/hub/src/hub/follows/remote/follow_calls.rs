@@ -1,7 +1,7 @@
 use protocol::model::{AskKey, Follow, FollowUntil, PullRequestsSnapshot};
 use protocol::worker::{FollowAnswer, StartFollow, StopFollow};
 
-use super::{ApiError, Arc, Asked, Hub, SessionId, Told, WorkspaceId, remote_rules};
+use super::{ApiError, Arc, Asked, ChatId, Hub, Told, WorkspaceId, remote_rules};
 use crate::store::FollowAsked;
 
 impl Hub {
@@ -11,16 +11,16 @@ impl Hub {
     pub(crate) async fn start_pull_request_follow(
         self: &Arc<Self>,
         id: &WorkspaceId,
-        session_id: SessionId,
+        chat_id: ChatId,
         asked: StartFollow,
     ) -> Result<FollowAnswer, ApiError> {
         let StartFollow { pull_requests, until, timeout_seconds, call, key } = asked;
-        let (session, asked_with) = (session_id.clone(), key.clone());
-        if let Some(started) = self.blocking(move |store| store.follow_of_key(&session, &asked_with)).await? {
+        let (chat, asked_with) = (chat_id.clone(), key.clone());
+        if let Some(started) = self.blocking(move |store| store.follow_of_key(&chat, &asked_with)).await? {
             return Ok(answer(self.as_read(started), None));
         }
         let asked = Asked { pull_requests, until, timeout_seconds, call };
-        let (follow, snapshot) = self.new_follow(id, session_id, asked).await?;
+        let (follow, snapshot) = self.new_follow(id, chat_id, asked).await?;
         let (follow, earlier) = self.follow_asked(follow, snapshot, key).await?;
         Ok(answer(follow, earlier))
     }
@@ -33,10 +33,10 @@ impl Hub {
     /// Ends one of the chat's follows, telling its agent nothing, since it asked.
     pub(crate) async fn stop_follow(
         self: &Arc<Self>,
-        session_id: &SessionId,
+        chat_id: &ChatId,
         asked: StopFollow,
     ) -> Result<FollowAnswer, ApiError> {
-        let follow = self.end_own_follow(session_id, asked.follow).await?;
+        let follow = self.end_own_follow(chat_id, asked.follow).await?;
         Ok(FollowAnswer { follow: self.as_read(follow), already: Vec::new(), earlier: None })
     }
 
@@ -63,7 +63,6 @@ impl Hub {
         drop(judging);
         // An open follow is work that goes on with no agent running, and this one may have started or ended.
         self.work_changed();
-        self.announce_chat_of(&follow).await;
         Ok((follow, earlier))
     }
 }

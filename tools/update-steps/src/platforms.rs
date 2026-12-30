@@ -62,22 +62,21 @@ fn channel_floors(mut floors: Floors) -> Floors {
 }
 
 fn said(why: Stranded<'_>, floors: Floors) -> String {
-    let (speaks, from) = (floors.workers, floors.release.unwrap_or("any"));
+    let (workers, from) = (floors.workers, floors.release.unwrap_or("any"));
     match why {
         Stranded::Workers(newest) => {
             let its = newest.worker_versions.map_or(0, |versions| versions.newest);
-            format!("{}'s hub runs workers of protocol {its}, and this one speaks {speaks}", newest.version)
+            format!("{} runs Worker {its}, and this build updates from {workers}", newest.version)
         }
         Stranded::Release(newest) => format!("the newest release is {}, older than {from}", newest.version),
         Stranded::NotKept => format!("{from} isn't a release the feed keeps for apps to step to"),
-        Stranded::PastTheWorkerStep(Some(last)) => format!(
-            "{from} is newer than {}, the last release whose hub doesn't speak workers of protocol {}",
-            last.version, speaks.oldest
-        ),
+        Stranded::PastTheWorkerStep(Some(last)) => {
+            format!("{from} is newer than {}, the last release before Worker {}", last.version, workers.oldest)
+        }
         Stranded::PastTheWorkerStep(None) => {
             format!(
                 "no release in the feed is from before workers of protocol {}, so none can be a floor",
-                speaks.oldest
+                workers.oldest
             )
         }
     }

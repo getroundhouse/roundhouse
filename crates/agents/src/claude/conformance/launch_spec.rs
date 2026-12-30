@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use protocol::capability::settings::Effort;
-use protocol::model::{AgentKind, AgentSessionId, ModelName, RunId};
+use protocol::model::{AgentConversationId, AgentKind, ModelName, RunId};
 use protocol::worker::AgentSpec;
 
 use crate::conformance::scenario::{Failed, Scenario};
@@ -14,14 +14,14 @@ pub(super) fn spec(
     scenario: &Scenario,
     run: RunId,
     cwd: &Path,
-    session: &AgentSessionId,
+    session: &AgentConversationId,
     resume: bool,
     env: Vec<(String, String)>,
 ) -> Result<AgentSpec, Failed> {
     let settings = scenario.settings(&crate::claude::description(), MODEL, Effort::Low)?;
     Ok(AgentSpec {
         cli_source: protocol::model::CliSource::Managed,
-        session_id: "conformance".into(),
+        chat_id: "conformance".into(),
         run,
         agent: AgentKind::Claude,
         cwd: cwd.to_string_lossy().into_owned(),

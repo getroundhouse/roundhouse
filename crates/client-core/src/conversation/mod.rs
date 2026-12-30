@@ -6,6 +6,7 @@ mod needs;
 mod reading;
 mod reading_out;
 mod telling;
+mod transcript;
 
 pub use bar::{Bar, HereNow, Shows, Stage};
 pub use here::Conversation;

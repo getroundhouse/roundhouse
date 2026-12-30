@@ -5,7 +5,7 @@
 | Part | Responsibility |
 |---|---|
 | Hub | Owns [shared state](state.md), makes decisions and coordinates work across clients and workers |
-| Worker | Runs workspace operations, manages [each chat's agent](../../crates/worker-session/src/session/owner.rs) and reports what happened |
+| Worker | Runs workspace operations, manages [each chat's agent](../../crates/worker-execution/src/execution/owner.rs) and reports what happened |
 | Provider | Supplies the environment a worker runs in and manages its instance |
 | Client | Shows what the hub sends, takes input and handles what's specific to the device |
 

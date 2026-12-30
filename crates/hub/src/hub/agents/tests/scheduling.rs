@@ -13,7 +13,7 @@ use super::pinning::{
     catalog, discoverable_codex_with, found, hub_with_offers, hub_with_providers, memory_provider, per_workspace_env,
     preflight, wait_answered,
 };
-use crate::logins::plan_session;
+use crate::logins::plan_chat;
 
 struct Gate {
     open: Mutex<bool>,
@@ -60,7 +60,7 @@ async fn refresh_rejects_chatgpt_plan_as_preflight_and_non_plan_as_direct() {
     })));
     hub.publish_providers().await;
 
-    let mut plan = plan_session("ws-1", "access-tok");
+    let mut plan = plan_chat("ws-1", "access-tok");
     plan.expires_at_ms += hub.now_ms();
     let plan_account = hub.logins.connect_plan(AgentKind::Codex, None, plan, hub.now_ms()).unwrap().account;
     let manual = hub
@@ -101,7 +101,7 @@ async fn retired_periodic_key_does_not_schedule_repeated_wakes() {
     hub.model_list_answered(&local_ambient, catalog("m1", "Model 1")).await;
 
     // Switching default to a ChatGPT plan retires local ambient from desired keys while keeping it held.
-    let mut plan = plan_session("ws-1", "access-tok");
+    let mut plan = plan_chat("ws-1", "access-tok");
     plan.expires_at_ms += hub.now_ms();
     let plan_account = hub.logins.connect_plan(AgentKind::Codex, None, plan, hub.now_ms()).unwrap().account;
     let direct_key =
@@ -335,7 +335,7 @@ async fn shutdown_waits_for_in_flight_create_before_destroy_and_blocks_later_pre
     let slot_task = Arc::clone(&slot);
     let req_task = request.clone();
     let lookup = tokio::spawn(async move {
-        hub_task.preflight_models_v7(&ProviderName::from("blocking"), req_task, None, &slot_task).await
+        hub_task.preflight_models_v8(&ProviderName::from("blocking"), req_task, None, &slot_task).await
     });
 
     entered.notified().await;
@@ -356,7 +356,7 @@ async fn shutdown_waits_for_in_flight_create_before_destroy_and_blocks_later_pre
 
     let late_slot = super::super::ephemeral::EphemeralSlot::default();
     let err = hub
-        .preflight_models_v7(&ProviderName::from("blocking"), request, None, &late_slot)
+        .preflight_models_v8(&ProviderName::from("blocking"), request, None, &late_slot)
         .await
         .expect_err("preflight after stop_preflight_workers must be rejected");
     assert_eq!(err.code, protocol::client::ErrorCode::Unavailable);

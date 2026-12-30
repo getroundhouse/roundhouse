@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::{ApprovalId, Place, Rev, Seq, SessionId};
+use super::{ApprovalId, ChatId, Place, Rev, Seq};
 use crate::capability::asking::{Choose, Question, QuestionAnswer, TypedAnswer};
 
 #[rrpc::message]
@@ -23,7 +23,8 @@ pub struct ChatQuestion {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenQuestion {
     #[n(1)]
-    pub session_id: SessionId,
+    #[serde(rename = "session_id")]
+    pub chat_id: ChatId,
     #[n(2)]
     pub question_id: ApprovalId,
     #[n(3)]
@@ -44,7 +45,7 @@ pub struct OpenQuestion {
 pub struct QuestionReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(1)]
-    pub by: Option<SessionId>,
+    pub by: Option<ChatId>,
     #[n(2)]
     pub answers: Vec<QuestionAnswer>,
 }
