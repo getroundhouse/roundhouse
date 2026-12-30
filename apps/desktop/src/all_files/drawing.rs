@@ -2,12 +2,12 @@ use std::ops::Range;
 
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div, uniform_list};
+use gpui_kit::{AnyElement, Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div};
 use look::{LineText, Typeset as _, folder_icon};
 
 use super::browser::{AllFiles, AllFilesEvent, Listing};
 use crate::file_comments::current_line;
-use crate::file_tree::{Folder, List, Row, chain, comments_mark, file_frame, folder_row, split};
+use crate::file_tree::{Folder, List, Row, chain, comments_mark, file_frame, file_list, folder_row, split};
 
 impl AllFiles {
     pub(super) fn draw_rows(
@@ -86,16 +86,12 @@ impl Render for AllFiles {
                 look::nothing_to_show(format!("Couldn't list the files: {message}")).into_any_element()
             }
             Listing::Listed(_) if self.rows.is_empty() => look::nothing_to_show("No files").into_any_element(),
-            Listing::Listed(_) => uniform_list(
+            Listing::Listed(_) => file_list(
                 "all-files",
                 self.rows.len(),
+                &self.scroll,
                 cx.processor(|t, range, window, cx| t.draw_rows(range, window, cx)),
-            )
-            .track_scroll(&self.scroll)
-            .flex_1()
-            .w_full()
-            .p(look::ROWS_INSET)
-            .into_any_element(),
+            ),
         };
         v_flex()
             .size_full()

@@ -6,14 +6,16 @@ use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Context, ElementId, Entity, EventEmitter, InteractiveElement as _, IntoElement, ParentElement,
-    Render, Role, SharedString, StatefulInteractiveElement as _, Styled, Subscription, TestSupportExt as _, Window,
-    div, uniform_list,
+    Render, Role, SharedString, StatefulInteractiveElement as _, Styled, Subscription, TestSupportExt as _,
+    UniformListScrollHandle, Window, div,
 };
 use look::{IconSizing as _, LineText, Placed, Typeset as _};
 use rows::Layout;
 
 use super::rows;
-use crate::file_tree::{Folder, List, Row, chain, changes_file_frame, comments_mark, folder_row, split};
+use crate::file_tree::{
+    Folder, List, Row, SCROLLBAR_ROOM, chain, changes_file_frame, comments_mark, file_list, folder_row, split,
+};
 use crate::patch::FileStatus;
 use crate::review::{ChangedEntry, ChangedRow, Review};
 use crate::shared_choice::{choose, chosen};
@@ -42,6 +44,7 @@ pub struct Changes {
     /// Laid out again only when the files, the layout or the folders closed change, since a branch can change
     /// thousands of files.
     pub(super) rows: Vec<Row>,
+    scroll: UniformListScrollHandle,
     pub(super) laid_out: Option<Layout>,
     pub(super) _observing: Subscription,
 }
@@ -54,7 +57,15 @@ impl Changes {
             t.laid_out = None;
             cx.notify();
         });
-        Self { review, showing: None, closed: HashSet::new(), rows: Vec::new(), laid_out: None, _observing: observing }
+        Self {
+            review,
+            showing: None,
+            closed: HashSet::new(),
+            rows: Vec::new(),
+            scroll: UniformListScrollHandle::new(),
+            laid_out: None,
+            _observing: observing,
+        }
     }
 
     pub fn set_showing(&mut self, entry: Option<ChangedEntry>, cx: &mut Context<Self>) {
@@ -165,15 +176,12 @@ impl Render for Changes {
             .id("changes-status")
             .into_any_element(),
             Some(0) => look::nothing_to_show("No changes yet").id("changes-status").into_any_element(),
-            Some(_) => uniform_list(
+            Some(_) => file_list(
                 "changed-files",
                 self.rows.len(),
+                &self.scroll,
                 cx.processor(|t, range, window, cx| t.draw_rows(range, window, cx)),
-            )
-            .flex_1()
-            .w_full()
-            .p(look::ROWS_INSET)
-            .into_any_element(),
+            ),
         };
         v_flex().size_full().child(body).children(
             listing.filter(|listing| listing.left_out > 0).map(|listing| left_out(listing.left_out, window, cx)),
@@ -206,8 +214,8 @@ pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, window: &Window
     h_flex()
         .flex_none()
         .gap(look::Space::Small)
-        // Out past the bar's room by the room around the button's icon, so the icon lines up with the rows' marks.
-        .mr(-look::ControlSize::Regular.inset(window))
+        // Line up the button's icon with the file status marks below it.
+        .mr(SCROLLBAR_ROOM.size() - look::ControlSize::Regular.inset(window))
         // On the baseline of the tabs' names beside it.
         .when(!review.summary_unknown(), |bar| {
             bar.child(look::lines_changed(look::LinesKind::Plain, added, removed).placed(code))
