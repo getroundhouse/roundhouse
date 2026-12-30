@@ -11,7 +11,7 @@ use protocol::client::queue::{Queue, QueueRow};
 use protocol::event::EventBody;
 use protocol::prompt::Prompt;
 use test_hub::events::{first_turn, user_prompt};
-use test_hub::{AgentGate, TestHub, Turn};
+use test_hub::{AgentGate, SUBMIT, TestHub, Turn};
 
 use crate::steering::{start_working, working};
 use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace};
@@ -350,48 +350,46 @@ fn a_long_queue_scrolls_rather_than_pushing_the_composer_out_of_the_window(cx: &
     hub.set_queue(&chat, prompts, false);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
 
+    let in_sight = |ui: &mut Ui| {
+        let built = ui.shown("queued-q");
+        assert!(built.iter().all(|row| ui.visible(row.clone())), "built {built:?}");
+        built
+    };
     ui.wait("the whole queue", |ui| queued(ui).len() == count && ui.visible("queue"));
 
     assert!(ui.visible("stop"), "the composer's controls stay in the window");
-    let last = queued(&ui)[count - 1].clone();
+    let (first, last) = (queued(&ui)[0].clone(), queued(&ui)[count - 1].clone());
     assert!(!ui.visible(id("queued", &last)), "the queue keeps to its height");
-    ui.scroll(id("queued", &queued(&ui)[0]), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
-    assert!(ui.visible(id("queued", &last)), "and scrolls to the rest");
+    assert_eq!(in_sight(&mut ui)[0], id("queued", &first));
+    ui.hover(id("queued", &first));
+    open_edit(&mut ui, &first);
+    assert_eq!(in_sight(&mut ui)[0], id("queued", &queued(&ui)[1]), "the rest follow the edit");
+    ui.press("escape");
+    ui.scroll(id("queued", &first), ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
+    assert_eq!(in_sight(&mut ui).last(), Some(&id("queued", &last)), "and scrolls to the rest");
     assert!(ui.visible("stop"));
     ui.hover(id("queued", &last));
     open_edit(&mut ui, &last);
     ui.input(" and more");
-    let first = queued(&ui)[0].client_msg_id.clone();
     let other = hub.connect("other").unwrap();
-    other.send(|api: protocol::client::prompts::PromptsClient| api.withdraw(chat, first)).wait().unwrap().unwrap();
+    other
+        .send(|api: protocol::client::prompts::PromptsClient| api.withdraw(chat, first.client_msg_id))
+        .wait()
+        .unwrap()
+        .unwrap();
     ui.wait("the later page to shift", |ui| queued(ui).len() == count - 1);
     assert!(ui.visible(id("queued-editing", &last)), "editing keeps the last row in view");
     ui.press("escape");
-    assert!(ui.visible(id("queued", &last)));
-}
+    assert_eq!(in_sight(&mut ui).last(), Some(&id("queued", &last)));
 
-#[gpui_kit::test]
-fn editing_a_queued_prompt_keeps_links_whole_and_saves_their_addresses(cx: &mut TestAppContext) {
-    let (_hub, mut ui, done) = at_work(cx);
-    let link = protocol::link::Link::Workspace(ui.view().selected().unwrap().clone()).to_string();
-    ui.paste_text(&format!("Check {link}"));
+    hub.wire().hold_seven_requests(SUBMIT);
+    ui.click("composer");
+    ui.paste_text("say:pending");
     ui.press("secondary-enter");
-    ui.wait("the prompt to edit", |ui| queued(ui).len() == 1);
-    let prompt = &queued(&ui)[0];
-    ui.hover(id("queued", prompt));
-    open_edit(&mut ui, prompt);
-    assert!(ui.has(("prompt-link", "Check ".len())), "the restored link is a chip");
-    ui.press("end");
-    ui.press("backspace");
-    ui.input("this ");
-    ui.paste_text(&link);
-    ui.press("backspace");
-    ui.input("workspace ");
-    ui.paste_text(&link);
-    assert!(ui.has(("prompt-link", "Check this workspace ".len())), "the pasted link is a chip");
-    ui.press("enter");
-    let edited = format!("Check this workspace {link}");
-    ui.wait_for_queued_text(&edited);
-    done.open();
-    ui.wait_idle_with("the agent to echo the edited link", |text| text.contains(&edited));
+    ui.scroll("queue-rows", ScrollDelta::Pixels(point(px(0.0), px(-10_000.0))));
+    assert_eq!(queued(&ui).len(), count - 1, "the hub doesn't have it yet");
+    let rows = ui.shown("queued-");
+    let [.., above, pending] = &rows[..] else { panic!("only {rows:?}") };
+    assert_eq!(above, &id("queued", &last), "one the hub hasn't answered for comes after the rest");
+    assert!(ui.visible(pending.clone()));
 }

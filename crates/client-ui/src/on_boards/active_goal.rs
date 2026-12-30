@@ -60,7 +60,7 @@ fn queue(beside: TrayContents, window: &Window, cx: &App) -> AnyElement {
         let pointing = matches!(beside, TrayContents::OverPrompt) && index == 0;
         prompt_row(prompt, index, pointing, window, cx).into_any_element()
     });
-    crate::queued_prompts(lines, None, &ScrollHandle::new(), window, cx)
+    crate::queued_prompts(waiting.len(), lines, None, &ScrollHandle::new(), window, cx)
 }
 
 fn prompt_row(prompt: &'static str, index: usize, pointing: bool, window: &Window, cx: &App) -> Div {

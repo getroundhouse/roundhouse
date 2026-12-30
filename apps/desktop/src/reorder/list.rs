@@ -5,9 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::{
-    AnyElement, App, AvailableSpace, Bounds, Context, Div, Element, ElementId, Entity, GlobalElementId,
-    InspectorElementId, InteractiveElement as _, LayoutId, ParentElement as _, Pixels, Render, ScrollHandle, Stateful,
-    StatefulInteractiveElement as _, Style, Window, div, point, relative, size,
+    AnyElement, AvailableSpace, Context, Entity, IntoElement, Pixels, Render, Styled as _, Window, canvas, point, size,
 };
 
 /// A row given less room than it takes is drawn whole all the same, so one that's cut short clips itself.
@@ -19,26 +17,35 @@ pub(crate) struct Drawn {
     pub(crate) above: bool,
 }
 
-type Build = Box<dyn Fn(&[usize], &mut Window, &mut App) -> Vec<AnyElement>>;
-
-/// `rows` builds those in sight, which it's given by their indices in `drawn`.
-pub(crate) fn list<V: Render>(
+/// The rows in a box that scrolls. `build` makes those in sight, which it's given by their indices in `drawn`.
+pub(crate) fn rows<V: Render>(
     view: Entity<V>,
-    id: impl Into<ElementId>,
-    scroll: &ScrollHandle,
     drawn: Rc<[Drawn]>,
     end: Pixels,
-    rows: impl Fn(&mut V, &[usize], &mut Window, &mut Context<V>) -> Vec<AnyElement> + 'static,
-) -> Stateful<Div> {
-    let build: Build =
-        Box::new(move |in_sight, window, cx| view.update(cx, |view, cx| rows(view, in_sight, window, cx)));
-    div().id(id).overflow_y_scroll().track_scroll(scroll).child(Rows { drawn, end, build })
-}
-
-struct Rows {
-    drawn: Rc<[Drawn]>,
-    end: Pixels,
-    build: Build,
+    build: impl FnOnce(&mut V, &[usize], &mut Window, &mut Context<V>) -> Vec<AnyElement> + 'static,
+) -> impl IntoElement {
+    canvas(
+        move |bounds, window, cx| {
+            // What can be seen is what the box that scrolls lets through, which is the window's mask here.
+            let sight = window.content_mask().bounds;
+            let in_sight = in_sight(&drawn, bounds.top(), &(sight.top()..sight.bottom()));
+            let mut rows = view.update(cx, |view, cx| build(view, &in_sight, window, cx));
+            for (row, &at) in rows.iter_mut().zip(&in_sight) {
+                let Drawn { top, height, .. } = drawn[at];
+                let room = size(AvailableSpace::Definite(bounds.size.width), AvailableSpace::Definite(height));
+                row.prepaint_as_root(point(bounds.left(), bounds.top() + top), room, window, cx);
+            }
+            rows
+        },
+        |_, rows, window, cx| {
+            for mut row in rows {
+                row.paint(window, cx);
+            }
+        },
+    )
+    .flex_none()
+    .w_full()
+    .h(end)
 }
 
 /// The rows in sight, in the order they're drawn: as listed, but for those drawn above the others, which come after
@@ -51,70 +58,6 @@ fn in_sight(drawn: &[Drawn], top: Pixels, sight: &Range<Pixels>) -> Vec<usize> {
     let (above, under): (Vec<usize>, Vec<usize>) =
         (0..drawn.len()).filter(|&at| shows(&drawn[at])).partition(|&at| drawn[at].above);
     [under, above].concat()
-}
-
-impl Element for Rows {
-    type PrepaintState = Vec<AnyElement>;
-    type RequestLayoutState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        let mut style = Style::default();
-        style.size.width = relative(1.0).into();
-        style.size.height = self.end.into();
-        style.flex_shrink = 0.0;
-        (window.request_layout(style, [], cx), ())
-    }
-
-    /// What can be seen is what the box that scrolls this lets through, which is the window's mask here.
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        (): &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self::PrepaintState {
-        let sight = window.content_mask().bounds;
-        let in_sight = in_sight(&self.drawn, bounds.top(), &(sight.top()..sight.bottom()));
-        let mut rows = (self.build)(&in_sight, window, cx);
-        for (row, &at) in rows.iter_mut().zip(&in_sight) {
-            let Drawn { top, height, .. } = self.drawn[at];
-            let room = size(AvailableSpace::Definite(bounds.size.width), AvailableSpace::Definite(height));
-            row.layout_as_root(room, window, cx);
-            row.prepaint_at(point(bounds.left(), bounds.top() + top), window, cx);
-        }
-        rows
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        (): &mut Self::RequestLayoutState,
-        rows: &mut Self::PrepaintState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        for row in rows {
-            row.paint(window, cx);
-        }
-    }
 }
 
 #[cfg(test)]

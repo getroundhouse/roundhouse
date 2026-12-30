@@ -9,7 +9,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement,
-    Pixels, ScrollHandle, Styled, Subscription, Window, div, px,
+    Pixels, ScrollHandle, StatefulInteractiveElement as _, Styled, Subscription, Window, div, px,
 };
 use look::{InRegion as _, LineText, Placed, Region, RowSize};
 use protocol::client::chat_lists::WorkspaceRow;
@@ -149,12 +149,12 @@ pub(crate) fn page(app: &AppView, rows: Rows, window: &Window, cx: &mut Context<
     let Rows { listed, drawn, end } = rows;
     let empty = listed.is_empty();
     // A moving mark builds this view again on every frame, so only the rows on screen are built.
-    let list =
-        reorder::list(cx.entity(), "home-rows", &app.home.scroll, drawn, end, move |app, in_sight, window, cx| {
-            let line_text = LineText::new(window, cx);
-            let build = |&ix: &usize| row(app, &app.records().workspaces()[listed[ix]], &line_text, cx);
-            in_sight.iter().map(build).collect()
-        });
+    let rows = reorder::rows(cx.entity(), drawn, end, move |app, in_sight, window, cx| {
+        let line_text = LineText::new(window, cx);
+        let build = |&ix: &usize| row(app, &app.records().workspaces()[listed[ix]], &line_text, cx);
+        in_sight.iter().map(build).collect()
+    });
+    let list = div().id("home-rows").overflow_y_scroll().track_scroll(&app.home.scroll).child(rows);
     let list = reorder::hears_the_pointer(
         div().id("home-list").flex_1().min_h_0().flex().flex_col(),
         |t| &mut t.home.hold,

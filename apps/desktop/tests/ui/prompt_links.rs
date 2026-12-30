@@ -6,6 +6,7 @@ use protocol::link::Link;
 use protocol::model::{DraftToKeep, Title, WorkspaceStatus};
 use test_hub::Turn;
 
+use crate::queue::{at_work, id, open_edit, queued};
 use crate::support::{Ui, one_chat, open_on_the_chat, sidebar_row};
 
 #[gpui_kit::test]
@@ -217,4 +218,30 @@ fn a_proposal_in_a_chats_draft_is_followed_only_while_its_chat_is_in_front(cx: &
     ui.wait("the proposal to be followed again", followed);
     ui.click("home");
     ui.wait("the draft behind Home to let go of it", |ui| !followed(ui));
+}
+
+#[gpui_kit::test]
+fn editing_a_queued_prompt_keeps_links_whole_and_saves_their_addresses(cx: &mut TestAppContext) {
+    let (_hub, mut ui, done) = at_work(cx);
+    let link = Link::Workspace(ui.view().selected().unwrap().clone()).to_string();
+    ui.paste_text(&format!("Check {link}"));
+    ui.press("secondary-enter");
+    ui.wait("the prompt to edit", |ui| queued(ui).len() == 1);
+    let prompt = &queued(&ui)[0];
+    ui.hover(id("queued", prompt));
+    open_edit(&mut ui, prompt);
+    assert!(ui.has(("prompt-link", "Check ".len())), "the restored link is a chip");
+    ui.press("end");
+    ui.press("backspace");
+    ui.input("this ");
+    ui.paste_text(&link);
+    ui.press("backspace");
+    ui.input("workspace ");
+    ui.paste_text(&link);
+    assert!(ui.has(("prompt-link", "Check this workspace ".len())), "the pasted link is a chip");
+    ui.press("enter");
+    let edited = format!("Check this workspace {link}");
+    ui.wait_for_queued_text(&edited);
+    done.open();
+    ui.wait_idle_with("the agent to echo the edited link", |text| text.contains(&edited));
 }
