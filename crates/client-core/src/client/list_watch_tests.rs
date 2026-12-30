@@ -8,10 +8,10 @@ use protocol::client::agent_catalog::AgentCatalogClient;
 use protocol::client::projects::{ProjectList, ProjectsClient, Summary};
 use protocol::client::v7::ClientToHub;
 use protocol::model::Rev;
-use rrpc::{Delivery, Error, Generation, Incoming, Opening, Result, Task};
+use rrpc::{Delivery, Error, Opening, Result, Task};
 
 use crate::client::{Scheduled, Work};
-use crate::stand_in_hub::{self, Does, StandIn};
+use crate::stand_in_hub::{self, Does, Feed, StandIn};
 use crate::{Connection, Hub};
 
 // Keep the old task pollable even after cancellation, as if the executor had already started its last poll.
@@ -41,34 +41,6 @@ fn schedule(work: Work) -> std::io::Result<Scheduled> {
         return Err(std::io::Error::other("two drivers"));
     }
     Ok(Box::new(running))
-}
-
-pub(super) struct Current;
-
-impl Generation for Current {
-    fn current(&self) -> bool {
-        true
-    }
-
-    fn ended(&self) -> Task<'_, ()> {
-        Box::pin(std::future::pending())
-    }
-}
-
-pub(super) struct Feed(pub(super) flume::Receiver<Result<Delivery>>);
-
-impl Incoming for Feed {
-    fn generation(&self) -> Result<Arc<dyn Generation>> {
-        Ok(Arc::new(Current))
-    }
-
-    fn ready(&self) -> bool {
-        true
-    }
-
-    fn next(&mut self) -> Task<'_, Delivery> {
-        Box::pin(async { self.0.recv_async().await.unwrap_or(Err(Error::Disconnected)) })
-    }
 }
 
 struct Link {

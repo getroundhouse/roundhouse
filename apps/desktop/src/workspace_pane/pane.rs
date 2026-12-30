@@ -85,13 +85,6 @@ pub(super) struct Chat {
     pub(super) steps: client_ui::StepsTrayState,
 }
 
-/// Shown once client-core's copy of the records has it open.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Next {
-    Chat(ChatId, Option<client_ui::LinkedProposal>),
-    Terminal(TerminalId),
-}
-
 pub struct WorkspacePane {
     pub(super) level_preview: Option<gpui_kit::Task<()>>,
     pub(super) model_picker: Option<gpui_kit::Entity<client_ui::model_selection::Picker>>,
@@ -104,16 +97,14 @@ pub struct WorkspacePane {
     pub(super) attachment_links_unsupported: Option<Round>,
     pub(super) records: RecordsFeed,
     pub(super) shown: InWorkspace,
-    /// The chat or terminal to show next, only the last whose reply came, so one whose record comes after a newer
-    /// one's doesn't take the front from it.
-    pub(super) showing_next: Option<Next>,
+    /// The terminal to show once client-core's copy of the records has it, unless something newer comes to the front.
+    pub(super) showing_next: Option<TerminalId>,
     pub(super) reads: super::chat_reads::Reads,
     pub active: Option<ChatId>,
     pub(super) chat_scroll: gpui_kit::ScrollHandle,
     pub(super) chats: HashMap<ChatId, Chat>,
     pub(super) keeper: Drafts,
     pub(super) attached: Attachments,
-    pub(super) waiting: Option<Composed>,
     /// Whether a chat is being made, so a workspace with none joins the one on its way rather than making a second.
     pub(super) creating_chat: bool,
     /// Oldest first. Each is made once the one before it is, so they open in the order they were asked for.
@@ -184,7 +175,6 @@ impl WorkspacePane {
             chat_scroll: gpui_kit::ScrollHandle::new(),
             chats: HashMap::new(),
             attached: Attachments::default(),
-            waiting: None,
             creating_chat: false,
             chats_asked_for: VecDeque::new(),
             queue_scroll: gpui_kit::ScrollHandle::new(),
@@ -334,7 +324,9 @@ impl WorkspacePane {
         if now.terminals_loaded(&id) && changes.terminals(&id) {
             self.set_terminals(cx);
         }
-        self.show_next(cx);
+        if let Some(id) = self.showing_next.take() {
+            self.show_terminal(id, cx);
+        }
         self.sync_composer_state(&now);
         if changes.workspace_changes(&id) {
             self.take_changed_files(cx);

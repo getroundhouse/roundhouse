@@ -1,8 +1,11 @@
 use std::cmp::Reverse;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use client_core::SelectedChat;
+use client_core::chat_selection::{closed_between, next};
 use client_core::refusals::{couldnt, couldnt_call, edited};
+use client_ui::{EditorReads, follow_list};
 use gpui_kit::assets::IconName;
 use gpui_kit::{App, Context, Pixels, Task, WeakEntity, Window, px};
 use look::{Menu, NoteKind, Space};
@@ -33,7 +36,10 @@ pub(super) fn chats_menu(this: WeakEntity<ChatView>) -> impl Fn(Menu, &mut Windo
                 Some(_) | None => row,
             };
             menu = menu.row(row.on_choose(move |_, cx| {
-                let _ = this.update(cx, |chat, cx| chat.open_chat(&id, false, cx));
+                let _ = this.update(cx, |chat, cx| {
+                    chat.error = None;
+                    chat.open_chat(&id, false, cx);
+                });
             }));
         }
         menu = new_chat_rows(menu.separator(), &this, choices);
@@ -46,11 +52,11 @@ pub(super) fn chats_menu(this: WeakEntity<ChatView>) -> impl Fn(Menu, &mut Windo
         menu = menu.separator().label("Closed chats");
         let now_ms = look::now_ms(cx);
         for (chat, closed_at_ms) in closed {
-            let (this, id) = (this.clone(), chat.id.clone());
+            let (this, closing) = (this.clone(), (chat.id.clone(), chat.closed_at_ms));
             let ago = look::ago(closed_at_ms, now_ms);
             let row = look::menu_row(chat.label().to_string()).note(ago, NoteKind::Detail);
             menu = menu.row(row.on_choose(move |_, cx| {
-                let _ = this.update(cx, |chat, cx| chat.reopen(id.clone(), cx));
+                let _ = this.update(cx, |chat, cx| chat.reopen(closing.clone(), cx));
             }));
         }
         menu
@@ -89,97 +95,82 @@ fn why_it_needs_a_look(chat: &ChatRow) -> Option<&'static str> {
 #[derive(Default)]
 pub(super) struct Reads {
     list: Option<Arc<ChatList>>,
-    target: Option<ChatId>,
+    /// Whether the chat was opened from a link, which reopens a closed one.
+    linked: bool,
+    /// The closing the hub was asked to undo, which can still show after it says it has.
+    reopening: Option<(ChatId, Option<i64>)>,
     tabs: Option<Task<()>>,
     opening: Option<Task<()>>,
-    pub(super) selected: Option<(std::rc::Rc<client_ui::EditorReads>, Task<()>)>,
+    pub(super) selected: Option<Rc<EditorReads>>,
 }
 
 impl ChatView {
     pub(super) fn follow_chats(&mut self, cx: &mut Context<Self>) {
-        let watch = self.hub.chat_list(&self.workspace.id);
-        self.reads.tabs = Some(cx.spawn(async move |this, cx| {
-            loop {
-                let result = watch.fresh();
-                let updated = this.update(cx, |chat, cx| match result {
-                    Ok(Some(list)) => chat.set_chats(&list, cx),
-                    Ok(None) => {}
-                    Err(error) => {
-                        chat.reads.list = None;
-                        chat.say(&couldnt_call("list the chats", error), cx);
-                    }
-                });
-                if updated.is_err() || watch.changed().recv_async().await.is_err() {
-                    break;
-                }
-            }
+        self.reads.tabs = Some(follow_list(self.hub.chat_list(&self.workspace.id), cx, |chat, list, cx| match list {
+            Ok(Some(list)) => chat.set_chats(&list, cx),
+            Ok(None) => {}
+            Err(error) => chat.say(&couldnt_call("list the chats", error), cx),
         }));
     }
 
     fn set_chats(&mut self, list: &Arc<ChatList>, cx: &mut Context<Self>) {
-        let previous = self.reads.list.replace(list.clone());
+        let before = self.reads.list.replace(list.clone());
         cx.notify();
-        if let Some(id) = &self.reads.target {
-            let includes = |list: &ChatList| list.chats.iter().any(|s| &s.id == id && s.is_open());
-            // A link or creation reply may lead the list. Only a transition out of the list proves closure.
-            if includes(list) || !previous.as_deref().is_some_and(includes) {
-                return;
-            }
-            self.reads.selected = None;
-            self.reads.target = None;
-        }
-        if let Some(chat) = list.last_worked_in() {
-            self.open_chat(&chat.id, false, cx);
+        let closed = closed_between(before.as_deref(), list);
+        if self.reads.selected.as_ref().is_some_and(|reads| !closed.contains(reads.id())) {
+            self.chat_changed(cx);
         } else {
-            self.ensure_chat(cx);
+            self.open_another(None, cx);
         }
     }
 
-    pub(super) fn open_chat(&mut self, id: &ChatId, mut linked: bool, cx: &mut Context<Self>) {
-        if self.reads.target.as_ref() == Some(id) {
+    /// The phone has no tabs, so it goes to the chat last worked in.
+    fn open_another(&mut self, gone: Option<&ChatId>, cx: &mut Context<Self>) {
+        self.reads.selected = None;
+        let Some(list) = &self.reads.list else { return };
+        match next(gone, None, list) {
+            Some(id) => self.open_chat(&id, false, cx),
+            None => self.ensure_chat(cx),
+        }
+    }
+
+    pub(super) fn open_chat(&mut self, id: &ChatId, linked: bool, cx: &mut Context<Self>) {
+        if self.reads.selected.as_ref().is_some_and(|reads| reads.id() == id) {
             return;
         }
-        self.error = None;
-        self.reads.target = Some(id.clone());
-        let watch = std::rc::Rc::new(client_ui::EditorReads::new(&self.hub, &self.workspace.id, id));
-        let id = id.clone();
-        self.reads.selected = Some((
-            watch.clone(),
-            cx.spawn(async move |this, cx| {
-                loop {
-                    let updated = this.update(cx, |chat, cx| {
-                        if !chat
-                            .reads
-                            .selected
-                            .as_ref()
-                            .is_some_and(|(selected, _)| std::rc::Rc::ptr_eq(selected, &watch))
-                        {
-                            return;
-                        }
-                        match watch.selected() {
-                            Ok(Some(selected)) => {
-                                if selected.is_open() {
-                                    chat.set_chat(selected.clone(), cx);
-                                    match watch.composer(&selected) {
-                                        Ok(Some(draft)) => chat.received_draft(&draft, cx),
-                                        Ok(None) => {}
-                                        Err(error) => chat.say(&couldnt_call("load the draft", error), cx),
-                                    }
-                                } else if linked {
-                                    chat.reopen(id.clone(), cx);
-                                }
-                                linked = false;
-                            }
-                            Ok(None) => {}
-                            Err(error) => chat.say(&couldnt_call("open the chat", error), cx),
-                        }
-                    });
-                    if updated.is_err() || watch.changed().await.is_err() {
-                        break;
-                    }
+        self.reads.linked = linked;
+        self.reads.selected = Some(EditorReads::follow(&self.hub, &self.workspace.id, id, cx, Self::chat_changed));
+    }
+
+    fn chat_changed(&mut self, cx: &mut Context<Self>) {
+        let Some(reads) = self.reads.selected.clone() else { return };
+        match reads.selected() {
+            Ok(None) => {}
+            Ok(Some(selected)) if selected.is_open() => {
+                self.reads.linked = false;
+                self.set_chat(selected.clone(), cx);
+                match reads.composer(&selected) {
+                    Ok(Some(draft)) => self.received_draft(&draft, cx),
+                    Ok(None) => {}
+                    Err(error) => self.say(&couldnt_call("load the draft", error), cx),
                 }
-            }),
-        ));
+            }
+            Ok(Some(selected)) => {
+                let closing = (selected.meta.id.clone(), selected.meta.closed_at_ms);
+                if std::mem::take(&mut self.reads.linked) {
+                    self.reopen(closing, cx);
+                } else if self.reads.reopening != Some(closing) {
+                    self.open_another(Some(reads.id()), cx);
+                }
+            }
+            Err(rrpc::Error::Expired) => {
+                if std::mem::take(&mut self.reads.linked) {
+                    self.say(&couldnt_call("open the chat", rrpc::Error::Expired), cx);
+                }
+                self.open_another(Some(reads.id()), cx);
+            }
+            Err(error) => self.say(&couldnt_call("open the chat", error), cx),
+        }
     }
 
     fn set_chat(&mut self, chat: Arc<SelectedChat>, cx: &mut Context<Self>) {
@@ -215,7 +206,9 @@ impl ChatView {
         self.open_after(self.hub.create_chat(request), "start a chat", cx);
     }
 
-    pub(super) fn reopen(&mut self, id: ChatId, cx: &mut Context<Self>) {
+    fn reopen(&mut self, closing: (ChatId, Option<i64>), cx: &mut Context<Self>) {
+        let id = closing.0.clone();
+        self.reads.reopening = Some(closing);
         let reopening = self.hub.send(|api: ChatsClient| api.reopen(id.clone()));
         self.open_after(async move { edited(reopening.await).map(|()| id) }, "reopen the chat", cx);
     }
@@ -231,8 +224,15 @@ impl ChatView {
             let _ = this.update(cx, |chat, cx| {
                 chat.reads.opening = None;
                 match result {
-                    Ok(id) => chat.open_chat(&id, false, cx),
-                    Err(e) => chat.say(&couldnt(action, &e), cx),
+                    Ok(id) => {
+                        chat.error = None;
+                        chat.open_chat(&id, false, cx);
+                    }
+                    Err(e) => {
+                        chat.reads.reopening = None;
+                        chat.chat_changed(cx);
+                        chat.say(&couldnt(action, &e), cx);
+                    }
                 }
             });
         }));

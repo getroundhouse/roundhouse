@@ -17,11 +17,12 @@ use crate::chrome::TAPPED;
 
 impl ChatView {
     fn waiting_to_send(&self) -> bool {
-        self.shown.as_ref().is_none_or(|shown| {
-            shown.draft.is_none()
-                || self.settings.get(&shown.chat.id).is_some_and(|edits| edits.waiting(&shown.chat.controls))
-                || shown.picking_photos.is_some()
-        }) || self.kept.restoring()
+        !self.draft_ready()
+            || self.shown.as_ref().is_none_or(|shown| {
+                self.settings.get(&shown.chat.id).is_some_and(|edits| edits.waiting(&shown.chat.controls))
+                    || shown.picking_photos.is_some()
+            })
+            || self.kept.restoring()
     }
 
     pub(super) fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -16,16 +16,9 @@ impl AppView {
 
     pub(super) fn follow_workers(hub: &Hub, cx: &mut Context<Self>) -> Task<()> {
         let status = ListWatch::new(hub.client::<HubClient>().status());
-        cx.spawn(async move |this, cx| {
-            loop {
-                if let Ok(Some(current)) = status.fresh()
-                    && this.update(cx, |_, cx| Self::keep_workers_of(&current.reading, cx)).is_err()
-                {
-                    break;
-                }
-                if status.changed().recv_async().await.is_err() {
-                    break;
-                }
+        client_ui::follow_list(status, cx, |_, status, cx| {
+            if let Ok(Some(current)) = status {
+                Self::keep_workers_of(&current.reading, cx);
             }
         })
     }

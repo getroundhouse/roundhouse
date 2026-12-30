@@ -15,6 +15,7 @@ use protocol::client::{
 };
 use protocol::frame;
 
+pub use crate::stand_in_feed::Feed;
 use crate::{
     Connection, Introduction, PipeClose, PipeEnd, PipeWriter, Scheduled, Work, pipe as client_pipe, pipe_dialed_as,
 };

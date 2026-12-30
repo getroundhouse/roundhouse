@@ -2,7 +2,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use client_core::SelectedChat;
-use client_ui::{FollowedModels, SubscriptionHandle};
+use client_core::chat_selection::closed_between;
+use client_core::refusals::couldnt_call;
+use client_ui::{EditorReads, FollowedModels, SubscriptionHandle, follow_list};
 use gpui_kit::{Context, Task};
 use protocol::client::account_limits::{AccountLimitsClient, Heard};
 use protocol::client::chat_controls::ChatControlState;
@@ -20,19 +22,20 @@ pub(super) struct Reads {
     pub(super) list: Option<Arc<ChatList>>,
     pub(super) open: Option<Arc<SelectedChat>>,
     pub(super) link: Option<Link>,
+    /// The closing the hub was asked to undo, which can still show after it says it has.
+    pub(super) reopening: Option<(ChatId, Option<i64>)>,
 
     pub(super) queue: Option<super::queue::Following>,
     pub(super) draft_ready: bool,
     pub(super) tabs: Option<Tabs>,
-    pub(super) selected: Option<(Rc<client_ui::EditorReads>, Task<()>)>,
+    pub(super) selected: Option<Rc<EditorReads>>,
     pub(super) decision: Option<(client_core::ListWatch<protocol::client::chat_drafts::KeptDecision>, Task<()>)>,
 }
 
 pub(super) struct Tabs {
     pub(super) models: FollowedModels,
     pub(super) limits: SubscriptionHandle<Heard>,
-    chats: client_core::ListWatch<ChatList>,
-    _changes: Task<()>,
+    _chats: Task<()>,
 }
 
 impl Reads {
@@ -90,112 +93,84 @@ impl WorkspacePane {
         if self.reads.selected.is_none()
             && let Some(id) = self.active.clone()
         {
-            self.follow_chat(&id, cx);
+            let workspace = &self.workspace().id;
+            self.reads.selected = Some(EditorReads::follow(&self.linked, workspace, &id, cx, Self::chat_changed));
         }
         self.sync_queue(cx);
     }
 
     fn follow_chats(&mut self, cx: &mut Context<Self>) {
         let chats = self.linked.chat_list(&self.workspace().id);
-        let changed = chats.changed().clone();
-        let follow = cx.spawn(async move |this, cx| {
-            loop {
-                let updated = this.update(cx, |pane, cx| {
-                    let Some(tabs) = &pane.reads.tabs else { return };
-                    match tabs.chats.fresh() {
-                        Ok(Some(list)) => pane.set_chats(list, cx),
-                        Ok(None) => {}
-                        Err(error) => {
-                            cx.emit(PaneEvent::Error(client_core::refusals::couldnt_call("list the chats", error)));
-                            cx.notify();
-                        }
-                    }
-                });
-                if updated.is_err() || changed.recv_async().await.is_err() {
-                    break;
-                }
-            }
-        });
         self.reads.tabs = Some(Tabs {
             models: FollowedModels::new(&self.linked, cx),
             limits: SubscriptionHandle::new(self.linked.client::<AccountLimitsClient>().heard(), cx),
-            chats,
-            _changes: follow,
+            _chats: follow_list(chats, cx, |pane, list, cx| match list {
+                Ok(Some(list)) => pane.set_chats(&list, cx),
+                Ok(None) => {}
+                Err(error) => {
+                    cx.emit(PaneEvent::Error(couldnt_call("list the chats", error)));
+                    cx.notify();
+                }
+            }),
         });
     }
 
-    fn set_chats(&mut self, list: Arc<ChatList>, cx: &mut Context<Self>) {
-        let was_open: Vec<_> = self.open_chats().map(|s| s.id.clone()).collect();
+    fn set_chats(&mut self, list: &Arc<ChatList>, cx: &mut Context<Self>) {
         // A file tab can outlive the transcript reader. Every chat here uses the same worktree.
         let changed =
             list.chats.iter().any(|row| self.row(&row.id).is_some_and(|previous| row.reply_seq > previous.reply_seq));
-        self.reads.list = Some(list);
+        let before = self.reads.list.replace(list.clone());
         if changed {
             self.turn_ended(cx);
         }
-        self.show_next(cx);
-        self.keep_active_valid(&was_open, cx);
-        self.keep_subagent_tab_valid(cx);
-        self.keep_proposal_tab_valid(cx);
+        self.leave_closed(&closed_between(before.as_deref(), list), before.as_deref(), cx);
         self.wind_cache_clock(cx);
         cx.notify();
     }
 
-    /// Switching drops the previous task. A link can open the chat before the tabs arrive.
-    fn follow_chat(&mut self, id: &ChatId, cx: &mut Context<Self>) {
-        let watch = Rc::new(client_ui::EditorReads::new(&self.linked, &self.workspace().id, id));
-        let id = id.clone();
-        self.reads.selected = Some((
-            watch.clone(),
-            cx.spawn(async move |this, cx| {
-                loop {
-                    let updated = this.update(cx, |pane, cx| {
-                        if !pane.reads.selected.as_ref().is_some_and(|(selected, _)| Rc::ptr_eq(selected, &watch)) {
-                            return;
-                        }
-                        match watch.selected() {
-                            Ok(Some(chat)) => {
-                                if !pane.reads.open.as_ref().is_some_and(|old| Arc::ptr_eq(old, &chat)) {
-                                    pane.set_chat(&chat, cx);
-                                }
-                                if let Err(error) = watch.composer(&chat) {
-                                    cx.emit(PaneEvent::Error(client_core::refusals::couldnt_call(
-                                        "load the draft",
-                                        error,
-                                    )));
-                                } else {
-                                    pane.take_drafts_from_elsewhere(cx);
-                                }
-                            }
-                            Ok(None) => {}
-                            Err(error) => {
-                                pane.reads.clear_editor();
-                                if pane.reads.link.take().is_some() && pane.row(&id).is_none() {
-                                    pane.active = None;
-                                    pane.reads.clear_selection();
-                                    pane.keep_active_valid(&[], cx);
-                                }
-                                cx.emit(PaneEvent::Error(client_core::refusals::couldnt_call("open the chat", error)));
-                                cx.notify();
-                            }
-                        }
-                    });
-                    if updated.is_err() || watch.changed().await.is_err() {
-                        break;
-                    }
+    pub(super) fn chat_changed(&mut self, cx: &mut Context<Self>) {
+        let Some(reads) = self.reads.selected.clone() else { return };
+        match reads.selected() {
+            Ok(None) => {}
+            Ok(Some(chat)) if chat.is_open() => {
+                if !self.reads.open.as_ref().is_some_and(|old| Arc::ptr_eq(old, &chat)) {
+                    self.set_chat(&chat, cx);
                 }
-            }),
-        ));
+                match reads.composer(&chat) {
+                    Ok(_) => self.take_drafts_from_elsewhere(cx),
+                    Err(error) => cx.emit(PaneEvent::Error(couldnt_call("load the draft", error))),
+                }
+            }
+            Ok(Some(chat)) => {
+                let closing = (chat.meta.id.clone(), chat.meta.closed_at_ms);
+                if let Some(Link { proposal }) = self.reads.link.take() {
+                    self.reopen_chat(closing, proposal, cx);
+                } else if self.reads.reopening != Some(closing) {
+                    self.leave_chat(reads.id(), cx);
+                }
+            }
+            Err(rrpc::Error::Expired) => {
+                if self.reads.link.is_some() {
+                    cx.emit(PaneEvent::Error(couldnt_call("open the chat", rrpc::Error::Expired)));
+                }
+                self.leave_chat(reads.id(), cx);
+            }
+            Err(error) => {
+                self.reads.clear_editor();
+                cx.emit(PaneEvent::Error(couldnt_call("open the chat", error)));
+                cx.notify();
+            }
+        }
+    }
+
+    /// The list can still have it.
+    fn leave_chat(&mut self, id: &ChatId, cx: &mut Context<Self>) {
+        let list = self.reads.list.clone();
+        self.leave_closed(std::slice::from_ref(id), list.as_deref(), cx);
     }
 
     fn set_chat(&mut self, chat: &Arc<SelectedChat>, cx: &mut Context<Self>) {
         let link = self.reads.link.take();
-        if !chat.is_open() {
-            if let Some(Link { proposal }) = link {
-                self.reopen_chat_at(chat.id.clone(), proposal, cx);
-            }
-            return;
-        }
         let first = self.reads.open.is_none();
         self.reads.open = Some(chat.clone());
         let new_view = self.transcript().is_none();

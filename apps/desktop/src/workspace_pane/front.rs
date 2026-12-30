@@ -1,7 +1,7 @@
 use gpui_kit::base::TextSelection;
 use gpui_kit::{Context, Window};
 
-use super::{Next, Opened, PaneEvent, Showing, WorkspacePane};
+use super::{Opened, PaneEvent, Showing, WorkspacePane};
 use crate::all_files::AllFiles;
 use crate::file_diff::FileDiff;
 
@@ -107,19 +107,6 @@ impl WorkspacePane {
                 Some(terminal) => terminal.update(cx, |t, cx| t.copy_selection(cx)),
                 None => cx.propagate(),
             },
-        }
-    }
-
-    pub(super) fn show_next(&mut self, cx: &mut Context<Self>) {
-        let ready = match &self.showing_next {
-            Some(Next::Chat(id, ..)) => self.open_chats().any(|s| &s.id == id),
-            Some(Next::Terminal(id)) => self.shown.terminals().iter().any(|open| &open.id == id),
-            None => false,
-        };
-        match self.showing_next.take_if(|_| ready) {
-            Some(Next::Chat(id, proposal)) => self.activate_at(id, proposal, cx),
-            Some(Next::Terminal(id)) => self.show_terminal(id, cx),
-            None => {}
         }
     }
 }

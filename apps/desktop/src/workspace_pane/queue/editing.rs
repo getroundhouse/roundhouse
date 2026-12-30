@@ -32,7 +32,7 @@ impl WorkspacePane {
             let queued = queueing.recv().await;
             let _ = this.update(cx, |t, cx| {
                 if let Err(NotTaken { error, prompt }) = queued {
-                    t.give_back(Some(&chat_id), prompt, cx);
+                    t.give_back(&chat_id, prompt, cx);
                     cx.emit(PaneEvent::Error(error.couldnt("queue that")));
                 }
                 cx.notify();

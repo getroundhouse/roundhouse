@@ -5,6 +5,7 @@ use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Context, TestAppContext, Window};
 use protocol::attachment::{Attachment, MediaType};
+use protocol::client::chats::ChatsClient;
 use protocol::event::EventBody;
 use protocol::model::{ChatId, DraftToKeep};
 use protocol::prompt::Prompt;
@@ -279,4 +280,31 @@ fn a_change_made_elsewhere_while_something_from_here_is_on_its_way_shows_once_it
     hub.wire().held_replies.let_go();
 
     ui.wait("what was typed elsewhere", |ui| ui.composer_text() == "typed elsewhere");
+}
+
+#[gpui_kit::test]
+fn a_draft_goes_with_its_chat_even_when_that_is_deleted_before_the_first_list(cx: &mut TestAppContext) {
+    let hub = TestHub::new();
+    let workspace = hub.workspace(&hub.project("signals"), "ledger");
+    let [linked, listed] = ["for the linked chat", "for the listed chat"].map(|text| {
+        let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
+        hub.set_draft(&chat, DraftToKeep { text: text.into(), ..DraftToKeep::default() });
+        chat
+    });
+    let list = hub.wire().hold_seven_requests("Chats.list");
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the workspace", |ui| ui.pane().is_some());
+    let pane = ui.pane().unwrap();
+    ui.cx.update_entity(&pane, |p, cx| p.go_to_chat(linked.clone(), None, cx));
+    ui.wait("the linked chat's draft", |ui| ui.composer_text() == "for the linked chat" && ui.on("send"));
+
+    let other = hub.connect("phone").unwrap();
+    other.send(|api: ChatsClient| api.close(linked)).wait().unwrap().unwrap();
+    ui.wait("the chat to go", |ui| ui.cx.read_entity(&pane, |p, _| p.active.is_none()));
+    assert_eq!(ui.composer_text(), "");
+    list.let_go();
+    ui.wait("the other chat's draft", |ui| !ui.composer_text().is_empty() && ui.on("send"));
+    ui.wait_for_hub_work();
+    assert_eq!(ui.composer_text(), "for the listed chat");
+    assert_eq!(kept(&other, &listed), "for the listed chat");
 }

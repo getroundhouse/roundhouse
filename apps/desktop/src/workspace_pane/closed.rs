@@ -61,10 +61,10 @@ impl WorkspacePane {
             let now_ms = look::now_ms(cx);
             menu = menu.width(MENU_WIDTH);
             for chat in &closed {
-                let (this, id) = (this.clone(), chat.id.clone());
+                let (this, closing) = (this.clone(), (chat.id.clone(), Some(chat.closed_at_ms)));
                 let row = row(chat.title.clone(), look::ago(chat.closed_at_ms, now_ms));
                 menu = menu.row(row.on_choose(move |_, cx| {
-                    let _ = this.update(cx, |t, cx| t.reopen_chat(id.clone(), cx));
+                    let _ = this.update(cx, |t, cx| t.reopen_chat(closing.clone(), None, cx));
                 }));
             }
             menu

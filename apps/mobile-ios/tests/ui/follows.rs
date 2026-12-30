@@ -1,6 +1,8 @@
 #![cfg(test)]
 
 use gpui_kit::TestAppContext;
+use protocol::client::chats::ChatRefusal;
+use protocol::model::Title;
 use test_hub::{TestHub, Turn};
 
 use crate::support::{Phone, a_workspace};
@@ -32,28 +34,39 @@ fn the_extra_count_opens_the_follows_on_a_phone_and_a_chip_opens_its_pr(cx: &mut
 }
 
 #[gpui_kit::test]
-fn workspace_start_news_opens_the_receiving_chat_on_a_phone(cx: &mut TestAppContext) {
-    let hub = TestHub::scripted();
-    let source = a_workspace(&hub);
-    let (_, receiver) = test_hub::starts::delivered(&hub, &source.id);
-    let workspace = hub.meta(&receiver).workspace_id;
-    hub.chat(&workspace, Turn::Idle, vec![]);
-    let mut phone = Phone::open_on(cx, &hub);
-    phone.open_chat(&source);
-    let link = "news-subject/prompt/follow:parser:1";
-    phone.wait("the prompt’s destination", |phone| phone.has(link));
-    phone.tap(link);
-    phone.wait("the receiving chat", |phone| phone.chat_shown().as_ref() == Some(&receiver));
-}
-
-#[gpui_kit::test]
-fn a_workspace_start_whose_chat_was_closed_can_reopen_it_on_a_phone(cx: &mut TestAppContext) {
+fn a_closed_chat_opens_from_its_link_even_after_a_refusal_and_a_second_close(cx: &mut TestAppContext) {
+    const REOPEN: &str = "Chats.reopen";
     let hub = TestHub::scripted();
     let source = a_workspace(&hub);
     let (_, receiver) = test_hub::starts::closed(&hub, &source.id);
+    hub.set_title(&receiver, Title::tidied("Fix the parser"));
+    let other = hub.chat(&hub.meta(&receiver).workspace_id, Turn::Idle, vec![]);
     let mut phone = Phone::open_on(cx, &hub);
     phone.open_chat(&source);
+    let refused = Err::<(), _>(ChatRefusal::Conflict("its agent is still stopping".into()));
+    let refusal = hub.wire().hold_seven_replies(REOPEN, refused);
     let link = "news-subject/prompt/follow:parser:1";
+    phone.wait("the closed chat’s chip", |phone| phone.has(link));
+    phone.tap(link);
+    phone.wait("the request", |_| refusal.held() == 1);
+    refusal.let_go();
+    phone.wait("the other chat, once it can't reopen", |phone| phone.chat_shown().as_ref() == Some(&other));
+    phone.wait("why", |phone| phone.chat_says().is_some_and(|said| said.starts_with("Couldn't reopen the chat")));
+
+    let reply = hub.wire().hold_seven_replies(REOPEN, Ok::<(), ChatRefusal>(()));
+    phone.tap("chats");
+    phone.tap("Fix the parser");
+    phone.wait("the retry", |_| reply.held() == 1);
+    reply.let_go();
+    // The reply can come before the news, so the chat still says it's closed.
+    phone.wait("the chat asked for", |phone| !phone.send_enabled());
+    hub.close(&receiver, 0);
+    phone.wait("the other chat, once it has closed again", Phone::send_enabled);
+    assert_eq!(phone.chat_shown().as_ref(), Some(&other));
+    assert_eq!(hub.asked().count(REOPEN), 2);
+
+    phone.tap("back");
+    phone.open_chat(&source);
     phone.wait("the closed chat’s chip", |phone| phone.has(link));
     phone.tap(link);
     phone.wait("the reopened chat", |phone| phone.chat_shown().as_ref() == Some(&receiver));

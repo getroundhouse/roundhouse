@@ -150,13 +150,6 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    pub(super) fn keep_proposal_tab_valid(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.proposals.tab_chat() else { return };
-        if !self.open_chats().any(|s| &s.id == id) {
-            self.close_proposal_tab(cx);
-        }
-    }
-
     /// Opens the tab by itself for the newest the pane hasn't seen.
     pub(super) fn pass_on_proposals(&mut self, changes: &Changes<'_>, cx: &mut Context<Self>) {
         let mut unseen: Option<Arc<Proposal>> = None;

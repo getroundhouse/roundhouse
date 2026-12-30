@@ -6,6 +6,7 @@
 
 pub mod add_project;
 pub mod calls;
+pub mod chat_selection;
 pub mod chat_settings;
 pub mod chat_waits;
 pub mod conversation;
@@ -48,6 +49,8 @@ mod drafts;
 mod hub;
 mod new_chat;
 mod sending;
+#[cfg(any(test, feature = "testing"))]
+mod stand_in_feed;
 #[cfg(any(test, feature = "testing"))]
 pub mod stand_in_hub;
 
