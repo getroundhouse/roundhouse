@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) fn format(chosen: &BTreeMap<String, BTreeSet<String>>) -> String {
+pub(super) fn format(chosen: &BTreeMap<String, BTreeSet<String>>) -> String {
     let terms: Vec<String> = chosen
         .iter()
         .filter_map(|(binary, modules)| {

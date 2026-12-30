@@ -8,19 +8,25 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use cargo_metadata::{Package, TargetKind as CargoKind};
 
-use crate::cfg::{self, FileDifference};
+use super::cfg::{self, FileDifference};
 
 /// Desktop UI tests use the Mac's GPUI backend. Agent contract tests run each harness's Mac build.
 const WHOLE: &[&str] = &["desktop::ui", "agents-managed::contracts"];
 
+pub(crate) fn filterset(packages: &[Package]) -> Result<String> {
+    let tests = select(&targets_from(packages))?;
+    // The galleries' approved images differ on the Mac VM.
+    Ok(format!("({}) & not test(/^gallery::/)", super::filter::format(&tests)))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TargetKind {
+enum TargetKind {
     Lib,
     Bin,
     Test,
 }
 
-pub(crate) struct TargetInfo {
+struct TargetInfo {
     binary_id: String,
     kind: TargetKind,
     src_path: PathBuf,
@@ -39,7 +45,7 @@ impl TargetInfo {
     }
 }
 
-pub(crate) fn targets_from(packages: &[Package]) -> Vec<TargetInfo> {
+fn targets_from(packages: &[Package]) -> Vec<TargetInfo> {
     let mut targets = Vec::new();
     for package in packages {
         for target in &package.targets {
@@ -64,7 +70,7 @@ pub(crate) fn targets_from(packages: &[Package]) -> Vec<TargetInfo> {
 }
 
 /// For each nextest binary ID, the module paths whose tests run on a Mac, where `""` means every test in the binary.
-pub(crate) fn select(targets: &[TargetInfo]) -> Result<BTreeMap<String, BTreeSet<String>>> {
+fn select(targets: &[TargetInfo]) -> Result<BTreeMap<String, BTreeSet<String>>> {
     let roots: HashSet<&Path> = targets.iter().map(|target| target.src_path.as_path()).collect();
     let mut chosen: BTreeMap<String, BTreeSet<String>> =
         WHOLE.iter().map(|binary| ((*binary).to_string(), BTreeSet::from([String::new()]))).collect();

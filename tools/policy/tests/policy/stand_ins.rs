@@ -9,9 +9,13 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use super::rust_standards::{add_rust_files, covered_crates};
 use super::workspace::workspace;
 
-/// Only the iOS and release build tools and policy's read-only Cargo queries may spawn `cargo`.
-const ALLOWED_CARGO_SPAWNERS: &[&str] =
-    &["tools/iphone/src/cargo.rs", "tools/policy/tests/policy/workspace.rs", "tools/publish/src/build.rs"];
+/// Only CI's test runner, the iOS and release build tools and policy's read-only queries may spawn `cargo`.
+const ALLOWED_CARGO_SPAWNERS: &[&str] = &[
+    "tools/ci-tests/src/run.rs",
+    "tools/iphone/src/cargo.rs",
+    "tools/policy/tests/policy/workspace.rs",
+    "tools/publish/src/build.rs",
+];
 
 /// Finds `Command::new(env!("CARGO"))` and `Command::new("cargo")` in a file's tokens, ignoring comments and strings.
 fn spawns_cargo(code: TokenStream) -> bool {

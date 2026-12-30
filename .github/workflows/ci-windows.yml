@@ -6,6 +6,13 @@ on:
       sha:
         type: string
         required: true
+      repetitions:
+        description: Number of passes for a manual stress run
+        type: number
+        default: 0
+      filter:
+        description: Nextest filter for a stress run
+        type: string
 
 permissions:
   contents: read
@@ -15,12 +22,12 @@ env:
 
 jobs:
   lint-and-test:
-    name: win-amd64 · Lint and test
+    name: win-amd64 · ${{ inputs.repetitions && 'Stress tests' || 'Lint and test' }}
     permissions:
       contents: read
       id-token: write
     runs-on: homelab=${{ github.run_id }}/os=windows/arch=amd64/cpu=4/ram=8/sticky=cargo:100gb
-    timeout-minutes: 60
+    timeout-minutes: ${{ inputs.repetitions && 150 || 60 }}
     env:
       CARGO_INCREMENTAL: "1"
     defaults:
@@ -35,27 +42,26 @@ jobs:
         uses: ./.github/actions/homelab-rust
         with:
           extra-caches: zig
+      - name: Set up nextest
+        uses: ./.github/actions/nextest
       # Some test targets only build on Unix, so Clippy checks the regular targets.
       - name: Lint the workspace
+        if: inputs.repetitions == 0
         run: cargo clippy --workspace --locked -- -D warnings
-      - name: Test Windows packages
-        run: cargo test --locked -p device-key -p process -p private-files -p protocol -p terminal-state -p video -p libvpx-build
       - name: Prepare agent harnesses
         run: cargo run --locked -p agents-managed --example agents_for_tests
-      - name: Test agent contracts
-        run: cargo test --locked -p agents-managed --test contracts
       - name: Prepare and start Chrome for Testing
         run: cargo run --locked -p browser --example chrome_for_tests
-      # Each test can start Chrome. Running four at once has caused timeouts.
-      - name: Test the browser
-        run: cargo test --locked -p browser -- --test-threads=2
-      - name: Test the daemon
-        run: >-
-          cargo test --locked -p daemon --test e2e --
-          dialing:: carrying_on:: disconnected:: dropped:: misbehaving_worker:: worker_state:: environment::a_setup_script_on_windows_runs_in_gits_bash
+      - name: Run workspace tests
+        env:
+          REPETITIONS: ${{ inputs.repetitions || 1 }}
+          FILTER: ${{ inputs.filter }}
+        run: cargo run --locked -p ci-tests -- run windows --repetitions "$REPETITIONS" --filter="$FILTER"
       - name: Build the CLI, hub and worker
+        if: inputs.repetitions == 0
         run: cargo build --locked -p daemon -p worker-app -p cli --bins
       - name: Run the CLI and a hub it starts
+        if: inputs.repetitions == 0
         id: smoke
         timeout-minutes: 5
         run: tools/ci/windows-smoke.sh "$RUNNER_TEMP/smoke"
