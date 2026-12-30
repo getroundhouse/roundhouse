@@ -11,7 +11,7 @@ use super::super::chats::capture;
 use super::super::events::insert_scheduled;
 use super::super::operations::Saved;
 use super::super::sent::{note_active, queued_by_the_person};
-use super::super::{OneValue, Store, StoreError, lock, seq_column};
+use super::super::{Fact, OneValue, Store, StoreError, lock, seq_column};
 use super::commit::Commit;
 use super::logged::receipt;
 use super::rows::{append_prompt, archive_undecided, read_schedule, save_changes};
@@ -69,6 +69,7 @@ impl Store {
         files: &[Attachment],
         follower: Option<&ChatId>,
     ) -> Result<Saved, StoreError> {
+        let following = follower.map(|caller| self.chat_workspace(caller)).transpose()?;
         let saved = chat.change(self, |tx, id, now, saved| {
             if submitted_on(tx, id, &message.id)?.is_none() {
                 for file in files {
@@ -84,8 +85,8 @@ impl Store {
             tx.receipt(receipt.clone());
             Ok::<_, StoreError>(receipt)
         })?;
-        if let Some(caller) = follower {
-            self.background_changed(caller);
+        if let (Some(caller), Some(workspace)) = (follower, following) {
+            self.chat_changed(caller, &workspace, &[Fact::Follows]);
         }
         Ok(saved)
     }
@@ -110,7 +111,7 @@ pub(in crate::store) fn submit_on(
     {
         insert_scheduled(&commit, chat, now, None, &event, None)?;
     }
-    save_changes(tx, chat, before, &saved)?;
+    save_changes(&commit, chat, before, &saved)?;
     Ok(())
 }
 
@@ -155,9 +156,7 @@ pub(in crate::store) fn submit_in(
         send(tx, chat, now, saved, &mut record)?;
     }
     append_prompt(tx, chat, &record)?;
-    if record.disposition == Disposition::Queued {
-        tx.queue_changed.set(true);
-    }
+    tx.changed(if record.disposition == Disposition::Queued { Fact::Queue } else { Fact::Work });
     let at = record.logged;
     saved.queue.push(record);
     Ok(Submitted { at, again: false })

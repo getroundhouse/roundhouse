@@ -125,25 +125,26 @@ fn an_edit_keeps_the_prompts_place_files_and_settings_from_when_it_was_queued() 
 
 #[test]
 fn only_changes_to_the_saved_queue_wake_its_readers() {
-    let mut chat = Chat::new();
-    let mut queue = chat.store.watch_queue(&id());
-    let background = chat.store.watch_background(&id());
-    chat.queue("a");
-    assert!(queue.has_changed().unwrap());
-    queue.borrow_and_update();
-    assert_eq!(chat.edit("a", 0, "changed", desktop()).unwrap(), 1);
-    assert!(queue.has_changed().unwrap());
-    queue.borrow_and_update();
-    assert_eq!(chat.edit("a", 0, "changed", desktop()).unwrap(), 1);
-    assert_eq!(refused(chat.edit("a", 0, "stale", desktop())), Refusal::EditConflict);
-    assert!(!queue.has_changed().unwrap());
-    chat.send_now("a").unwrap();
-    assert!(queue.has_changed().unwrap());
-    chat.queue("b");
-    queue.borrow_and_update();
-    chat.remove("b", &PromptFrom::Person).unwrap();
-    assert!(queue.has_changed().unwrap());
-    assert!(!background.has_changed().unwrap());
+    let Chat { store, _dir, .. } = Chat::new();
+    let edit = |text: &str| PromptEdit { id: "a".into(), revision: 0, text: text.into(), editor: desktop() };
+    let queue = ["controls", "queue"];
+    store.sends("s", &later("a"));
+    for views in [&queue[..], &[]] {
+        let woken = store.watches("s");
+        store.plays("s", |chat| store.edit_prompt(chat, edit("changed"), |_, _| None));
+        assert_eq!(woken(), views);
+    }
+    let woken = store.watches("s");
+    let stale = store.edit_prompt(&mut Schedule::new(id()), edit("stale"), |_, _| None);
+    assert_eq!(refused(stale), Refusal::EditConflict);
+    assert!(woken().is_empty());
+    store.sends("s", &later("b"));
+    let woken = store.watches("s");
+    store.plays("s", |chat| store.withdraw_prompt(chat, &"b".into(), &PromptFrom::Person));
+    assert_eq!(woken(), queue);
+    let woken = store.watches("s");
+    store.plays("s", |chat| store.send_prompt_now(chat, &"a".into()));
+    woken();
 }
 
 #[test]

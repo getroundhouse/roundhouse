@@ -10,7 +10,7 @@ use super::kept::{Change, Changed, Said, Step, Table};
 use super::kinds::{ChatKey, GoesWith, Kind};
 use super::tables::Gone;
 use crate::hub::Hub;
-use crate::store::{Record, Store};
+use crate::store::{Fact, Record, Store, WorkspaceFact};
 
 /// Hold across a related record change so readers see both at the same boundary.
 pub(crate) struct Changing<'a> {
@@ -359,7 +359,7 @@ impl Hub {
         if let Some(super::subjects::GoesWith::Chat(chat)) = K::goes_with(of)
             && matches!(K::key(of), Some(protocol::model::ObservationKey::ChatCache { .. }))
         {
-            self.store.chats_changed(&chat.workspace_id);
+            self.chat_changed(chat, &[Fact::Expiration]);
         }
         if let Some(notice) = notice {
             self.tell_of_observation(notice);
@@ -370,7 +370,7 @@ impl Hub {
         use protocol::model::ObservationKey::{WorkspaceLines, WorkspacePullRequest};
 
         if let WorkspaceLines { workspace_id } | WorkspacePullRequest { workspace_id } = notice.key() {
-            self.store.workspace_observations_changed(&workspace_id);
+            self.store.workspace_changed(&workspace_id, WorkspaceFact::Observed);
         }
         self.notify(notice.into());
     }

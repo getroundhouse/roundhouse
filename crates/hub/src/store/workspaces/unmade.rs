@@ -7,7 +7,7 @@ use rusqlite::params;
 use super::super::follows::Judged;
 use super::super::instances::InstanceStage;
 use super::super::starts::{cut_off_on, not_made_on};
-use super::super::{Columns, Store, StoreError, current_rev, lock, text_of};
+use super::super::{Columns, Store, StoreError, WorkspaceFact, current_rev, lock, text_of};
 use super::workspace_rows::{WorkspaceColumns, workspace_from_row, workspace_on};
 
 impl Store {
@@ -26,7 +26,7 @@ impl Store {
         let rev = current_rev(&tx)?;
         tx.commit()?;
         self.starts_changed(&workspace.started_by);
-        self.chats_changed(id);
+        self.workspace_changed(id, WorkspaceFact::Deleted);
         self.sidebar_changes.send_replace(());
         Ok((Some(rev), told))
     }

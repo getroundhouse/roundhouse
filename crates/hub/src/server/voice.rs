@@ -4,12 +4,11 @@ use protocol::model::{ChatId, ClientDevice, Ending, MessageId, SpokenThrough};
 use rrpc::{Context, Feed, HandlerResult};
 
 use super::rpc::Service;
-use crate::store::Store;
+use crate::store::{Store, View};
 
 impl Voice for Service {
     async fn active(&self, cx: Context) -> rrpc::Result<Feed<ActiveConversations, ActiveConversations>> {
-        self.watch_rows(cx, Store::watch_conversations, Store::active_conversations, super::watch_rows::replacement)
-            .await
+        self.watch_rows(cx, View::Conversations, Store::active_conversations, super::watch_rows::replacement).await
     }
 
     async fn start(&self, cx: Context, id: ChatId) -> HandlerResult<Result<(), ChatRefusal>> {
@@ -103,6 +102,7 @@ mod tests {
             } else {
                 store.start_conversation(&mut chat, &speaker).unwrap();
             }
+            store.publishes(&mut chat);
             let Update::Value(value) = for_signal("conversation ownership", watch.next()).await.unwrap() else {
                 panic!("expected the new conversations");
             };
@@ -113,6 +113,7 @@ mod tests {
             assert_eq!(api.active().snapshot().await.unwrap(), value);
         }
         store.end_conversation(&mut chat).unwrap();
+        store.publishes(&mut chat);
         let Update::Value(value) = for_signal("the conversation ending", watch.next()).await.unwrap() else {
             panic!("expected the conversation to disappear");
         };
@@ -141,6 +142,7 @@ mod tests {
         for_signal("conversation delivery", pause.started.notified()).await;
         let next = ClientDevice { id: "phone".into(), name: "Phone".into() };
         store.start_conversation(&mut chat, &next).unwrap();
+        store.publishes(&mut chat);
         pause.resume.notify_one();
         let mut watch = opening.await.unwrap().unwrap();
         assert_eq!(watch.initial.chats[0].device, first.id);

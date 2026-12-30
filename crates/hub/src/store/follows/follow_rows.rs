@@ -30,7 +30,7 @@ impl Store {
     #[cfg(any(test, feature = "testing"))]
     pub fn start_follow(&self, follow: &Follow) -> Result<Follow, StoreError> {
         let kept = self.transaction(|tx| insert_on(tx, follow, &Told::default(), None))?;
-        self.background_changed(&kept.chat_id);
+        self.chat_changed(&kept.chat_id, &kept.workspace_id, &[super::super::Fact::Follows]);
         Ok(kept)
     }
 

@@ -13,6 +13,7 @@ use waiting::task::for_signal;
 
 use super::{Pause, application_session, revocable_service, the_chat};
 use crate::hub::tests::{hub_in, transcript, until_chat, until_sent};
+use crate::store::{Fact, View};
 
 #[tokio::test]
 async fn a_chats_view_follows_what_its_sent_until_the_client_is_revoked() {
@@ -92,6 +93,12 @@ async fn a_running_turn_needs_force_to_restart_and_a_disconnect_changes_its_view
 
     assert_eq!(disconnected.activity.turn, active.activity.turn);
     assert_eq!(disconnected.rev, active.rev);
+
+    let link = worker.connect();
+    let _lost = chat.connect(link.client()).await.unwrap();
+    let current = until_chat(&mut watch, |chat| !chat.activity.stale).await;
+    assert_eq!(current, active);
+    assert_eq!(edits.state(active.id.clone()).snapshot().await.unwrap(), current);
 }
 
 #[tokio::test]
@@ -113,8 +120,8 @@ async fn a_draft_saved_during_delivery_reaches_the_reader_and_deletion_expires_i
         protocol::client::chat_drafts::ChatDraftsClient::new(paused.client()).composer(id.clone()).watch(),
     );
     for_signal("the opening snapshot to start delivery", pause.started.notified()).await;
-    let chat_signal = store.watch_chat(&id);
-    let list_signal = store.watch_chats(&"w".into());
+    let chat_signal = store.watch(View::Controls(id.clone()));
+    let list_signal = store.watch(View::Chats("w".into()));
     let (saved, _) = store.set_draft(&id, &DraftToKeep::new("first"), None).unwrap();
     assert!(!chat_signal.has_changed().unwrap());
     assert!(!list_signal.has_changed().unwrap());
@@ -172,8 +179,8 @@ async fn the_answer_editor_sees_only_its_approval_and_loses_the_draft_on_resolut
     let opened = until_chat(&mut watch, |request| request.open).await;
     assert_eq!(opened.approval.as_str(), "first");
     assert!(opened.draft.is_none());
-    let changed = store.watch_decision(&id);
-    store.chat_changed(&id);
+    let changed = store.watch(View::Decision(id.clone()));
+    store.chat_changed(&id, &"w".into(), &[Fact::Work]);
     assert!(!changed.has_changed().unwrap());
     let draft = |name: &str| DecisionDraft {
         approval_id: name.into(),

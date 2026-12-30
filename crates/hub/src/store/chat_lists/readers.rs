@@ -1,114 +1,169 @@
 //! Register before reading. Only committed changes can wake a reader. A subscription holds no scheduler.
+//!
+//! A writer reports the facts it changed. The tables here say which views read each one.
 use std::collections::{HashMap, HashSet};
-use std::hash::Hash;
 use std::sync::{Arc, Weak};
 
 use parking_lot::Mutex;
-use protocol::model::{ChatId, WorkspaceId};
+use protocol::model::{ChatId, StartedBy, WorkspaceId};
 use tokio::sync::watch;
 
-use super::super::Store;
+use super::super::{Judged, Store};
 use super::Index;
 
-type Subscribers<K> = Mutex<HashMap<K, watch::Sender<()>>>;
+/// A live read. Each reads again by itself.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum View {
+    Needs,
+    Conversations,
+    Controls(ChatId),
+    Reference(ChatId),
+    Meta(ChatId),
+    Queue(ChatId),
+    Background(ChatId),
+    Composer(ChatId),
+    Decision(ChatId),
+    /// What the chat's agent started.
+    Starts(ChatId),
+    Chats(WorkspaceId),
+    Setup(WorkspaceId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Fact {
+    /// The chat was created, or something else its revision covers.
+    Record,
+    Title,
+    /// Its latest reply, how far it's been read, and whether it's closed.
+    Reading,
+    /// Whether it's waiting for the person or stopped short.
+    Attention,
+    Draft,
+    /// The draft went from empty to not, or back.
+    Drafted,
+    /// An open approval, or the answer being drafted to one.
+    Decision,
+    /// What the pickers choose. Also reported for a pick that changes nothing, since its reply names a revision.
+    Settings,
+    /// How current the worker's reports are, and what's on its way there.
+    Connection,
+    /// Anything else the scheduler decides from.
+    Work,
+    Queue,
+    Tasks,
+    Follows,
+    Questions,
+    Conversation,
+    /// When the agent's cache expires.
+    Expiration,
+    /// The row of its workspace, as when a person's action moves when it was last used. The announcer reads and
+    /// publishes that.
+    Workspace,
+    Deleted,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum WorkspaceFact {
+    Row,
+    /// Its title or status, which notifications read too.
+    Label,
+    Setup,
+    /// What a worker or GitHub says of it, which isn't in the database.
+    Observed,
+    /// With every chat in it.
+    Deleted,
+}
+
+type ReadOf = (fn(&ChatId, &WorkspaceId) -> View, &'static [Fact]);
+
+/// What each view reads of a chat. Its deletion reaches them all. The workspace index reads what the chat list does.
+const READS: [ReadOf; 11] = {
+    use Fact::{
+        Attention, Connection, Conversation, Decision, Draft, Drafted, Expiration, Follows, Questions, Queue, Reading,
+        Record, Settings, Tasks, Title, Work,
+    };
+    [
+        (|_, _| View::Needs, &[Title, Reading, Attention]),
+        (|_, _| View::Conversations, &[Conversation]),
+        (|id, _| View::Controls(id.clone()), &[Record, Settings, Connection, Work, Queue]),
+        (|id, _| View::Reference(id.clone()), &[Record, Title, Work, Follows]),
+        (|id, _| View::Meta(id.clone()), &[Title, Reading]),
+        (|id, _| View::Queue(id.clone()), &[Queue]),
+        (|id, _| View::Background(id.clone()), &[Tasks, Follows]),
+        (|id, _| View::Composer(id.clone()), &[Draft]),
+        (|id, _| View::Decision(id.clone()), &[Decision]),
+        (|id, _| View::Starts(id.clone()), &[]),
+        (|_, id| View::Chats(id.clone()), &[Record, Title, Reading, Drafted, Work, Follows, Questions, Expiration]),
+    ]
+};
 
 #[derive(Default)]
 pub(in crate::store) struct Reads {
-    pub(super) needs: watch::Sender<()>,
-    pub(super) conversations: watch::Sender<()>,
-    queues: Subscribers<ChatId>,
-    background: Subscribers<ChatId>,
-    meta: Subscribers<ChatId>,
-    composers: Subscribers<ChatId>,
-    decisions: Subscribers<ChatId>,
-    starts: Subscribers<ChatId>,
-    setup: Subscribers<WorkspaceId>,
-    chats: Subscribers<ChatId>,
+    views: Mutex<HashMap<View, watch::Sender<()>>>,
     deleted: Mutex<HashSet<ChatId>>,
-    lists: Subscribers<WorkspaceId>,
     index: Mutex<Weak<Index>>,
 }
 
-fn subscribe<K: Eq + Hash + Clone>(readers: &Subscribers<K>, key: &K) -> watch::Receiver<()> {
-    let mut readers = readers.lock();
-    // Reclaim abandoned keys before growing the map. Opening many links needn't scan all the earlier ones.
-    if readers.len() == readers.capacity() && !readers.contains_key(key) {
-        readers.retain(|_, sender| sender.receiver_count() != 0);
-    }
-    readers.entry(key.clone()).or_default().subscribe()
-}
-
-fn wake<K: Eq + Hash>(readers: &Subscribers<K>, key: &K) {
-    if let Some(sender) = readers.lock().get(key) {
-        sender.send_replace(());
-    }
-}
-
 impl Store {
-    pub(crate) fn watch_setup(&self, id: &WorkspaceId) -> watch::Receiver<()> {
-        subscribe(&self.chat_reads.setup, id)
+    pub(crate) fn watch(&self, view: View) -> watch::Receiver<()> {
+        let mut views = self.chat_reads.views.lock();
+        // Reclaim abandoned keys before growing the map. Opening many links needn't scan all the earlier ones.
+        if views.len() == views.capacity() && !views.contains_key(&view) {
+            views.retain(|_, sender| sender.receiver_count() != 0);
+        }
+        views.entry(view).or_default().subscribe()
     }
 
-    pub(in crate::store) fn setup_changed(&self, id: &WorkspaceId) {
-        wake(&self.chat_reads.setup, id);
-    }
-
-    pub(crate) fn watch_starts(&self, caller: &ChatId) -> watch::Receiver<()> {
-        subscribe(&self.chat_reads.starts, caller)
-    }
-
-    pub(in crate::store) fn starts_changed(&self, by: &protocol::model::StartedBy) {
-        if let protocol::model::StartedBy::Chat { chat_id, call: Some(_) } = by {
-            wake(&self.chat_reads.starts, chat_id);
+    fn wake(&self, view: &View) {
+        if let Some(sender) = self.chat_reads.views.lock().get(view) {
+            sender.send_replace(());
         }
     }
 
-    pub(crate) fn watch_composer(&self, id: &ChatId) -> watch::Receiver<()> {
-        subscribe(&self.chat_reads.composers, id)
+    /// Call after commit, once for everything it changed, so each view reads again at most once.
+    pub(crate) fn chat_changed(&self, id: &ChatId, workspace: &WorkspaceId, facts: &[Fact]) {
+        for (view, reads) in READS {
+            if facts.iter().any(|fact| *fact == Fact::Deleted || reads.contains(fact)) {
+                let view = view(id, workspace);
+                self.wake(&view);
+                if matches!(view, View::Chats(_)) {
+                    self.in_index(|index| index.changed(workspace, true));
+                }
+            }
+        }
     }
 
-    pub(crate) fn watch_decision(&self, id: &ChatId) -> watch::Receiver<()> {
-        subscribe(&self.chat_reads.decisions, id)
+    pub(crate) fn workspace_changed(&self, id: &WorkspaceId, fact: WorkspaceFact) {
+        match fact {
+            WorkspaceFact::Row => self.in_index(|index| index.changed(id, false)),
+            WorkspaceFact::Label => {
+                self.wake(&View::Needs);
+                self.in_index(|index| index.changed(id, false));
+            }
+            WorkspaceFact::Setup => self.wake(&View::Setup(id.clone())),
+            WorkspaceFact::Observed => self.in_index(|index| index.observations_changed(id)),
+            WorkspaceFact::Deleted => {
+                self.wake(&View::Chats(id.clone()));
+                self.in_index(|index| index.changed(id, true));
+            }
+        }
     }
 
-    pub(in crate::store) fn composer_changed(&self, id: &ChatId) {
-        wake(&self.chat_reads.composers, id);
+    /// What a commit did to follows, and to chats besides the one it was for.
+    pub(crate) fn judged(&self, judged: &Judged) {
+        for (chat, workspace) in &judged.chats {
+            self.chat_changed(chat, workspace, &[Fact::Record, Fact::Attention]);
+        }
+        for follow in &judged.changed {
+            self.chat_changed(&follow.chat_id, &follow.workspace_id, &[Fact::Follows]);
+        }
     }
 
-    pub(in crate::store) fn decision_changed(&self, id: &ChatId) {
-        wake(&self.chat_reads.decisions, id);
-    }
-
-    pub(crate) fn watch_queue(&self, id: &ChatId) -> watch::Receiver<()> {
-        subscribe(&self.chat_reads.queues, id)
-    }
-
-    pub(crate) fn queue_changed(&self, id: &ChatId) {
-        wake(&self.chat_reads.queues, id);
-    }
-
-    pub(crate) fn watch_background(&self, id: &ChatId) -> watch::Receiver<()> {
-        subscribe(&self.chat_reads.background, id)
-    }
-
-    pub(crate) fn background_changed(&self, id: &ChatId) {
-        wake(&self.chat_reads.background, id);
-    }
-
-    pub(crate) fn watch_meta(&self, id: &ChatId) -> watch::Receiver<()> {
-        subscribe(&self.chat_reads.meta, id)
-    }
-
-    pub(crate) fn meta_changed(&self, id: &ChatId) {
-        wake(&self.chat_reads.meta, id);
-    }
-
-    pub(crate) fn watch_chat(&self, id: &ChatId) -> watch::Receiver<()> {
-        subscribe(&self.chat_reads.chats, id)
-    }
-
-    pub(crate) fn watch_chats(&self, id: &WorkspaceId) -> watch::Receiver<()> {
-        subscribe(&self.chat_reads.lists, id)
+    /// A chat or workspace `by` started was made, changed or deleted.
+    pub(in crate::store) fn starts_changed(&self, by: &StartedBy) {
+        if let StartedBy::Chat { chat_id, call: Some(_) } = by {
+            self.wake(&View::Starts(chat_id.clone()));
+        }
     }
 
     pub(crate) fn watch_index(&self) -> Arc<Index> {
@@ -121,49 +176,20 @@ impl Store {
         index
     }
 
+    fn in_index(&self, change: impl FnOnce(&Index)) {
+        if let Some(index) = self.chat_reads.index.lock().upgrade() {
+            change(&index);
+        }
+    }
+
     /// Stale readers and file cleanup can outlive deletion. Reserve the ID until this hub exits.
     pub(crate) fn chat_was_deleted(&self, id: &ChatId) -> bool {
         self.chat_reads.deleted.lock().contains(id)
     }
 
     /// Call after commit while still holding the writer, before another create can claim the ID.
-    pub(in crate::store) fn chat_deleted(&self, id: &ChatId) {
+    pub(in crate::store) fn chat_deleted(&self, id: &ChatId, workspace: &WorkspaceId) {
         self.chat_reads.deleted.lock().insert(id.clone());
-        self.chat_changed(id);
-        self.queue_changed(id);
-        self.background_changed(id);
-        self.meta_changed(id);
-        self.composer_changed(id);
-        self.decision_changed(id);
-        wake(&self.chat_reads.starts, id);
-    }
-
-    pub(crate) fn chat_changed(&self, id: &ChatId) {
-        wake(&self.chat_reads.chats, id);
-    }
-
-    pub(crate) fn chat_list_changed(&self, id: &ChatId, workspace: &WorkspaceId) {
-        self.chat_changed(id);
-        self.meta_changed(id);
-        self.chats_changed(workspace);
-    }
-
-    pub(crate) fn workspace_observations_changed(&self, workspace: &WorkspaceId) {
-        if let Some(index) = self.chat_reads.index.lock().upgrade() {
-            index.observations_changed(workspace);
-        }
-    }
-
-    pub(crate) fn chats_changed(&self, workspace: &WorkspaceId) {
-        wake(&self.chat_reads.lists, workspace);
-        if let Some(index) = self.chat_reads.index.lock().upgrade() {
-            index.changed(workspace, true);
-        }
-    }
-
-    pub(crate) fn workspace_row_changed(&self, workspace: &WorkspaceId) {
-        if let Some(index) = self.chat_reads.index.lock().upgrade() {
-            index.changed(workspace, false);
-        }
+        self.chat_changed(id, workspace, &[Fact::Deleted]);
     }
 }

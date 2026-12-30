@@ -8,3 +8,4 @@ mod tests;
 
 pub(crate) use index::Index;
 pub(super) use readers::Reads;
+pub(crate) use readers::{Fact, View, WorkspaceFact};

@@ -38,13 +38,18 @@ fn a_follow_is_kept_as_it_was_asked_for_and_ends_once() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_chat(dir.path());
     let asked = follow("a");
+    let woken = store.watches("s");
     store.start_follow(&asked).unwrap();
+    woken();
 
     assert_eq!(store.follow(&"a".into()).unwrap(), asked);
     assert_eq!(store.workspaces_with_follows().unwrap(), HashSet::from(["w".into()]));
 
     let merged = FollowEnded { at_ms: 7, how: FollowEnd::Merged };
+    let woken = store.watches("s");
     let ended = store.end_follow(&"s".into(), &"a".into(), merged).unwrap();
+    store.judged(&ended);
+    woken();
     assert_eq!(ended.changed, [Follow { ended: Some(merged), ..asked }]);
     let again =
         store.end_follow(&"s".into(), &"a".into(), FollowEnded { at_ms: 8, how: FollowEnd::Cancelled }).unwrap();

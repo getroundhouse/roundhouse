@@ -6,14 +6,16 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use protocol::client::ErrorCode;
+use protocol::client::chat_controls::{ChatControlsClient, Hold, Waiting};
 use protocol::model::{Workspace, WorkspaceId};
 use protocol::worker::WorktreeThere;
 use tokio::task::JoinSet;
 
 use super::stand_in::TestProvider;
-use crate::hub::tests::{described, hub_provided_by};
+use crate::hub::tests::{described, hub_provided_by, until_chat};
 use crate::hub::{Hub, WorkerLinkV8};
 use crate::incoming::Incoming;
+use crate::lifecycle::Input;
 use crate::scheduling::Timing;
 use crate::store::Schedule;
 use crate::timers::Timers;
@@ -90,6 +92,24 @@ async fn a_saved_prompt_starts_a_worker_without_another_call_from_a_client() {
     let link = started.worker().await;
     assert!(started.answers(&link).await);
     assert_eq!(provider.counts(), (1, 1));
+}
+
+#[tokio::test]
+async fn a_hold_reaches_a_controls_reader_while_the_prompt_still_waits_for_a_worker() {
+    let (dir, provider) = (tempfile::tempdir().unwrap(), Arc::<TestProvider>::default());
+    let started = Started::first(dir.path(), &provider).await;
+    let prompt = hub_scheduling::testing::submission("waiting", Timing::Now);
+    started.hub.store.submit_prompt(&mut Schedule::new("s".into()), &prompt).unwrap();
+    let (starting, _held) = provider.before_starting.next();
+    started.hub.clone().open_unfinished_chats().await;
+    waiting::task::for_signal("the saved prompt to start a worker", starting).await.unwrap();
+    let api = ChatControlsClient::new(started.hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let mut controls = api.state("s".into()).watch().await.unwrap();
+    assert_eq!(controls.initial.delivery.waiting, Some(Waiting::Connection));
+
+    let workspace = started.hub.workspace_lifecycle(&started.workspace.id).await.unwrap();
+    workspace.apply(Input::Archive).await.unwrap().unwrap();
+    until_chat(&mut controls, |chat| chat.delivery.waiting == Some(Waiting::Held(Hold::WorkspaceUnavailable))).await;
 }
 
 #[tokio::test]

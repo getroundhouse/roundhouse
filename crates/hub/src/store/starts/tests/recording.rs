@@ -4,16 +4,16 @@ use protocol::model::{Workspace, WorkspaceStatus};
 
 use super::super::StartRecorded;
 use super::started::{key, lisbon, lisbon_id, pending, record, start};
-use crate::store::StoreError;
 use crate::store::tests::store_with_chat;
+use crate::store::{StoreError, View};
 
 #[test]
 fn a_start_is_recorded_being_made_with_its_follow_in_one_commit_once() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_chat(dir.path());
-    let caller = "s".into();
-    let mut starts = store.watch_starts(&caller);
-    let unrelated = store.watch_starts(&"other".into());
+    let caller = protocol::model::ChatId::from("s");
+    let mut starts = store.watch(View::Starts(caller.clone()));
+    let unrelated = store.watch(View::Starts("other".into()));
 
     let Some(StartRecorded::Started { workspace, follow }) = record(&store, &lisbon(), "toolu_f") else {
         panic!("not started")

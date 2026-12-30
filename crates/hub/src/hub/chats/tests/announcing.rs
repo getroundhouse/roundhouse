@@ -8,6 +8,7 @@ use crate::hub::stand_in_workers::{
     TIMEOUT, cache_held, hub_with_stand_in_workers, sends, the_agent_reports, the_agent_says,
 };
 use crate::hub::{ChatContext, ChatKey};
+use crate::store::View;
 
 /// The agent makes a request every few seconds while it works, so what the cache holds is told of only as the turn
 /// ends. A compaction leaves none of the conversation in it.
@@ -55,8 +56,8 @@ async fn a_context_report_reaches_its_reader_without_refreshing_chat_or_workspac
     the_agent_says(&hub, &asked, id, [EventBody::PromptTaken { prompt }]).await;
     let index = hub.store().watch_index();
     let directory = index.waiting();
-    let picker = hub.store().watch_chats(&chat.workspace_id);
-    let chat_signal = hub.store().watch_chat(id);
+    let picker = hub.store().watch(View::Chats(chat.workspace_id.clone()));
+    let chat_signal = hub.store().watch(View::Controls(id.clone()));
     let context = ContextUsage {
         used_tokens: 80_000,
         max_tokens: 200_000,

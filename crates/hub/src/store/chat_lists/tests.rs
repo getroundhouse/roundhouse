@@ -1,14 +1,73 @@
+use std::fmt::Debug;
 use std::sync::Arc;
 use std::time::Instant;
 
+use protocol::client::chat_controls::ChatControlState;
 use protocol::client::chat_lists::{Work, WorkspaceActivity, WorkspaceChange, WorkspaceRow};
 use protocol::client::chat_references::Reference;
 use protocol::event::{TaskKind, TurnOutcome};
-use protocol::model::{DraftToKeep, StartedBy};
+use protocol::model::{ChatId, DraftToKeep, Rev, StartedBy};
 use protocol::worker::executions::{Foreground, WorkerEvent};
+use tokio::sync::watch;
 
-use crate::store::tests::{another_workspace, ask_question, new_chat, open_in, store_with_chat, turn_ended};
-use crate::store::{Creation, Scan, Schedule, lock};
+use crate::store::tests::{
+    another_workspace, ask_question, control_state, new_chat, open_in, store_with_chat, turn_ended, with_scan,
+};
+use crate::store::{Creation, FromWorker, Scan, Schedule, Store, StoreError, View, WorkspaceFact, lock};
+
+impl Store {
+    /// Watches every view of the chat. After a change, the result says which read again, and fails if any other is out
+    /// of date. Only the revision that dates a whole reading can move unseen.
+    pub(in crate::store) fn watches(&self, chat: &str) -> impl FnOnce() -> Vec<&'static str> {
+        let id = || ChatId::from(chat);
+        let tabs = self.watch(View::Chats(self.chat(&id()).unwrap().workspace_id));
+        let index = self.watch_index();
+        let on = |view| self.watch(view);
+        let checks = [
+            self.agrees("needs", on(View::Needs), id(), |s, scan, _| Ok(s.chat_needs(scan)?.chats)),
+            self.agrees("voice", on(View::Conversations), id(), |s, scan, _| s.active_conversations(scan)),
+            self.agrees("controls", on(View::Controls(id())), id(), |s, _, id| {
+                Ok(ChatControlState { rev: Rev::default(), ..control_state(s, id) })
+            }),
+            self.agrees("link", on(View::Reference(id())), id(), Self::chat_reference),
+            self.agrees("meta", on(View::Meta(id())), id(), Self::chat_meta),
+            self.agrees("queue", on(View::Queue(id())), id(), |s, scan, id| s.prompt_queue(scan, id, None)),
+            self.agrees("background", on(View::Background(id())), id(), Self::background),
+            self.agrees("composer", on(View::Composer(id())), id(), |s, scan, id| {
+                Ok(s.composer_draft(scan, id)?.draft)
+            }),
+            self.agrees("decision", on(View::Decision(id())), id(), |s, scan, id| {
+                s.decision_for(scan, id, &"ask".into()).map(|kept| (kept.open, kept.draft))
+            }),
+            self.agrees("tabs", tabs, id(), |s, scan, id| s.chat_list(scan, s.chat(id)?.workspace_id, |_| None)),
+            self.agrees("sidebar", index.waiting(), id(), |s, scan, _| {
+                let rows = s.workspace_rows(scan, None, |_, _| None)?.into_values();
+                Ok(rows.map(|row| WorkspaceRow { rev: Rev::default(), ..row }).collect::<Vec<_>>())
+            }),
+        ];
+        move || {
+            let _watched = index;
+            checks.into_iter().filter_map(|woken| woken()).collect()
+        }
+    }
+
+    fn agrees<T: PartialEq + Debug + 'static>(
+        &self,
+        view: &'static str,
+        wakes: watch::Receiver<()>,
+        id: ChatId,
+        read: fn(&Self, &Scan, &ChatId) -> Result<T, StoreError>,
+    ) -> Box<dyn FnOnce() -> Option<&'static str> + '_> {
+        let shown = with_scan(|scan| read(self, scan, &id)).unwrap();
+        Box::new(move || {
+            if wakes.has_changed().unwrap() {
+                return Some(view);
+            }
+            assert_eq!(with_scan(|scan| read(self, scan, &id)).unwrap(), shown, "{view} is out of date");
+            None
+        })
+    }
+}
 
 #[test]
 fn an_archive_takes_its_chats_out_of_every_view_including_the_callers() {
@@ -30,12 +89,12 @@ fn an_archive_takes_its_chats_out_of_every_view_including_the_callers() {
     archived.activity.has_chats = true;
     assert_eq!(initial.get(&id), Some(&archived));
     let readers = [
-        store.watch_chat(&target.id),
-        store.watch_meta(&target.id),
-        store.watch_background(&target.id),
-        store.watch_queue(&target.id),
-        store.watch_starts(&caller),
-        store.watch_chats(&id),
+        store.watch(View::Controls(target.id.clone())),
+        store.watch(View::Meta(target.id.clone())),
+        store.watch(View::Background(target.id.clone())),
+        store.watch(View::Queue(target.id.clone())),
+        store.watch(View::Starts(caller.clone())),
+        store.watch(View::Chats(id.clone())),
     ];
     store.delete_archive(&id, before.rev).unwrap();
     for watch in readers {
@@ -51,19 +110,16 @@ fn a_read_mark_changes_metadata_and_the_picker_without_refreshing_controls_or_wo
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_chat(dir.path());
     let id = ask_question(&store, "first").chat_id;
-    let meta = store.watch_meta(&id);
-    let picker = store.watch_chats(&"w".into());
-    let unchanged = [store.watch_chat(&id), store.watch_queue(&id), store.watch_background(&id)];
+    let woken = store.watches("s");
+    store.append(&id, None, &protocol::fixtures::events::text("m", "Looking")).unwrap();
+    assert!(woken().is_empty(), "only the transcript shows it");
+    let woken = store.watches("s");
     assert!(store.mark_read(&id, store.end_of_log(&id).unwrap()).unwrap());
-    assert!(meta.has_changed().unwrap());
-    assert!(picker.has_changed().unwrap());
-    for watch in unchanged {
-        assert!(!watch.has_changed().unwrap());
-    }
+    assert_eq!(woken(), ["needs", "meta", "tabs", "sidebar"]);
 }
 
 #[test]
-fn the_initial_scan_leaves_the_reader_free_and_only_draft_presence_changes_a_row() {
+fn the_initial_scan_leaves_the_reader_free_and_a_new_draft_changes_a_row() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_chat(dir.path());
     another_workspace(&store, "elsewhere");
@@ -101,10 +157,6 @@ fn the_initial_scan_leaves_the_reader_free_and_only_draft_presence_changes_a_row
         .unwrap();
     let WorkspaceChange::Activity { activity, .. } = changes.try_recv().unwrap() else { panic!() };
     assert!(activity.drafted);
-    let chat_signal = store.watch_chat(&id);
-    store.set_draft(&id, &DraftToKeep::new("longer draft"), None).unwrap();
-    assert!(!chat_signal.has_changed().unwrap());
-    assert!(!waiting.has_changed().unwrap());
 }
 
 #[test]
@@ -125,9 +177,9 @@ fn a_batch_refresh_keeps_observations_and_reads_only_chats_in_changed_workspaces
     let (before, mut updates) = index.snapshot(&store, &scan, |_, _| None, |_| {}).unwrap();
     let lines = Observed::Current { value: LineCounts { added: 4, removed: 3 } };
     let observe = |row: &mut WorkspaceRow| row.lines = lines.clone();
-    let id = "a".into();
-    let picker = store.watch_chats(&id);
-    store.workspace_observations_changed(&id);
+    let id = protocol::model::WorkspaceId::from("a");
+    let picker = store.watch(View::Chats(id.clone()));
+    store.workspace_changed(&id, WorkspaceFact::Observed);
     assert!(!picker.has_changed().unwrap());
     index.refresh_changed(&store, &scan, |_, _| panic!("read a chat for a line count"), observe).unwrap();
     let WorkspaceChange::Put(row) = updates.try_recv().unwrap() else { panic!() };
@@ -136,7 +188,7 @@ fn a_batch_refresh_keeps_observations_and_reads_only_chats_in_changed_workspaces
 
     let title = Title::typed("New title").unwrap();
     store.rename_title(*deadline, &TitleTarget::Workspace(id.clone()), &title, || Ok(())).unwrap().unwrap();
-    store.workspace_row_changed(&"z".into());
+    store.workspace_changed(&"z".into(), WorkspaceFact::Row);
     store.set_draft(&"z".into(), &DraftToKeep::new("draft"), None).unwrap();
     let reads = std::cell::Cell::new(0);
     let (after, _) = index
@@ -174,14 +226,19 @@ fn the_menu_counts_work_in_closed_chats_and_the_sidebar_only_marks_open_ones() {
     for name in ["wait", "closed", "failed"] {
         store.create_chat(&new_chat(name, "w"), Creation::Seed).unwrap();
     }
+    let hear = |id: &str, event| {
+        let woken = store.watches(id);
+        store.hears(id, event);
+        woken();
+    };
     let set = |id: &str, kind| {
         let mut run = hub_scheduling::testing::idle();
         run.tasks.push(protocol::event::AgentTask::new(id.to_owned(), kind));
-        store.hears(id, WorkerEvent::ExecutionChanged(Box::new(run)));
+        hear(id, WorkerEvent::ExecutionChanged(Box::new(run)));
     };
-    store.hears("s", turn_ended(TurnOutcome::Success));
-    store.hears("failed", turn_ended(TurnOutcome::Error));
-    store.hears("closed", turn_ended(TurnOutcome::Success));
+    hear("s", turn_ended(TurnOutcome::Success));
+    hear("failed", turn_ended(TurnOutcome::Error));
+    hear("closed", turn_ended(TurnOutcome::Success));
     set("wait", TaskKind::Wait);
     set("closed", TaskKind::Command);
     store.closes("closed", true);
@@ -204,7 +261,7 @@ fn the_menu_counts_work_in_closed_chats_and_the_sidebar_only_marks_open_ones() {
     store.create_chat(&new_chat("approval", "w"), Creation::Seed).unwrap();
     let mut asking = hub_scheduling::testing::running();
     asking.foreground = Foreground::WaitingApproval { turn: 1 };
-    store.hears("approval", WorkerEvent::ExecutionChanged(Box::new(asking)));
+    hear("approval", WorkerEvent::ExecutionChanged(Box::new(asking)));
 
     assert_eq!(activity(), WorkspaceActivity { running: 3, unread: 1, working: 1, waiting_for_approval: 1, ..first });
     let list = store.chat_list(&scan, "w".into(), |_| None).unwrap();
@@ -223,7 +280,7 @@ fn the_menu_counts_work_in_closed_chats_and_the_sidebar_only_marks_open_ones() {
 
     let mut retry = hub_scheduling::testing::running();
     retry.foreground = Foreground::Running { turn: 2 };
-    store.hears("failed", WorkerEvent::ExecutionChanged(Box::new(retry)));
+    hear("failed", WorkerEvent::ExecutionChanged(Box::new(retry)));
     let next = activity();
     assert_eq!((next.working, next.stopped_short, next.waiting_for_approval), (2, 1, 0));
 }
@@ -237,7 +294,6 @@ async fn both_lists_count_cards_while_the_agent_works_and_reopen_a_dropped_answe
     use crate::chat::Announcer;
     use crate::hub::ChatKey;
     use crate::hub::tests::hub_in;
-    use crate::store::follows::scripted::plays;
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
@@ -250,7 +306,7 @@ async fn both_lists_count_cards_while_the_agent_works_and_reopen_a_dropped_answe
     let scan = Scan::new(&deadline);
     let index = store.watch_index();
     let (mut directory, mut changes) = index.snapshot(store, &scan, |_, _| None, |_| {}).unwrap();
-    let mut picker = store.watch_chats(&"w".into());
+    let mut picker = store.watch(View::Chats("w".into()));
     assert_eq!(directory.workspaces[0].activity.open_questions, 1);
     let mut through = 0;
     let mut check = |expected| {
@@ -272,24 +328,25 @@ async fn both_lists_count_cards_while_the_agent_works_and_reopen_a_dropped_answe
 
     let run = RunId::new(1);
     let questions = vec![first.questions[0].clone(); 2];
-    let asked = plays("s", |chat| store.ask_question(chat, run, "second".into(), questions));
-    announcer.committed(&hub, asked, None).await;
+    let mut chat = Schedule::new(id.clone());
+    store.ask_question(&mut chat, run, "second".into(), questions).unwrap();
+    announcer.committed(&hub, chat.take_committed().unwrap(), None).await;
     check(2);
 
     let answers = vec![QuestionAnswer { typed: Some("main".into()), picked: vec![] }];
     let reply = QuestionReply { by: None, answers };
-    let sent =
-        plays("s", |chat| store.reply_to_question(chat, &first.question_id, reply, "m".into(), |_, _| "main".into()));
-    announcer.committed(&hub, sent, None).await;
+    store.reply_to_question(&mut chat, &first.question_id, reply, "m".into(), |_, _| "main".into()).unwrap();
+    announcer.committed(&hub, chat.take_committed().unwrap(), None).await;
     check(1);
 
     let failure = PromptFailure::Rejected("too long".into());
-    let dropped = store.hears("s", WorkerEvent::PromptFailed { prompt: "m".into(), failure });
-    announcer.committed(&hub, dropped, None).await;
+    let failed = store.worker_event("s", WorkerEvent::PromptFailed { prompt: "m".into(), failure });
+    let _ = store.record_worker_event(&mut chat, &failed, FromWorker::default()).unwrap();
+    announcer.committed(&hub, chat.take_committed().unwrap(), None).await;
     check(2);
 
-    let withdrawn = plays("s", |chat| store.withdraw_question(chat, run, first.question_id, "Found it".into()));
-    announcer.committed(&hub, withdrawn, None).await;
+    store.withdraw_question(&mut chat, run, first.question_id, "Found it".into()).unwrap();
+    announcer.committed(&hub, chat.take_committed().unwrap(), None).await;
     check(1);
 }
 

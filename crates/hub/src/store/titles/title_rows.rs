@@ -2,7 +2,7 @@ use protocol::model::{ChatId, Title, TitleSource, Workspace, WorkspaceId};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
 use super::super::workspaces::workspace_from_row;
-use super::super::{MadeByRequest, Saved, Store, StoreError, lock, text_of};
+use super::super::{Fact, MadeByRequest, Saved, Store, StoreError, WorkspaceFact, lock, text_of};
 use crate::store::Chat;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,10 +62,10 @@ impl Store {
         })?;
         if result.changed {
             match target {
-                TitleTarget::Workspace(id) => self.workspace_row_changed(&id),
+                TitleTarget::Workspace(id) => self.workspace_changed(&id, WorkspaceFact::Label),
                 TitleTarget::Chat(id) => {
                     if let Some(workspace) = workspace {
-                        self.chat_list_changed(&id, &workspace);
+                        self.chat_changed(&id, &workspace, &[Fact::Title]);
                     }
                 }
             }

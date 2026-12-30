@@ -3,6 +3,7 @@ use protocol::model::TitleSource;
 use protocol::prompt::Prompt;
 
 use super::titling::Named;
+use crate::store::View;
 
 /// Here the agent gives no title, so each keeps its first line.
 #[tokio::test]
@@ -32,7 +33,7 @@ async fn the_first_prompts_title_is_told_by_the_time_the_prompt_is_answered() {
     let named = Named::new(dir.path()).await;
     named.refuses();
     let mut feed = named.hub.subscribe_feed();
-    let changed = named.hub.store.watch_chat(&named.chat.id);
+    let changed = named.hub.store.watch(View::Controls(named.chat.id.clone()));
 
     named.prompt(&named.chat.id, Prompt::new("fix the login")).await;
 

@@ -11,7 +11,7 @@ use rusqlite::params;
 use super::super::chats::capture;
 use super::super::events::insert_scheduled;
 use super::super::started_by::started_by_column;
-use super::super::{NewChat, Store, StoreError, lock, text_of};
+use super::super::{Fact, NewChat, Store, StoreError, lock, text_of};
 use super::Schedule;
 use super::rows::append_prompt;
 use super::turns::{turn_replied, turn_started};
@@ -103,7 +103,7 @@ impl Store {
                 Ok(())
             })?;
         }
-        self.chat_list_changed(id, workspace);
+        self.chat_changed(id, workspace, &[Fact::Record]);
         Ok(history)
     }
 
@@ -116,12 +116,14 @@ impl Store {
                         "UPDATE chats SET title = ? WHERE id = ?",
                         params![title.as_ref().map(Title::as_str), key],
                     )?;
+                    tx.changed(Fact::Title);
                 }
                 ChatSeed::StartedBy(by) => {
                     tx.execute("UPDATE chats SET started_by = ? WHERE id = ?", params![started_by_column(&by)?, key])?;
                 }
                 ChatSeed::Closed(at) => {
                     tx.execute("UPDATE chats SET closed_at_ms = ? WHERE id = ?", params![at, key])?;
+                    tx.changed(Fact::Reading);
                 }
                 ChatSeed::Started(at) => {
                     tx.execute("UPDATE chats SET turn_started_at_ms = ? WHERE id = ?", params![at, key])?;
@@ -185,7 +187,6 @@ fn seed_queue(
         [key],
     )?;
     saved.queue.retain(|record| record.disposition != Disposition::Queued);
-    tx.queue_changed.set(true);
     for item in prompts {
         let mut prompt = item.prompt;
         capture(tx, id, &mut prompt)?;
@@ -207,6 +208,6 @@ fn seed_queue(
     if held {
         saved.control = ScheduleControl::Stopped;
     }
-
+    tx.changed(Fact::Queue);
     Ok(())
 }

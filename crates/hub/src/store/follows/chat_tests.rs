@@ -8,7 +8,7 @@ use protocol::worker::executions::{Execution, Foreground, PromptFailure, RunExit
 use protocol::worker::reads::follow_prompt;
 use serde_json::{Value, json};
 
-use super::scripted::{plays, turn_ended};
+use super::scripted::turn_ended;
 use super::tests::store_with_two_chats;
 use crate::lifecycle::{Evidence, Input};
 use crate::scheduling::Timing;
@@ -167,7 +167,9 @@ fn losing_the_worker_is_told_only_if_it_cut_a_turn_short() {
         follow(&store);
         let execution = Execution { foreground, ..hub_scheduling::testing::running() };
         store.hears("t", WorkerEvent::ExecutionChanged(Box::new(execution)));
-        plays("t", |schedule| store.worker_lost(schedule));
+        let woken = store.watches("t");
+        store.plays("t", |schedule| store.worker_lost(schedule));
+        woken();
 
         let news = news(&store);
         assert_eq!(news.len(), told);
@@ -222,7 +224,11 @@ fn every_follower_gets_the_permission_request_once() {
 
     let told = store.hears("t", asks("check", to_run("cargo check"))).told;
 
-    assert_eq!(told.chats, ["another", "s"].map(ChatId::from).into(), "their own tasks don't know yet");
+    assert_eq!(
+        told.chats.into_keys().collect::<Vec<_>>(),
+        ["another", "s"].map(ChatId::from),
+        "their own tasks don't know yet"
+    );
     for chat in ["another", "s"] {
         let [prompt] = store.news_in(chat).try_into().unwrap();
         let item = follow_prompt(&prompt.from).unwrap();

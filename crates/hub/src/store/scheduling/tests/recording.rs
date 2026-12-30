@@ -358,7 +358,7 @@ fn a_turn_refreshes_the_workspace_once_even_when_its_result_is_replayed() {
             let reported = chat.store.record_worker_event(&mut chat.chat, &replay, FromWorker::default()).unwrap();
             assert_eq!(reported, Report::Repeated);
             let committed = chat.chat.take_committed().unwrap();
-            assert!(!committed.turn_ended && !committed.chat_changed());
+            assert!(!committed.turn_ended && committed.facts.is_empty());
         }
     }
 }

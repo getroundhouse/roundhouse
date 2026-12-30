@@ -10,7 +10,9 @@ use super::super::chats::workspace_of;
 use super::super::operations::{Operation, Previous};
 use super::super::scheduling::WAITING;
 use super::super::workspaces::workspace_on;
-use super::super::{ByColumn, Columns, OneValue, Saved, Store, StoreError, columns, lock, required_json_at, rev_of};
+use super::super::{
+    ByColumn, Columns, Fact, OneValue, Saved, Store, StoreError, columns, lock, required_json_at, rev_of,
+};
 use crate::attachment_files::FileFor;
 
 impl Store {
@@ -31,15 +33,16 @@ impl Store {
         draft: &DraftToKeep,
         typed_at_ms: Option<i64>,
     ) -> Result<(KeptDraft, bool), StoreError> {
-        columns! { struct Composer { draft = "coalesce(draft, '{}')", rev, draft_typed_at_ms, closed_at_ms } }
+        columns! { struct Composer { workspace_id, draft = "coalesce(draft, '{}')", rev, draft_typed_at_ms, closed_at_ms } }
         let mut writer = lock(&self.writer);
         let tx = writer.transaction()?;
         let c = Composer::at(0);
         let query = format!("SELECT {} FROM chats WHERE id = ?", Composer::LIST);
-        let (mut kept, last, closed) = tx
+        let (workspace, mut kept, last, closed) = tx
             .prepare_cached(&query)?
             .query_row([id.as_str()], |row| {
                 Ok((
+                    WorkspaceId::from(row.at::<String>(c.workspace_id)?),
                     KeptDraft { id: id.clone(), draft: required_json_at(row, c.draft)?, rev: rev_of(row, c.rev)? },
                     row.at::<Option<i64>>(c.draft_typed_at_ms)?,
                     row.at::<Option<i64>>(c.closed_at_ms)?.is_some(),
@@ -50,8 +53,7 @@ impl Store {
         if self.draft_replay(&tx)? {
             return Ok((kept, false));
         }
-        let mut workspace = None;
-        let mut changed = false;
+        let (mut changed, mut facts) = (false, vec![Fact::Draft]);
         if !closed {
             let files = named_on(&tx, &FileFor::Chat(id.clone()), &draft.files)?;
             let mut next = Draft { text: draft.text.clone(), files, goal_budget_tokens: draft.goal_budget_tokens };
@@ -67,7 +69,7 @@ impl Store {
                     return Err(StoreError::TypedEarlier);
                 }
                 if present(&next) != present(&kept.draft) {
-                    workspace = Some(workspace_of(&tx, id)?);
+                    facts.push(Fact::Drafted);
                 }
                 tx.execute(
                     "UPDATE chats SET draft = ?1, draft_typed_at_ms = ?3 WHERE id = ?2",
@@ -82,11 +84,8 @@ impl Store {
             }
         }
         self.commit_rpc(tx, || Saved::Chat(id.clone()))?;
-        if let Some(workspace) = workspace {
-            self.chats_changed(&workspace);
-        }
         if changed {
-            self.composer_changed(id);
+            self.chat_changed(id, &workspace, &facts);
         }
         Ok((kept, changed))
     }
@@ -118,10 +117,10 @@ impl Store {
                      WHERE json_extract(value, '$.approval_id') = ?3)",
             params![json, id.as_str(), approval.as_str()],
         )? > 0;
-        let kept = decision_on(&tx, id, approval)?;
+        let (kept, workspace) = (decision_on(&tx, id, approval)?, workspace_of(&tx, id)?);
         self.commit_rpc(tx, || Saved::Chat(id.clone()))?;
         if changed {
-            self.decision_changed(id);
+            self.chat_changed(id, &workspace, &[Fact::Decision]);
         }
         Ok((kept, changed))
     }

@@ -8,7 +8,6 @@ use super::started::{
     with_its_prompt_on_its_way, with_its_prompt_sent,
 };
 use crate::lifecycle::{Evidence, Input};
-use crate::store::follows::scripted::plays;
 use crate::store::tests::open_in;
 use crate::store::{FromWorker, Judged, Schedule, Store, lock};
 
@@ -76,7 +75,7 @@ fn ends() -> [End; 15] {
         (
             "its worker lost on the way",
             on_its_way,
-            |store| plays("s-lisbon", |schedule| store.worker_lost(schedule)).told,
+            |store| store.plays("s-lisbon", |schedule| store.worker_lost(schedule)).told,
             UNCONFIRMED,
             PromptNotTaken,
         ),
@@ -144,7 +143,7 @@ fn each_end_is_told_once_as_it_ends() {
         let changed: Vec<_> =
             judged.changed.iter().map(|follow| (follow.id.as_str(), follow.ended.map(|ended| ended.how))).collect();
         assert_eq!(changed, [("f", Some(how))], "{end}: for the hub to tell once it's committed");
-        assert_eq!(judged.chats, ["s".into()].into(), "{end}");
+        assert_eq!(judged.chats, [("s".into(), "w".into())].into(), "{end}");
         assert_eq!(pending(&store), None, "{end}");
     }
 }

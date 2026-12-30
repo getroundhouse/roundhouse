@@ -11,7 +11,7 @@ use tokio::sync::watch;
 
 use super::super::events::insert_scheduled;
 use super::super::replies_heard::{keep_reply_heard_on, replies_unheard_on};
-use super::super::{OneValue, Store, StoreError};
+use super::super::{Fact, OneValue, Store, StoreError};
 use super::{Commit, Schedule};
 use crate::scheduling::SavedSchedule;
 
@@ -142,6 +142,7 @@ pub(super) fn change(
 ) -> Result<(), StoreError> {
     let device = to.device().map(serde_json::to_string).transpose()?;
     tx.execute("UPDATE chats SET conversation = ? WHERE id = ?", params![device, chat.as_str()])?;
+    tx.changed(Fact::Conversation);
     let had = std::mem::replace(&mut saved.interaction, to);
     if had.device().is_none() {
         return Ok(());

@@ -6,7 +6,7 @@ use rrpc::{Change, Context, Error, Feed, Message};
 use tokio::sync::watch;
 
 use super::rpc::Service;
-use crate::store::{Scan, Store, StoreError};
+use crate::store::{Scan, Store, StoreError, View};
 
 pub(super) fn replacement<T: Clone + Eq>(before: &T, after: &T) -> Option<T> {
     (before != after).then(|| after.clone())
@@ -25,7 +25,7 @@ impl Service {
     pub(super) async fn watch_rows<T, U, R>(
         &self,
         cx: Context,
-        watch: impl FnOnce(&Store) -> watch::Receiver<()> + Send + 'static,
+        view: View,
         read: R,
         compare: fn(&T, &T) -> Option<U>,
     ) -> rrpc::Result<Feed<T, U>>
@@ -38,7 +38,7 @@ impl Service {
         let (current, changes) = self
             .scan_until(cx.open_deadline(), |scan| {
                 self.hub.read_store(move |store| {
-                    let changes = cx.watching().then(|| watch(store));
+                    let changes = cx.watching().then(|| store.watch(view));
                     Ok((initial(store, &scan)?, changes))
                 })
             })

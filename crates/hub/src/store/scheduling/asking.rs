@@ -10,7 +10,7 @@ use super::super::follows::stopped_on;
 use super::super::lifecycle::warn_if_setup_failed;
 use super::super::prompts::settled_on;
 use super::super::run_logins::record_run_login;
-use super::super::{LaunchLogin, Store, StoreError};
+use super::super::{Fact, LaunchLogin, Store, StoreError};
 use super::commit::Commit;
 use super::reporting::Recorder;
 use super::rows::{read_conversation, read_hold, settle_prompt};
@@ -55,7 +55,8 @@ impl Store {
             if prompt.disposition == Disposition::Queued {
                 log_prompt(tx, chat, now, saved, &mut prompt)?;
                 super::rows::rewrite_prompt(tx, chat, &prompt)?;
-                tx.queue_changed.set(true);
+                tx.changed(Fact::Queue);
+                tx.changed(Fact::Work);
                 if let Some(waiting) = saved.queue.iter_mut().find(|waiting| waiting.id == *id) {
                     waiting.clone_from(&prompt);
                 }
@@ -126,7 +127,7 @@ impl Store {
         close: bool,
         may_be_running: bool,
     ) -> Result<(), StoreError> {
-        let speaking = chat.change(self, |tx, chat, now, saved| {
+        chat.change(self, |tx, chat, now, saved| {
             let (files, mut told) = change_closed_on(tx, chat, close.then_some(now))?;
             if !files.is_empty() {
                 told.files.chats.push((chat.clone(), files));
@@ -136,16 +137,16 @@ impl Store {
             if close {
                 let why = PromptDrop::ChatClosed;
                 stop(tx, chat, now, saved, Stop { by: StoppedBy::Person, why, may_be_running })?;
+                tx.changed(Fact::Draft);
+                tx.changed(Fact::Decision);
             }
-            Ok::<_, StoreError>(saved.interaction.device().is_some())
+            tx.changed(Fact::Reading);
+            if saved.interaction.device().is_some() {
+                tx.changed(Fact::Conversation);
+            }
+            Ok::<_, StoreError>(())
         })?;
-        self.needs_changed();
-        if speaking {
-            self.conversations_changed();
-        }
         if close {
-            self.composer_changed(&chat.id);
-            self.decision_changed(&chat.id);
             self.grant_changes.send_replace(());
         }
         Ok(())
@@ -229,6 +230,7 @@ pub(super) fn stop(
         };
         prompt.disposition = Disposition::Ended { how: Ending::Withdrawn(attempt) };
         settle_prompt(tx, chat, prompt)?;
+        tx.changed(Fact::Work);
         tx.told(settled_on(tx, chat, prompt, why, now)?);
     }
     saved.queue.retain(|prompt| prompt.disposition == Disposition::Queued);

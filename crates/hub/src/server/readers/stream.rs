@@ -10,7 +10,7 @@ use super::query::failed;
 use super::registry::{Registration, Request};
 use crate::chat::Transcript;
 use crate::server::rpc::Service;
-use crate::store::{Loaded, ReaderError};
+use crate::store::{Loaded, ReaderError, View};
 
 type Delivery = rrpc::Change<Delta>;
 
@@ -69,7 +69,7 @@ impl Stream {
         baseline: &Snapshot,
     ) -> Self {
         Self {
-            schedule: service.hub.watch_chat(&document.chat),
+            schedule: service.hub.watch(View::Controls(document.chat.clone())),
             service,
             registration,
             transcript,

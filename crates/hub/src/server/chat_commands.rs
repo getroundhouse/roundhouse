@@ -17,6 +17,7 @@ use super::rpc::Service;
 use super::watch_rows::replacement;
 use crate::hub::Counted;
 use crate::retries::digest;
+use crate::store::View;
 use crate::store::operations::Operation;
 
 fn refusal<T>(result: Result<T, ApiError>) -> rrpc::Result<Result<T, ChatRefusal>> {
@@ -38,11 +39,10 @@ fn refusal<T>(result: Result<T, ApiError>) -> rrpc::Result<Result<T, ChatRefusal
 }
 impl ChatControls for Service {
     async fn state(&self, cx: Context, id: ChatId) -> rrpc::Result<rrpc::Feed<ChatControlState, ChatControlState>> {
-        let key = id.clone();
         let hub = self.hub.clone();
         self.watch_rows(
             cx,
-            move |store| store.watch_chat(&key),
+            View::Controls(id.clone()),
             move |store, scan| {
                 let (memory, agents, stream) = hub.scheduling_facts(&id);
                 store.control_state(scan, &id, &memory, &agents, stream)?.ok_or(crate::store::StoreError::ChatGone)
@@ -63,19 +63,8 @@ impl ChatControls for Service {
         agent: AgentKind,
         mode: ApprovalMode,
     ) -> HandlerResult<Result<Rev, ChatRefusal>> {
-        self.edit_chat(cx, async {
-            let change = Settings { mode: Some(mode), ..Settings::default() };
-            self.hub.configure_chat(id.clone(), agent, change, None).await?;
-            self.hub
-                .blocking(move |store| {
-                    let rev = store.chat(&id)?.rev;
-                    // A draft can advance the revision between the scheduler's commit and this read.
-                    store.chat_changed(&id);
-                    Ok(rev)
-                })
-                .await
-        })
-        .await
+        let change = Settings { mode: Some(mode), ..Settings::default() };
+        self.edit_chat(cx, self.hub.configure_chat(id, agent, change, None)).await
     }
 
     async fn change_goal(&self, cx: Context, id: ChatId, change: GoalChange) -> HandlerResult<Result<(), ChatRefusal>> {
@@ -151,14 +140,8 @@ impl ChatControls for Service {
 }
 impl ChatDrafts for Service {
     async fn composer(&self, cx: Context, id: ChatId) -> rrpc::Result<rrpc::Feed<KeptDraft, KeptDraft>> {
-        let key = id.clone();
-        self.watch_rows(
-            cx,
-            move |store| store.watch_composer(&key),
-            move |store, scan| store.composer_draft(scan, &id),
-            replacement,
-        )
-        .await
+        self.watch_rows(cx, View::Composer(id.clone()), move |store, scan| store.composer_draft(scan, &id), replacement)
+            .await
     }
 
     async fn decision(
@@ -167,10 +150,9 @@ impl ChatDrafts for Service {
         id: ChatId,
         approval: ApprovalId,
     ) -> rrpc::Result<rrpc::Feed<KeptDecision, KeptDecision>> {
-        let key = id.clone();
         self.watch_rows(
             cx,
-            move |store| store.watch_decision(&key),
+            View::Decision(id.clone()),
             move |store, scan| store.decision_for(scan, &id, &approval),
             |before, after| (before.open != after.open || before.draft != after.draft).then(|| after.clone()),
         )

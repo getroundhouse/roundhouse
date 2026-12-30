@@ -6,7 +6,7 @@ use rrpc::Event;
 
 use super::super::events::{insert_opened, insert_scheduled};
 use super::super::follows::reported_on;
-use super::super::{Store, StoreError};
+use super::super::{Fact, Store, StoreError};
 use super::asking::Stop;
 use super::exiting::any_work;
 use super::rows::{read_conversation, write_schedule};
@@ -53,7 +53,6 @@ impl Store {
             let read = saved.cursor.filter(|cursor| cursor.source == event.source);
             let after = read.map_or(0, |cursor| cursor.through);
             if event.position <= after {
-                tx.cursor_only();
                 return Ok(Report::Repeated);
             }
             if event.position != after + 1 {
@@ -117,7 +116,6 @@ impl<'a, 'tx> Recorder<'a, 'tx> {
             && !self.saved.accepts_result(*turn)
         {
             self.saved.cursor = cursor;
-            self.tx.cursor_only();
             return Ok(Report::Repeated);
         }
         self.record(event)?;
@@ -188,9 +186,6 @@ impl<'a, 'tx> Recorder<'a, 'tx> {
             WorkerEvent::Said { run, said } => self.said(*run, said)?,
             WorkerEvent::Reported { run, report } => {
                 self.reported(*run, report)?;
-                if !matches!(report.as_ref(), AgentReport::Rerouted(_)) {
-                    self.tx.cursor_only();
-                }
             }
             WorkerEvent::ConversationOpened { run, opened } => {
                 insert_opened(self.tx, self.chat, self.now, *run, opened, self.is_the_chats(*run))?;
@@ -296,7 +291,7 @@ impl<'a, 'tx> Recorder<'a, 'tx> {
             self.run_started(run)?;
         }
         if self.saved.execution.as_ref().map_or_default(|e| e.tasks.as_slice()) != now.tasks {
-            self.tx.tasks_changed.set(true);
+            self.tx.changed(Fact::Tasks);
         }
         let Some(before) = self.saved.execution.replace(now.clone()) else { return Ok(()) };
         let Some(run) = &before.run else { return Ok(()) };

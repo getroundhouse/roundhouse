@@ -1,8 +1,9 @@
 use protocol::model::{ChatId, Rev};
 use protocol::prompt::ComposerSelection;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::params;
 
-use super::super::{OneValue, Saved, Store, StoreError, lock, rev_of};
+use super::super::{Fact, Saved, Store, StoreError, lock};
+use super::chat::chat_on;
 
 /// A workspace start can supply initial settings after creating its chat. A pending or delivered
 /// prompt never takes this path, and an explicit picker choice always wins.
@@ -40,18 +41,23 @@ impl Store {
              AND (?3 IS NULL OR composer = ?3)",
             params![serde_json::to_string(choice)?, id.as_str(), expected.map(serde_json::to_string).transpose()?],
         )? > 0;
-        let rev = tx
-            .query_row("SELECT rev FROM chats WHERE id = ? AND closed_at_ms IS NULL", [id.as_str()], |row| {
-                rev_of(row, OneValue)
-            })
-            .optional()?
-            .ok_or_else(|| StoreError::NotFound { kind: "open chat", id: id.to_string() })?;
-        self.commit_rpc(tx, || Saved::Chat(id.clone()))?;
-        // Even a repeated pick can return a draft revision the controls haven't seen.
-        if changed || expected.is_none() {
-            self.chat_changed(id);
+        let chat = chat_on(&tx, id)?;
+        if chat.closed_at_ms.is_some() {
+            return Err(StoreError::NotFound { kind: "open chat", id: id.to_string() });
         }
-        Ok(rev)
+        self.commit_rpc(tx, || Saved::Chat(id.clone()))?;
+        if changed || expected.is_none() {
+            self.chat_changed(id, &chat.workspace_id, &[Fact::Settings]);
+        }
+        Ok(chat.rev)
+    }
+
+    /// The revision that answers a settings change once it's saved. A draft saved since can have moved it past what the
+    /// controls show, so they read again.
+    pub(crate) fn settings_revision(&self, id: &ChatId) -> Result<Rev, StoreError> {
+        let chat = self.chat(id)?;
+        self.chat_changed(id, &chat.workspace_id, &[Fact::Settings]);
+        Ok(chat.rev)
     }
 }
 
@@ -60,7 +66,7 @@ impl Store {
     pub(crate) fn composer(&self, id: &ChatId) -> ComposerSelection {
         lock(&self.reader)
             .query_row("SELECT composer FROM chats WHERE id = ?", [id.as_str()], |row| {
-                super::super::required_json_at(row, OneValue)
+                super::super::required_json_at(row, super::super::OneValue)
             })
             .unwrap()
     }
@@ -80,14 +86,28 @@ fn an_unsent_choice_and_an_earlier_queue_entry_survive_reopening_independently()
     let current = store.chat_selection(&id).unwrap();
     let earlier = Submission::new("q".into(), Prompt::new("first"), PromptFrom::Person, Timing::Later);
     store.submit_prompt(&mut Schedule::new(id.clone()), &earlier).unwrap();
+    // A draft saved before the reply to a settings change moves the revision the reply names.
+    store.set_draft(&id, &protocol::model::DraftToKeep::new("a"), None).unwrap();
+    let woken = store.watches("s");
     let before = store.chat(&id).unwrap();
+    assert_eq!(store.settings_revision(&id).unwrap(), before.rev);
+    assert_eq!(woken(), ["controls"]);
     let pick = ComposerSelection {
         selection: ModelSelection { agent: AgentKind::Codex, ..current.clone() },
         origin: SelectionOrigin::Manual,
     };
+    let woken = store.watches("s");
     let revision = store.write_composer(&id, &pick, None).unwrap();
     assert!(revision > before.rev);
+    assert_eq!(woken(), ["controls"]);
+    let woken = store.watches("s");
     assert_eq!(store.write_composer(&id, &pick, None).unwrap(), revision);
+    assert_eq!(woken(), ["controls"], "its reply names a revision");
+    let woken = store.watches("s");
+    let gone =
+        ComposerSelection { origin: SelectionOrigin::Level(protocol::model_scale::ScaleLevelId(99)), ..pick.clone() };
+    store.write_composer(&id, &gone, None).unwrap_err();
+    assert!(woken().is_empty());
     drop(store);
 
     let reopened = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap();

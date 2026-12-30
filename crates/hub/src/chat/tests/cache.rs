@@ -9,9 +9,9 @@ use rusqlite::Connection;
 use super::super::cache::{CacheReports, context_changed};
 use crate::hub::tests::{hub_in, hub_in_again};
 use crate::hub::{ChatContext, ChatKey, Hub};
-use crate::store::BEFORE_SESSION_CACHE_OBSERVED;
 use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
+use crate::store::{BEFORE_SESSION_CACHE_OBSERVED, View};
 
 const WROTE_IT_ALL: CacheRequest = CacheRequest {
     sent_ms_ago: 0,
@@ -107,8 +107,8 @@ async fn learning_an_ambient_login_preserves_the_cache_but_an_idle_move_forgets_
     cache.asked(&WROTE_IT_ALL, hub.now_ms());
     cache.tell(&hub, &chat()).await;
     let before = listed(&hub).await.unwrap();
-    let chat_signal = hub.store().watch_chat(&id);
-    let picker = hub.store().watch_chats(&chat().workspace_id);
+    let chat_signal = hub.store().watch(View::Controls(id.clone()));
+    let picker = hub.store().watch(View::Chats(chat().workspace_id.clone()));
     let account = AgentAccount { logged_in: true, id: Some("ambient".into()), ..Default::default() };
     hub.launched_under(&id, account, hub.now_ms()).await.unwrap();
     assert!(chat_signal.has_changed().unwrap());

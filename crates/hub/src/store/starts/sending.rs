@@ -7,11 +7,11 @@ use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{OptionalExtension, params};
 
 use super::super::attachments::{AddedBy, add_on};
-use super::super::chats::chat_on;
+use super::super::chats::{chat_on, workspace_of};
 use super::super::scheduling::submit_on;
 use super::super::titles::decisions::supplied;
 use super::super::titles::{Retitle, TitleTarget};
-use super::super::{Chat, Judged, MadeByRequest, OneValue, Store, StoreError, lock, text_of};
+use super::super::{Chat, Fact, Judged, MadeByRequest, OneValue, Store, StoreError, lock, text_of};
 use super::pending::{PendingStart, pending_on, set_pending_on};
 use crate::scheduling::{Submission, Timing};
 
@@ -53,9 +53,7 @@ impl Store {
             return Err(StoreError::NotFound { kind: "available chat", id: id.to_string() });
         }
         require_agent(&tx, id, &start)?;
-        if start.follow_chat {
-            follow_started_chat(&tx, follow, id, self.clock.now_ms())?;
-        }
+        let caller = if start.follow_chat { follow_started_chat(&tx, follow, id, self.clock.now_ms())? } else { None };
         start.chat = Some(id.clone());
         tx.execute(
             "UPDATE chats SET started_by = (SELECT started_by FROM workspaces WHERE id = ?1) WHERE id = ?2",
@@ -75,13 +73,13 @@ impl Store {
         };
         set_pending_on(&tx, workspace, Some(&start))?;
         tx.commit()?;
-        if start.follow_chat
-            && let protocol::model::StartedBy::Chat { chat_id, .. } = &chat.started_by
-        {
-            self.background_changed(chat_id);
+        if let Some((caller, workspace)) = caller {
+            self.chat_changed(&caller, &workspace, &[Fact::Follows]);
         }
         self.starts_changed(&chat.started_by);
-        self.chat_list_changed(&chat.id, workspace);
+        let titled = start.initial_title.is_some();
+        let facts: &[Fact] = if titled { &[Fact::Record, Fact::Title] } else { &[Fact::Record] };
+        self.chat_changed(&chat.id, workspace, facts);
         Ok(Some(chat))
     }
 
@@ -113,9 +111,8 @@ impl Store {
         submit_on(&tx, chat, at_ms, &submission, title)?;
         set_pending_on(&tx, workspace, None)?;
         tx.commit()?;
-        self.chat_list_changed(chat, workspace);
         let mut judged = Judged::default();
-        judged.chats.insert(chat.clone());
+        judged.chats.insert(chat.clone(), workspace.clone());
         judged.files.starts.push(workspace.clone());
         Ok((true, judged))
     }
@@ -141,7 +138,7 @@ fn follow_started_chat(
     start: &FollowId,
     target: &ChatId,
     at_ms: i64,
-) -> Result<(), StoreError> {
+) -> Result<Option<(ChatId, WorkspaceId)>, StoreError> {
     let source = tx
         .query_row(
             "SELECT f.session_id FROM follows f JOIN chats s ON s.id=f.session_id
@@ -150,12 +147,13 @@ fn follow_started_chat(
             OneValue::read::<String>,
         )
         .optional()?;
-    let Some(source) = source else { return Ok(()) };
+    let Some(source) = source.map(ChatId::from) else { return Ok(None) };
     super::super::queue::check_prompt_target(tx, target)?;
-    let id = super::super::follows::ensure_on(tx, &source.into(), target, at_ms)?;
+    let id = super::super::follows::ensure_on(tx, &source, target, at_ms)?;
     tx.execute(
         "UPDATE follows SET told=json_set(told,'$.chat_follow_id',?) WHERE id=?",
         params![id.as_str(), start.as_str()],
     )?;
-    Ok(())
+    let workspace = workspace_of(tx, &source)?;
+    Ok(Some((source, workspace)))
 }

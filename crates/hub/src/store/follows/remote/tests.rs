@@ -95,7 +95,7 @@ fn a_follow_reports_its_timeout_once_in_the_commit_that_ends_it() {
     let ended = store.expire_remote_follows(10).unwrap();
     let again = store.expire_remote_follows(11).unwrap();
 
-    assert_eq!(ended.chats, ["s".into()].into());
+    assert_eq!(ended.chats, [("s".into(), "w".into())].into());
     let [told] = store.news_in("s").try_into().unwrap();
     assert_eq!(told.id.as_str(), "follow:a:1");
     let PromptFrom::Follow { news, .. } = &told.from else { panic!("news of a follow") };

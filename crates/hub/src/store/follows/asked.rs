@@ -3,7 +3,7 @@
 use protocol::model::{AskKey, Follow, FollowOf, FollowUntil, PullRequestFollow, ToldBy};
 use rusqlite::{Connection, params};
 
-use super::super::{Saved, Store, StoreError, lock, text_of};
+use super::super::{Fact, Saved, Store, StoreError, lock, text_of};
 use super::follow_rows::{follow_by_key, insert_on, kept_watch, open_follows_on};
 use super::kinds::kind_columns;
 use super::told::Told;
@@ -53,8 +53,7 @@ impl Store {
                 }
             })
         })?;
-        self.background_changed(&follow.chat_id);
-        self.chat_list_changed(&follow.chat_id, &follow.workspace_id);
+        self.chat_changed(&follow.chat_id, &follow.workspace_id, &[Fact::Follows]);
         Ok(asked)
     }
 }

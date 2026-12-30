@@ -6,7 +6,7 @@ use protocol::model::{
 use rusqlite::{Connection, Transaction, params};
 
 use super::super::queue::check_prompt_target;
-use super::super::{Saved, Store, StoreError, lock};
+use super::super::{Fact, Saved, Store, StoreError, lock};
 use super::{Judged, Told, insert_on, open_follows_on};
 
 impl Store {
@@ -17,8 +17,7 @@ impl Store {
         let saved = Saved::Follow(ensure_on(&tx, caller, target, self.clock.now_ms())?);
         let workspace = super::super::chats::workspace_of(&tx, caller)?;
         self.commit_rpc(tx, || saved.clone())?;
-        self.background_changed(caller);
-        self.chat_list_changed(caller, &workspace);
+        self.chat_changed(caller, &workspace, &[Fact::Follows]);
         Ok(saved)
     }
 }

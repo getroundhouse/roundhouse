@@ -18,7 +18,7 @@ use super::tool_servers::RunServers;
 use crate::chat::{Announcer, Transcript};
 use crate::hub::{ChatKey, ChatToolServers, Registration, ToPrepare};
 use crate::spans;
-use crate::store::{Report, Store, StoreError};
+use crate::store::{Fact, Report, Store, StoreError};
 use crate::worker_link::WorkerLinkId;
 
 /// Callers wait past this many. Each only has to be saved.
@@ -177,7 +177,7 @@ impl Owner {
             changed
         };
         if changed {
-            self.dispatch.store.chat_changed(&self.dispatch.chat.id);
+            self.dispatch.chat.report(Fact::Connection);
         }
         let work = match self.dispatch.chat.read(&self.dispatch.store) {
             Ok(saved) => {

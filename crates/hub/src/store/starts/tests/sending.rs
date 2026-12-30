@@ -6,14 +6,15 @@ use protocol::prompt::PromptFrom;
 
 use super::started::{archive, chat, lisbon, lisbon_id, made, pending, start, started, with_a_chat, with_its_chat};
 use crate::scheduling::Disposition;
+use crate::store::View;
 
 #[test]
 fn its_chat_is_kept_as_the_starts_and_as_started_by_whoever_started_the_workspace() {
     let dir = tempfile::tempdir().unwrap();
     let store = started(dir.path());
     with_a_chat(&store);
-    let caller = "s".into();
-    let starts = store.watch_starts(&caller);
+    let caller = protocol::model::ChatId::from("s");
+    let starts = store.watch(View::Starts(caller.clone()));
 
     let kept = store.start_chat_made(&lisbon_id(), &"f".into(), &chat()).unwrap().expect("its start is there");
 
@@ -36,7 +37,7 @@ fn its_prompt_goes_from_the_asking_chat_as_what_the_start_would_send_is_cleared(
     let (sent, judged) = store.send_start_prompt(&lisbon_id(), &"f".into()).unwrap();
 
     assert!(sent);
-    assert_eq!(judged.chats, [chat()].into(), "its own task doesn't know yet");
+    assert_eq!(judged.chats, [(chat(), "w-lisbon".into())].into(), "its own task doesn't know yet");
     let [prompt] = store.saved_schedule(&chat()).unwrap().queue.try_into().unwrap();
     assert_eq!((prompt.id, prompt.disposition), (start().prompt_id(), Disposition::Pending));
     assert_eq!(prompt.prompt.text, "Make the build faster");

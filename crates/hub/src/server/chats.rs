@@ -11,15 +11,14 @@ use super::chat_lists::expiration;
 use super::lists::failure;
 use super::rpc::Service;
 use super::watch_rows::replacement;
-use crate::store::{Store, TitleTarget};
+use crate::store::{Store, TitleTarget, View};
 
 impl Chats for Service {
     async fn list(&self, cx: Context, workspace: WorkspaceId) -> rrpc::Result<Feed<ChatList, ChatList>> {
         let hub = self.hub.clone();
-        let id = workspace.clone();
         self.watch_rows(
             cx,
-            move |store| store.watch_chats(&id),
+            View::Chats(workspace.clone()),
             move |store, scan| store.chat_list(scan, workspace.clone(), |c| expiration(&hub, &workspace, c)),
             replacement,
         )
@@ -27,25 +26,18 @@ impl Chats for Service {
     }
 
     async fn notification_candidates(&self, cx: Context) -> rrpc::Result<Feed<ChatNeeds, NeedsChange>> {
-        self.watch_rows(cx, Store::watch_needs, Store::chat_needs, ChatNeeds::changes).await
+        self.watch_rows(cx, View::Needs, Store::chat_needs, ChatNeeds::changes).await
     }
 
     async fn background(&self, cx: Context, id: ChatId) -> rrpc::Result<Feed<BackgroundWork, BackgroundWork>> {
-        let key = id.clone();
-        self.watch_rows(
-            cx,
-            move |store| store.watch_background(&key),
-            move |store, scan| store.background(scan, &id),
-            replacement,
-        )
-        .await
+        self.watch_rows(cx, View::Background(id.clone()), move |store, scan| store.background(scan, &id), replacement)
+            .await
     }
 
     async fn reference(&self, cx: Context, id: ChatId) -> rrpc::Result<Feed<Reference, Reference>> {
-        let key = id.clone();
         self.watch_rows(
             cx,
-            move |store| store.watch_chat(&key),
+            View::Reference(id.clone()),
             move |store, scan| store.chat_reference(scan, &id),
             replacement,
         )
@@ -53,14 +45,7 @@ impl Chats for Service {
     }
 
     async fn meta(&self, cx: Context, id: ChatId) -> rrpc::Result<Feed<ChatMeta, ChatMeta>> {
-        let key = id.clone();
-        self.watch_rows(
-            cx,
-            move |store| store.watch_meta(&key),
-            move |store, scan| store.chat_meta(scan, &id),
-            replacement,
-        )
-        .await
+        self.watch_rows(cx, View::Meta(id.clone()), move |store, scan| store.chat_meta(scan, &id), replacement).await
     }
 
     async fn create(&self, cx: Context, request: ChatCreate) -> HandlerResult<Result<(), ChatRefusal>> {

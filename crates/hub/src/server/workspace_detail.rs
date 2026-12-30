@@ -12,6 +12,7 @@ use crate::hub::{
     Followed, Following, Hub, Notices, WorkspaceBranches, WorkspaceChanges, WorkspacePullRequest,
     WorkspacePullRequestDetail, WorkspaceRepositoryUnseen, WorkspaceWorkerBuild,
 };
+use crate::store::View;
 
 impl Service {
     pub(super) async fn workspace_detail(
@@ -45,7 +46,7 @@ async fn detail(
     let key = id.clone();
     let (workspace, setup) = hub
         .blocking(move |store| {
-            let setup = watching.then(|| store.watch_setup(&key));
+            let setup = watching.then(|| store.watch(View::Setup(key.clone())));
             Ok((store.workspace_detail(&key)?, setup))
         })
         .await

@@ -60,8 +60,7 @@ impl Store {
         let rev = current_rev(&tx)?;
         self.commit_rpc(tx, || Saved::Chat(id.clone()))?;
         self.starts_changed(&chat.started_by);
-        self.chat_deleted(id);
-        self.chats_changed(&chat.workspace_id);
+        self.chat_deleted(id, &chat.workspace_id);
         Ok(Some((chat, rev, told)))
     }
 }

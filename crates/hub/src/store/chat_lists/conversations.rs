@@ -1,6 +1,5 @@
 use protocol::client::voice::{ActiveConversations, VoiceChat};
 use protocol::model::ClientDevice;
-use tokio::sync::watch;
 
 use super::super::{ByColumn, Columns, Scan, Store, StoreError, columns, required_json_at};
 
@@ -9,14 +8,6 @@ columns! {
 }
 
 impl Store {
-    pub(crate) fn watch_conversations(&self) -> watch::Receiver<()> {
-        self.chat_reads.conversations.subscribe()
-    }
-
-    pub(in crate::store) fn conversations_changed(&self) {
-        self.chat_reads.conversations.send_replace(());
-    }
-
     pub(crate) fn active_conversations(&self, scan: &Scan) -> Result<ActiveConversations, StoreError> {
         let reader = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
         let sql = format!(
