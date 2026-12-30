@@ -113,7 +113,7 @@ fn a_file_opened_while_catching_up_is_read_once_it_has(cx: &mut TestAppContext) 
     hub.set_worktree_file("notes.txt", FileContents::Text { text: "read at last\n".into(), version: None });
     let (held, asked) = (hub.wire().held_list.clone(), hub.asked());
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the workspace", |ui| ui.pane().is_some());
+    ui.wait("the All files tab", |ui| ui.has("sidebar-tab-all-files"));
     ui.click("sidebar-tab-all-files");
     ui.wait("All files to list it", |ui| ui.has("all-file-notes.txt"));
     held.hold();
