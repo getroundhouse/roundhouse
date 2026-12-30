@@ -234,6 +234,10 @@ impl Hub {
         )
     }
 
+    #[cfg_attr(
+        not(any(test, feature = "testing")),
+        expect(clippy::unused_self, reason = "only tests override the retry delays per hub")
+    )]
     pub(crate) fn chat_retry_delays(&self) -> [Duration; 3] {
         let delays = [1, 2, 4].map(Duration::from_secs);
         #[cfg(any(test, feature = "testing"))]
