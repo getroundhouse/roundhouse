@@ -133,21 +133,23 @@ fn a_press_on_the_scrollbar_keeps_what_s_selected(cx: &mut TestAppContext) {
     click(&mut ui, on_it, 2);
     let word = copy(&mut ui);
 
+    // A scrollbar that hides between scrolls only takes the press while it shows.
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(20.0))));
     let at = point(window.right() - px(8.0), window.bottom() - px(30.0));
     let transcript = ui.transcript().unwrap();
     let button = MouseButton::Left;
-    let (under, viewport, shown) = ui
+    let (under, viewport) = ui
         .cx
         .update_window(ui.handle, |_, window, cx| {
             // Dispatch uses the last frame, so this is read before the press can change what the next frame draws.
             let viewport = transcript.read(cx).list().viewport();
-            let shown = scrollbar_thumb_is_painted(window, viewport, cx);
             let under = under_the_point(window, at);
+            assert!(scrollbar_thumb_is_painted(window, viewport, cx), "no thumb in {viewport:?} after scrolling");
             window.dispatch_event(
                 MouseDownEvent { button, position: at, click_count: 1, ..Default::default() }.to_platform_input(),
                 cx,
             );
-            (under, viewport, shown)
+            (under, viewport)
         })
         .unwrap();
     ui.frame();
@@ -157,7 +159,7 @@ fn a_press_on_the_scrollbar_keeps_what_s_selected(cx: &mut TestAppContext) {
     assert_eq!(
         copy(&mut ui),
         word,
-        "and still is after a press at {at:?}. Transcript viewport: {viewport:?}. Scrollbar thumb painted: {shown}. Under the press: {under}"
+        "and still is after a press at {at:?}. Transcript viewport: {viewport:?}. Under the press: {under}"
     );
 }
 

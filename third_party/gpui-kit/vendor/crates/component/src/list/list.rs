@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 use std::time::Duration;
 use std::{cell::Cell, ops::Range, rc::Rc};
 
@@ -1830,6 +1831,38 @@ mod measurement_tests {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         wheel(cx, 2.);
         assert!(state.read_with(cx, |state, _| state.scroll_handle.offset().y) > end);
+    }
+
+    #[gpui::test]
+    fn a_wheel_scroll_reveals_the_scrollbar(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        cx.update(|cx| {
+            crate::Theme::set_scrollbar_mode(crate::scroll::ScrollbarMode::Scrolling, cx)
+        });
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            BounceList(cx.new(|cx| ListState::new(Delegate { counts: vec![40] }, window, cx)))
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let state = view.read_with(cx, |view, _| view.0.clone());
+        let offset = |cx: &mut gpui::VisualTestContext| {
+            state.read_with(cx, |state, _| state.scroll_handle.offset().y)
+        };
+        // A hidden scrollbar leaves a press on its track to the list.
+        let press_track = |cx: &mut gpui::VisualTestContext| {
+            let before = offset(cx);
+            cx.simulate_click(gpui::point(px(235.), px(190.)), gpui::Modifiers::default());
+            offset(cx) != before
+        };
+        assert!(!press_track(cx));
+
+        cx.simulate_event(gpui::ScrollEvent {
+            position: gpui::point(px(100.), px(100.)),
+            delta: gpui::ScrollDelta::Lines(gpui::point(0., -1.)),
+            ..Default::default()
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert!(offset(cx) < px(0.));
+        assert!(press_track(cx));
     }
 
     #[gpui::test]

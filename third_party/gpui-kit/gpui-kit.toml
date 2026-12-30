@@ -72,4 +72,5 @@ patches = [
     "scrollbar-touch-drag",
     "platform-paste",
     "window-controls-priority",
+    "scrollbar-wheel",
 ]
