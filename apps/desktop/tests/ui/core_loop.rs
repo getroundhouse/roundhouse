@@ -244,6 +244,11 @@ fn an_archive_that_force_cant_help_shows_the_error_rather_than_offering_force(cx
     ui.cx.update_entity(&ui.view.clone(), |v, cx| v.archive(id.clone(), false, cx));
     ui.wait("the archive request", |_| archive.held() == 1);
     hub.connector_with_seven()(&"elsewhere".into()).unwrap().workspace_archive(&id, false).unwrap();
+
+    // If the refusal arrives first, the window clears the warning when the workspace leaves the sidebar.
+    ui.wait("the window to see the other client's archive", |ui| {
+        ui.view().records().workspace(&id).unwrap().status == WorkspaceStatus::Archived
+    });
     archive.let_go();
     ui.wait("the error", |ui| ui.view().latest_error().is_some());
     assert!(ui.view().latest_error().unwrap().contains("Couldn't archive"));

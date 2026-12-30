@@ -7,7 +7,7 @@ use protocol::event::EventBody;
 use protocol::fixtures::limits::share;
 use protocol::fixtures::{account, observed};
 use protocol::model::limits::{A_WEEK, Amount, Covers, FIVE_HOURS, Limit, Standing};
-use protocol::model::{AccountIdentity, ContextUsage, MaxSetBy, ModelName, Seq};
+use protocol::model::{AccountIdentity, AskingToCompact, ContextUsage, MaxSetBy, ModelName, Seq};
 use test_hub::events::{first_turn, replied, text, user_prompt};
 use test_hub::{SUBMIT, TestHub, Turn};
 
@@ -181,6 +181,13 @@ fn the_cards_button_and_typing_compact_ask_the_agent_to_compact_and_mid_turn_onl
     assert_eq!(ui.label("context-compact").as_deref(), Some("Compact"));
     ui.click("context-compact");
     ui.wait("the button's to be queued", |ui| queued(ui) == 1);
+    // The card reads the pane's chat controls, which can arrive after the queue.
+    let pane = ui.pane().unwrap();
+    ui.wait("the chat controls to show the queued compaction", |ui| {
+        ui.cx.read_entity(&pane, |p, _| {
+            p.chat().is_some_and(|chat| chat.delivery.compacting == AskingToCompact::QueuedAlready)
+        })
+    });
     ui.hover("context");
     assert!(ui.off("context-compact"), "one is queued");
 

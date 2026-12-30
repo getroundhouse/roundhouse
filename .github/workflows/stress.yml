@@ -48,7 +48,8 @@ jobs:
       shipping: false
       kit: false
       libvpx: false
-      repetitions: ${{ inputs.repetitions }}
+      # gh workflow run -f sends text even for a number input. Reusable workflows require a number.
+      repetitions: &count ${{ fromJSON(inputs.repetitions) }}
       filter: ${{ inputs.filter }}
 
   macos:
@@ -63,7 +64,7 @@ jobs:
       sha: ${{ github.sha }}
       workspace: true
       apps: false
-      repetitions: ${{ inputs.repetitions }}
+      repetitions: *count
       filter: ${{ inputs.filter }}
 
   windows:
@@ -74,5 +75,5 @@ jobs:
     uses: ./.github/workflows/ci-windows.yml
     with:
       sha: ${{ github.sha }}
-      repetitions: ${{ inputs.repetitions }}
+      repetitions: *count
       filter: ${{ inputs.filter }}

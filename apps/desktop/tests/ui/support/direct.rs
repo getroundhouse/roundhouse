@@ -174,12 +174,13 @@ fn show_chat<'a>(mut ui: Ui<'a>, hub: &TestHub, chat: &ChatId) -> Ui<'a> {
 }
 
 /// Creates a live scripted [`TestHub`] with one repository (`signals`), one workspace (`ledger`), and one empty idle
-/// chat, and opens the desktop UI directly on it with the chat active.
+/// chat, and opens the desktop UI on it with the composer ready for the first prompt.
 pub(crate) fn scripted_workspace(cx: &mut TestAppContext) -> (TestHub, Ui<'_>) {
     let hub = TestHub::scripted();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
-    let ui = open_on_the_chat(cx, &hub, &chat);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait_for_editable_draft();
     (hub, ui)
 }
