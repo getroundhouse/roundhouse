@@ -149,7 +149,7 @@ fn a_chat_allowed_to_run_commands_isnt_asked_again_until_its_access_is_revoked(c
 }
 
 #[gpui_kit::test]
-fn another_client_can_revoke_access_even_if_the_first_reply_was_lost(
+fn another_client_can_revoke_access_when_the_agent_cannot_confirm_the_result(
     cx: &mut TestAppContext,
     other: &mut TestAppContext,
 ) {
@@ -163,8 +163,8 @@ fn another_client_can_revoke_access_even_if_the_first_reply_was_lost(
         let id = turn.next_id("toolu");
         turn.event(mcp(&turn.next_id("msg"), &id, "roundhouse", RUN, input.clone()));
         turn.call_tool_as(&id, RUN, input).await.unwrap();
-        let lost = Called::error("unconfirmed", "A change may have succeeded.");
-        turn.event(mcp_said(&id, &lost.text, lost.is_error));
+        let unconfirmed = Called::error("unconfirmed", "A change may have succeeded.");
+        turn.event(mcp_said(&id, &unconfirmed.text, unconfirmed.is_error));
         turn.say("done");
     });
     receiver.click("composer");
@@ -182,7 +182,7 @@ fn another_client_can_revoke_access_even_if_the_first_reply_was_lost(
     ui.wait_for_the_turn();
     let ran = line_of(&mut ui, "Ran on ").expect("the hub saw it end");
     ui.click(ran);
-    ui.wait("the permission saved before the reply was lost", |ui| !ui.labelled("Revoke").is_empty());
+    ui.wait("the saved permission", |ui| !ui.labelled("Revoke").is_empty());
     ui.click_labelled("Revoke", 0);
     ui.wait("access to be revoked", |ui| ui.labelled("Revoke").is_empty());
 

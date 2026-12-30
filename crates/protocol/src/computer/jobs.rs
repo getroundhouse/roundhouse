@@ -2,8 +2,8 @@ use rrpc_jobs::{Cancellable, Job, JobKind};
 
 use super::CommandResult;
 
-/// The result when it was ready in time for the reply, or the job to watch for it. The hub assigns the job before it
-/// calls, so it can look up what happened even if this reply is lost.
+/// The result if ready, or the job to watch. The hub assigns the job ID before calling so it can check the
+/// outcome after a timeout or disconnect.
 #[rrpc::message]
 #[must_use]
 pub enum JobReply<R, H> {

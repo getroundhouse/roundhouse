@@ -26,7 +26,7 @@ pub fn reopen(
         .into_any_element()
 }
 
-/// Only for an expired request. A lost response can leave the outcome unknown.
+/// Only for an expired request. An RPC timeout or disconnect doesn't establish that approval expired.
 pub fn retry(name: &str, size: ControlSize, window: &Window, cx: &App) -> Button {
     let action = format!("Start a new sign-in for {name}");
     look::pending_action("mcp-try-again", size, "Sign-in timed out", IconName::RotateCcw, window, cx)

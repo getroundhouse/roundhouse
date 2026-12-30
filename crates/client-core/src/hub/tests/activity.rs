@@ -79,7 +79,7 @@ impl Link for Peer {
 }
 
 #[test]
-fn a_slow_idle_reply_cannot_delay_in_use_and_losing_it_only_ends_the_original_link() {
+fn a_slow_idle_call_cannot_delay_in_use_and_its_timeout_only_ends_the_original_link() {
     let first = Window::new();
     let hub = Hub::caught_up_on(&first.connection);
     let idle = hub.report_in_use(false).unwrap();

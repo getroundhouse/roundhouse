@@ -94,7 +94,7 @@ impl Hub {
         (HubCalls::new(following), hub)
     }
 
-    /// Any call it hasn't answered is lost with the last connection.
+    /// Closing the old connection interrupts pending calls.
     pub(crate) fn reconnect(&mut self) {
         self.disconnect();
         let session = test_worker::Loopback::to(WorkerToHub::server(Serves(self.heard.clone())));

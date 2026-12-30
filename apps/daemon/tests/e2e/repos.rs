@@ -354,7 +354,7 @@ fn plain_and_new_folders_wait_for_all_checks_and_get_a_commit_with_the_first_wor
 }
 
 #[test]
-fn an_add_sent_again_after_a_lost_reply_leaves_the_folder_it_made_to_be_picked() {
+fn after_a_clone_fails_trying_again_requires_picking_the_folder_already_created() {
     let repositories = hub::GithubRepositories::default();
     repositories.set("R_api", "example/api");
     let github = crate::support::github::StandInGithub::with_repositories(Some(repositories.clone()));

@@ -104,7 +104,7 @@ async fn a_setup_left_running_on_a_worker_that_has_gone_ends_as_failed() {
 
 /// The worktree may be back, so nothing says the restore failed until the hub has looked.
 #[tokio::test]
-async fn a_restore_whose_answer_is_lost_ends_where_the_worktree_says() {
+async fn after_a_disconnect_during_restore_the_hub_checks_for_the_worktree() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
     let id = WorkspaceId::from("w");

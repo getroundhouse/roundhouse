@@ -31,7 +31,7 @@ pub(super) enum Stops {
     /// It answers, and closes the connection once `before_closing` lets it.
     #[default]
     Properly,
-    /// As a worker does whose answer is lost.
+    /// It starts stopping but lets the hub's call time out.
     WithoutAnswering,
     /// It does nothing, as a frozen one does.
     Never,

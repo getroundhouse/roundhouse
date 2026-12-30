@@ -55,8 +55,7 @@ impl<'a> CommandCall<'a> {
         str_field(self.input, "command").map(str::trim)
     }
 
-    /// What to call the failure, and why. It can be a refusal before anything ran, or a reply lost after the command
-    /// did.
+    /// Only a refusal can tell us the command didn't run. A timeout or disconnect leaves the outcome unknown.
     pub fn failure(&self) -> Option<(&'static str, Cow<'a, str>)> {
         let why = self.failure?;
         let error = serde_json::from_str::<Value>(why).unwrap_or_default();

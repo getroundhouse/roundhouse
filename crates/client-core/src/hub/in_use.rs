@@ -107,8 +107,8 @@ impl InUse {
                 }
                 let left = deadline.saturating_duration_since(Instant::now());
                 if error != Error::Overloaded || left <= pause {
-                    // Unauthorized proves revocation on this method. Losing an ordered reply
-                    // can fence the key. Redial reports the current value without replay.
+                    // Unauthorized proves revocation on this method. A timeout can stop the ordered sequence.
+                    // Redial reports the current value without replay.
                     ended(error);
                     return Err(error.into());
                 }

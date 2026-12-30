@@ -1,5 +1,5 @@
-//! A workspace's setup script. It outlives the connection that started it, so how it ended is read from
-//! [`WorkspaceSetup::status`] and never from a lost call.
+//! A workspace's setup script can outlive the connection that started it. Read [`WorkspaceSetup::status`]
+//! to see how it ended.
 
 use super::repo_source::RepoSource;
 use super::v8::RPC_TIMEOUT;
