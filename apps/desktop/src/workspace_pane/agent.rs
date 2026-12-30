@@ -128,14 +128,7 @@ impl ModelHost for WorkspacePane {
     }
 
     fn picker_width(&self, window: &Window, cx: &App) -> Pixels {
-        use crate::sides::Side;
-        let mut width = window.viewport_size().width - look::Space::Large.size() * 2.0;
-        for side in [Side::Left, Side::Right] {
-            if !side.over(cx) && (side == Side::Left || self.diff.is_some()) {
-                width -= side.shown(cx).unwrap_or_default();
-            }
-        }
-        width
+        crate::sides::between(window, cx) - look::Space::Large.size() * 2.0
     }
 
     fn reveal_levels(&mut self, cx: &mut Context<Self>) {
