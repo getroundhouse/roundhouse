@@ -5,8 +5,10 @@ use process::PipeNumbers;
 
 /// What headless Chrome is started with, so a page sees an ordinary Chrome, in every frame, and the browser asks
 /// nothing of the machine. `docs/reference/chrome.md` has what each does, and what a page sees without it.
-const SWITCHES: [&str; 11] = [
+const SWITCHES: [&str; 12] = [
     "--headless=new",
+    // Headless Chrome plays sound on the hub's computer. Even --mute-audio uses its audio device.
+    "--disable-audio-output",
     "--remote-debugging-pipe",
     // Keeps `navigator.webdriver` false, which is true whenever the pipe is in use.
     "--disable-blink-features=AutomationControlled",

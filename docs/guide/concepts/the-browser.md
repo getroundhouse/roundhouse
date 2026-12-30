@@ -1,6 +1,6 @@
 # The browser
 
-Some pages a plain fetch can't read: a site refuses it, draws the page with JavaScript, or shows what's wanted only once something is clicked or typed. For those, agents can use a browser, a Chrome that the hub downloads from Google and runs on its computer, with no window.
+Some sites refuse a plain fetch, draw the page with JavaScript, or show what you need only after a click or a keystroke. For those pages, agents can use a browser. The hub downloads Chrome from Google and runs it on its computer without a window or sound.
 
 It's off until you turn on **Let agents use a browser** in [Settings](../reference/settings.md#the-browser), where the switch says what the browser can reach. Agents started after you turn it on have the browser's tools, and those already running don't. Choosing [Restart agent](../reference/chats/finding-tabs-and-closing.md#tabs) in a chat tab's menu gives its agent the browser's tools.
 
