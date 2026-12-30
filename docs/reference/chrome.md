@@ -48,6 +48,16 @@ With the hub's switches, the request for each page and frame sends the same `Use
 
 **`--screen-info={1920x1080}` sets the screen in the page and in a frame from another site,** and with `--window-size=1440,900` the window is 1440 × 900 at (22, 22) on it. Without it, both read 800 × 600 whatever the window. A screen the size of the window, `--screen-info={1440x900}`, has the window at (22, 22) too, so it runs 22 pixels past the screen's right and bottom edges. With either, `availLeft` and `availTop` are 0 and `availWidth` × `availHeight` is the whole screen, which a desktop with a menu bar or task bar doesn't have. A screen set for each tab, with `Emulation.setDeviceMetricsOverride` and its `screenWidth` and `screenHeight`, with `width` and `height` 0 so the window is left alone, reached the page and not the frame, which still read 800 × 600.
 
+## Audio output
+
+**With `--disable-audio-output`, a page can play sound without Chrome using the Mac's audio output.** On macOS 27.3.1 with headless Chrome 159.0.8154.112, an `audio` element's playback time advanced with `muted` false. A Web Audio oscillator also ran and the page could measure its signal.
+
+During both kinds of playback, Core Audio reported no active output for Chrome (`kAudioProcessPropertyIsRunningOutput`). With `--mute-audio` or with neither switch, it reported active output. That tells whether Chrome uses the device, regardless of the volume.
+
+**A page saw the same output device list and latency with all three settings.** Without device permissions, `enumerateDevices()` listed one unnamed audio output. The page's `AudioContext` reported `running`, 48 kHz and an `outputLatency` of 16 ms.
+
+One timing differed on this Mac. During playback, `currentTime` settled about 21 ms ahead of `getOutputTimestamp().contextTime` with `--disable-audio-output`, and 22 ms ahead otherwise. That difference alone doesn't identify the switch across machines.
+
 ## Contexts and tabs
 
 Seen on the Mac, with the hub's switches.

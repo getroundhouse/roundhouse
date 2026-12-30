@@ -107,6 +107,7 @@ async fn a_builds_first_start_asks_its_user_agent_and_starts_it_with_headless_ta
     assert_eq!(user_agent_given(&starts[1]), Some(USER_AGENT));
     for switch in [
         "--headless=new",
+        "--disable-audio-output",
         "--remote-debugging-pipe",
         "--disable-blink-features=AutomationControlled",
         "--window-size=1440,900",
