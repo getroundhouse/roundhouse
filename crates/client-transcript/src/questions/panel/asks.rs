@@ -4,7 +4,7 @@
 use client_core::{Approval, ToolUseAnswer};
 use gpui_kit::{AnyElement, App, Window};
 use protocol::capability::Capabilities;
-use protocol::capability::approvals::{Decision, DecisionPart};
+use protocol::capability::approvals::{self, Decision, DecisionPart};
 use protocol::capability::asking::{Question, QuestionAnswer};
 use protocol::capability::setup::ServerName;
 use protocol::client::reader::Body;
@@ -18,21 +18,20 @@ pub(crate) enum Asks {
 }
 
 impl Asks {
-    /// A plan, a change to settings or a computer's request has controls in the transcript. With no claims yet,
-    /// assume the run takes words, as Claude’s runs do.
+    /// With no claims yet, assume the run takes words, as Claude’s runs do.
     pub(crate) fn of(body: &Body, claims: Option<&Capabilities>) -> Option<Self> {
-        if crate::rows::settings_change(body).is_some() || crate::rows::computer::is_request(body) {
-            return None;
-        }
-        let approval = Approval::of_item(body)?.into_owned();
+        let approval = Approval::of_item(body)?;
         if approval.questions().is_some() {
-            return Some(Asks::Questions(approval));
+            return Some(Asks::Questions(approval.into_owned()));
+        }
+        if !matches!(approval.asks(), approvals::Asks::Call { .. }) || crate::rows::settings_change(body).is_some() {
+            return None;
         }
         let words = claims.is_none_or(|claims| {
             let requests = claims.approvals.requests.as_ref();
             requests.is_some_and(|requests| requests.parts.contains(&DecisionPart::Words))
         });
-        ToolUse::read(body, approval, words).map(Asks::ToolUse)
+        ToolUse::read(body, approval.into_owned(), words).map(Asks::ToolUse)
     }
 
     /// The server that asks, as its agent calls it.

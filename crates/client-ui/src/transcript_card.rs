@@ -4,8 +4,9 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AvailableSpace, Bounds, Div, IntoElement, ParentElement as _, Pixels, RenderOnce, SharedString,
-    Styled as _, Window, canvas, div, point, size,
+    AnyElement, App, AvailableSpace, Bounds, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, canvas,
+    div, point, size,
 };
 use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Reach, Space, Type, Typeset as _};
 
@@ -52,7 +53,7 @@ impl TranscriptCard {
         CardReview { mark, title: title.into(), detail: detail.into(), button, actions: None }
     }
 
-    pub(crate) fn with_mark(
+    pub fn with_mark(
         mark: AnyElement,
         title: impl Into<SharedString>,
         body: Div,
@@ -60,11 +61,17 @@ impl TranscriptCard {
         end: Option<look::Button>,
         window: &Window,
     ) -> look::Card {
-        let heading = h_flex()
-            .gap(Space::Small)
-            .child(mark)
-            .child(div().flex_1().min_w_0().typeset(Type::Heading, window).child(title.into()))
-            .children(end);
+        let title = title.into();
+        let label = div()
+            .id("card-title")
+            .role(Role::Label)
+            .aria_label(title.clone())
+            .flex_1()
+            .min_w_0()
+            .typeset(Type::Heading, window)
+            .child(title)
+            .test_support();
+        let heading = h_flex().gap(Space::Small).child(mark).child(label).children(end);
         let card = look::transcript_card();
         match response {
             Response::Summary => card.child(heading).child(body),
@@ -186,6 +193,11 @@ impl RenderOnce for CardReview {
         let phone = Reach::of(window) == Reach::Handheld;
         let compact = self.actions.is_some();
         let gap = if compact { Space::Small } else { Space::Medium };
+        let label = if phone || self.detail.is_empty() {
+            self.title.clone()
+        } else {
+            format!("{}, {}", self.title, self.detail).into()
+        };
         let title = div().emphasis().child(self.title);
         let mut summary = h_flex().flex_1().min_w_0().gap(gap).child(self.mark).child(if phone {
             title.min_w_0()
@@ -197,6 +209,7 @@ impl RenderOnce for CardReview {
             summary =
                 summary.child(div().flex_1().min_w_0().truncate().text_color(look::colors(cx).text_muted).child(text));
         }
+        let summary = summary.id("review-summary").role(Role::Label).aria_label(label).test_support();
         let text = if compact { ControlSize::Regular.text() } else { Type::Body };
         h_flex().w_full().gap(gap).typeset(text, window).child(summary).child(self.button).children(self.actions)
     }

@@ -1,11 +1,11 @@
 use serde::{Deserialize, Serialize};
 
 use crate::capability::setup::ServerName;
-use crate::model::{ToolServerHeader, ToolServerId, ToolServerName, ToolServerUrl};
+use crate::model::{ToolServerHeader, ToolServerId, ToolServerName, ToolServerUrl, ToolSignInId};
 
 /// All of them each time, so sending it twice is the same as once. A call under way goes on as it began, but a stream
-/// of the server's events ends once its URL's [`place`](crate::model::ToolServerUrl::place) changes or it leaves the
-/// set. The worker keeps them in memory only, so each hub that connects sets them again.
+/// of events ends if the server leaves the set or changes URL or credential. Renewing a sign-in keeps the stream.
+/// The worker keeps them in memory only, so each hub that connects sets them again.
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolServersSet {
@@ -33,6 +33,9 @@ pub struct ProxiedServer {
     /// `None` for a server that isn't signed in to. A worker that doesn't know of it sends what the header says.
     #[n(6)]
     pub sign_in: Option<ServerSignIn>,
+    /// Stays the same through token renewal. Absent for older hubs and servers without an active sign-in.
+    #[n(7)]
+    pub signed_in_by: Option<ToolSignInId>,
 }
 
 #[rrpc::message(open)]
@@ -107,10 +110,11 @@ mod tests {
             url: ToolServerUrl::typed("https://mcp.example.com/mcp").unwrap(),
             header: Some(header),
             sign_in: None,
+            signed_in_by: None,
         };
         let keyless = ProxiedServer { header: None, ..server.clone() };
         let works = Some(ServerSignIn::Works { token: TokenNumber::FIRST });
-        let signed_in = ProxiedServer { sign_in: works, ..server.clone() };
+        let signed_in = ProxiedServer { sign_in: works, signed_in_by: Some("first".into()), ..server.clone() };
         let needs = ProxiedServer { header: None, sign_in: Some(ServerSignIn::NeedsSignIn), ..server.clone() };
         let set = ToolServersSet { servers: vec![server, keyless, signed_in, needs] };
         assert_eq!(rrpc::decode(&rrpc::encode(set.clone()).unwrap()), Ok(set));

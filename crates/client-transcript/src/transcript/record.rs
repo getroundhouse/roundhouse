@@ -68,6 +68,7 @@ impl Transcript {
             let worktree_changed = m.records.workspace_detail(&self.workspace_id).and_then(|w| w.path.as_deref())
                 != records.workspace_detail(&self.workspace_id).and_then(|w| w.path.as_deref());
             m.records = records.clone();
+            m.servers.refresh(&m.tool_servers, records, &self.chat_id, cx);
             let mut drawn = m.chips_drawn.borrow_mut();
             let mut changed = Vec::new();
             for ((seq, subject), chip) in drawn.iter_mut() {

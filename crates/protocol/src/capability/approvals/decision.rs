@@ -162,6 +162,7 @@ impl Decision {
         let keeps_none = |rule: Option<&Rule>| rule.is_none() || !request.always;
         let suggested = |rule: Option<&Rule>| keeps_none(rule) && rule.is_none_or(|rule| request.suggests(rule));
         match (&request.asks, self) {
+            (Asks::Server(form), Decision::Respond(answer)) => form.takes(answer),
             (Asks::Call { .. }, Decision::Allow { remember }) => suggested(remember.rule()),
             (Asks::Call { .. }, Decision::Deny { keep, .. }) => suggested(keep.as_ref()),
             (Asks::Network { .. }, Decision::Allow { remember }) => keeps_none(remember.rule()),
@@ -173,7 +174,6 @@ impl Decision {
             }
             (Asks::Network { .. } | Asks::Access { .. }, Decision::Deny { keep, .. }) => keeps_none(keep.as_ref()),
             (Asks::Plan { .. }, Decision::ApprovePlan { .. } | Decision::KeepPlanning { .. })
-            | (Asks::Server(_), Decision::Respond(_))
             | (Asks::Computer { .. } | Asks::Unknown, Decision::Deny { keep: None, .. }) => true,
             _ => false,
         }

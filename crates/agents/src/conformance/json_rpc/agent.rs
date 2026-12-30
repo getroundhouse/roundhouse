@@ -78,6 +78,7 @@ pub(super) fn spec(
         env,
         tools_token: None,
         chat_questions: false,
+        server_forms: true,
         login: None,
         repository: None,
         interaction: InteractionMode::Typing,

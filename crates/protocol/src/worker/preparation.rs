@@ -61,12 +61,16 @@ pub struct LaunchInputs {
     /// Whether Codex may use its hosted apps. Always off under a hub-held login.
     #[n(9)]
     pub codex_apps: bool,
+    /// Absent on hubs that discard form constraints and labels when recording the request.
+    #[n(10)]
+    pub server_forms: Option<bool>,
 }
 
 impl LaunchInputs {
     /// The agent `request` asks for, with these.
     pub fn spec(self, chat_id: ChatId, request: LaunchRequest) -> AgentSpec {
-        let Self { cwd, env, cli_source, login, tools_token, repository, browser, computer, codex_apps } = self;
+        let Self { cwd, env, cli_source, login, tools_token, repository, browser, computer, codex_apps, server_forms } =
+            self;
         let LaunchRequest { selection, opening } = request;
         let Opening { run, mode, interaction, start } = opening;
         AgentSpec {
@@ -80,6 +84,7 @@ impl LaunchInputs {
             env,
             tools_token: Some(tools_token),
             chat_questions: true,
+            server_forms: server_forms.unwrap_or(false),
             login,
             repository,
             interaction,

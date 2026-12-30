@@ -1,5 +1,5 @@
 use protocol::capability::approvals::{AfterDenial, Asks, Decision, Remember, Request};
-use protocol::capability::asking::{Choose, PlanContext, Question, QuestionOption, TypedAnswer};
+use protocol::capability::asking::{Choose, PlanContext, Question, QuestionOption, ServerAnswer, TypedAnswer};
 use protocol::event::{About, AgentRunState, EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
@@ -33,29 +33,28 @@ pub(super) async fn requested(
             (Asks::Call { call }, native, Some(id))
         }
         "item/tool/requestUserInput" => {
-            let mut keys = Vec::new();
-            let mut questions = Vec::new();
-            for question in params["questions"].as_array().into_iter().flatten() {
-                keys.push(question["id"].as_str().unwrap_or_default().to_owned());
-                questions.push(Question {
-                    text: question["question"].as_str().unwrap_or_default().into(),
-                    header: question["header"].as_str().map(str::to_owned),
-                    options: question["options"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|option| QuestionOption {
-                            label: option["label"].as_str().unwrap_or_default().into(),
-                            description: option["description"].as_str().map(str::to_owned),
-                            recommended: false,
-                            preview: None,
-                        })
-                        .collect(),
-                    choose: Choose::One,
-                    typed: typed_answer(question),
-                });
-            }
+            let (questions, keys) = questions(params);
             (Asks::Questions { questions }, NativeRequest::Questions { id: native_id.clone(), keys }, None)
+        }
+        // Codex also uses elicitation for its own tool permissions. Keep those separate from server forms.
+        "mcpServer/elicitation/request"
+            if params["_meta"].get("codex_approval_kind").is_none()
+                && shared.opened.lock().as_ref().is_some_and(|o| o.server_forms) =>
+        {
+            let form = match super::forms::request(params, raw.len()) {
+                Ok(form) => form,
+                Err(reason) => {
+                    shared
+                        .run
+                        .event(
+                            EventBody::Notice { level: NoticeLevel::Warning, message: reason.into(), subagent: None },
+                            None,
+                        )
+                        .await;
+                    return shared.rpc.refuse(native_id.clone(), reason).await;
+                }
+            };
+            (Asks::Server(form), NativeRequest::Server(native_id.clone()), None)
         }
         _ => return unsupported(shared, native_id, method).await,
     };
@@ -64,6 +63,32 @@ pub(super) async fn requested(
     let id = ApprovalId::from(format!("codex-{}", uuid::Uuid::new_v4()));
     ask(shared, id, Waiting { request, native, parent: scope.parent.clone() }, call_id, Some(raw)).await;
     Ok(())
+}
+
+fn questions(params: &Value) -> (Vec<Question>, Vec<String>) {
+    let mut keys = Vec::new();
+    let mut questions = Vec::new();
+    for question in params["questions"].as_array().into_iter().flatten() {
+        keys.push(question["id"].as_str().unwrap_or_default().to_owned());
+        questions.push(Question {
+            text: question["question"].as_str().unwrap_or_default().into(),
+            header: question["header"].as_str().map(str::to_owned),
+            options: question["options"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|option| QuestionOption {
+                    label: option["label"].as_str().unwrap_or_default().into(),
+                    description: option["description"].as_str().map(str::to_owned),
+                    recommended: false,
+                    preview: None,
+                })
+                .collect(),
+            choose: Choose::One,
+            typed: typed_answer(question),
+        });
+    }
+    (questions, keys)
 }
 
 pub(super) async fn plan(shared: &Shared, Plan { text, file }: Plan) {
@@ -100,7 +125,7 @@ pub(super) async fn decide(shared: &Shared, id: &ApprovalId, decision: &Decision
         .waiting
         .remove(id)
         .ok_or_else(|| AgentError::Refused("That Codex request is no longer open".into()))?;
-    if !can_answer(&waiting.native, decision) {
+    if !can_answer(&waiting.native, &waiting.request, decision) {
         shared.state.lock().waiting.insert(id.clone(), waiting);
         return Err(unsupported_decision());
     }
@@ -129,7 +154,10 @@ pub(super) async fn decide(shared: &Shared, id: &ApprovalId, decision: &Decision
     Ok(())
 }
 
-pub(super) fn can_answer(native: &NativeRequest, decision: &Decision) -> bool {
+pub(super) fn can_answer(native: &NativeRequest, request: &Request, decision: &Decision) -> bool {
+    if matches!(native, NativeRequest::Server(_)) {
+        return matches!(decision, Decision::Respond(_)) && decision.answers(request);
+    }
     matches!(
         (native, decision),
         (NativeRequest::Plan, Decision::ApprovePlan { context: PlanContext::Kept, .. } | Decision::KeepPlanning { .. })
@@ -178,12 +206,17 @@ async fn answer(shared: &Shared, waiting: &Waiting, decision: &Decision) -> Resu
             NativeRequest::Command { id, .. } | NativeRequest::File(id),
             Decision::Deny { words: None, then, keep: None },
         ) => {
-            shared
-                .rpc
-                .write(
-                    &json!({"id":id,"result":{"decision":if *then == AfterDenial::Stop {"cancel"} else {"decline"}}}),
-                )
-                .await
+            let decision = if *then == AfterDenial::Stop { "cancel" } else { "decline" };
+            shared.rpc.write(&json!({"id":id,"result":{"decision":decision}})).await
+        }
+        (NativeRequest::Server(id), Decision::Respond(answer)) => {
+            let result = match answer {
+                ServerAnswer::Accept { values } => json!({"action":"accept","content":values}),
+                ServerAnswer::Decline => json!({"action":"decline"}),
+                ServerAnswer::Cancel => json!({"action":"cancel"}),
+                ServerAnswer::Unknown => return Err(unsupported_decision()),
+            };
+            shared.rpc.write(&json!({"id":id,"result":result})).await
         }
         (NativeRequest::Questions { id, keys }, Decision::Answer { answers }) => {
             let Asks::Questions { questions } = &waiting.request.asks else { return Err(unsupported_decision()) };

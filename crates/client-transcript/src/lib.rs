@@ -28,6 +28,7 @@ mod reveal;
 mod rows;
 mod scroll_area;
 mod selection;
+mod server_card;
 mod step_keys;
 mod stops;
 mod task_lines;
@@ -53,6 +54,8 @@ pub use rows::{
     retry_controls, subagent_standing,
 };
 pub use selection::{KEY_CONTEXT, Way};
+#[cfg(feature = "testing")]
+pub use server_card::examples::report_request;
 pub use step_keys::{SelectStepBack, SelectStepOn, StepBack, StepOn, Steps};
 pub use transcript::{Headings, SetupAction, Transcript, TranscriptEvent, chat_disconnected};
 pub use videos::{Still, VideoPlayer, VideoSource, still};

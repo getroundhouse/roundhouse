@@ -164,3 +164,69 @@ fn a_request_closed_with_no_decision_keeps_its_form() {
 
     assert!(matches!(body, EventBody::ApprovalResolved { decision: None, by_setting: false, .. }), "{body:?}");
 }
+
+#[test]
+fn a_form_keeps_the_choices_shown_and_the_wire_value_submitted() {
+    let body = json!({"type":"approval_requested","approval_id":"a",
+        "request":{"asks":{"asks":"server","server":"reports","message":"Export?",
+            "wants":{"wants":"form","fields":[{"key":"format","title":"Format","required":"yes",
+                "holds":{"holds":"selection","choose":"one","min_items":null,"max_items":null,
+                    "options":[{"value":"pdf","label":"Print","selected":true}]}}]}}}});
+    let (form, _, _) = request(body);
+    let answer = kept(json!({"type":"approval_resolved","approval_id":"a",
+        "decision":{"decision":"respond","answer":"accept","values":{"format":"pdf"}}}));
+    let EventBody::ApprovalResolved { decision: Some(decision), .. } = answer else { panic!("missing answer") };
+    assert!(decision.answers(&form));
+}
+
+#[test]
+fn a_worker_with_an_older_hub_leaves_forms_off() {
+    use protocol::model::CliSource;
+    use protocol::worker::ToolsToken;
+    use protocol::worker::preparation::LaunchInputs;
+
+    #[rrpc::message]
+    #[derive(Debug, PartialEq, Eq)]
+    struct BeforeForms {
+        #[n(1)]
+        cwd: String,
+        #[n(2)]
+        env: Vec<(String, String)>,
+        #[n(3)]
+        cli_source: CliSource,
+        #[n(5)]
+        tools_token: ToolsToken,
+        #[n(7)]
+        browser: bool,
+        #[n(8)]
+        computer: bool,
+        #[n(9)]
+        codex_apps: bool,
+    }
+    let older = || BeforeForms {
+        cwd: "/work".into(),
+        env: vec![],
+        cli_source: CliSource::Managed,
+        tools_token: ToolsToken::new("test"),
+        browser: false,
+        computer: false,
+        codex_apps: false,
+    };
+    let mut read: LaunchInputs = rrpc::decode(&rrpc::encode(older()).unwrap()).unwrap();
+    assert_eq!(read.server_forms, None);
+    read.server_forms = Some(true);
+    assert_eq!(rrpc::decode(&rrpc::encode(read).unwrap()), Ok(older()));
+}
+
+#[test]
+fn older_choices_without_labels_show_their_original_values() {
+    use protocol::capability::asking::{Field, FieldKind};
+    let field: Field = serde_json::from_value(json!({
+        "key":"format","title":"Format","required":"yes",
+        "holds":{"holds":"choice","options":["pdf","csv"],"choose":"one"}
+    }))
+    .unwrap();
+    let FieldKind::Choice { options, .. } = &field.kind else { panic!("lost choices") };
+    assert_eq!(options[0].label, "pdf");
+    assert!(field.check(Some(&json!("csv"))).is_ok());
+}

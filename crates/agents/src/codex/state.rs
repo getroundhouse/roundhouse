@@ -83,6 +83,7 @@ impl Work {
 pub(super) enum NativeRequest {
     Command { id: Value, call: ToolUseId },
     File(Value),
+    Server(Value),
     Questions { id: Value, keys: Vec<String> },
     Plan,
 }
@@ -90,7 +91,7 @@ pub(super) enum NativeRequest {
 impl NativeRequest {
     pub(super) fn id(&self) -> Option<&Value> {
         match self {
-            Self::Command { id, .. } | Self::File(id) | Self::Questions { id, .. } => Some(id),
+            Self::Command { id, .. } | Self::File(id) | Self::Server(id) | Self::Questions { id, .. } => Some(id),
             Self::Plan => None,
         }
     }
