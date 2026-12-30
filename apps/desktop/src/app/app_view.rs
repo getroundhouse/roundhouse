@@ -141,6 +141,13 @@ impl AppView {
         let focus = cx.focus_handle();
         Self::observe_the_app(cx);
         Self::observe_activation(window, cx);
+        cx.on_focus_out(&focus, window, |view, event, window, cx| {
+            // A field can keep focus after it disappears. A new field can have focus before its first frame.
+            if window.focused(cx).is_some_and(|now| now == event.blurred && !now.is_rendered(window)) {
+                view.focus_what_shows(window, cx);
+            }
+        })
+        .detach();
         quitting::ask_first(window, cx);
         focus
     }
@@ -248,6 +255,10 @@ impl AppView {
             gpui_kit::base::apply_system_reduce_motion(cx);
             if window.is_window_active() {
                 crate::permissions::read(cx);
+                // GPUI sends no focus-out event for a field removed while the window was inactive.
+                if window.focused(cx).is_some_and(|focus| !focus.is_rendered(window)) {
+                    t.focus_what_shows(window, cx);
+                }
             }
             dictation_ui::window_activation_changed(window.window_handle(), window.is_window_active(), cx);
             t.read_on_screen(window.is_window_active(), cx);

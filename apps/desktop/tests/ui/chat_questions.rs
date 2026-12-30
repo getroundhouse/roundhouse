@@ -118,6 +118,22 @@ fn an_answer_shows_on_its_question_and_leaves_the_composer_alone(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn page_down_scrolls_the_chat_after_a_focused_answer_leaves_the_screen(cx: &mut TestAppContext) {
+    let events = vec![text("before", &"Checking.\n\n".repeat(120)), ask("branch")];
+    let (hub, chat) = one_chat(Turn::Idle, events);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.click("write");
+    ui.input("Use main.");
+
+    ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.0), px(5000.0))));
+    assert!(!ui.visible("skip"));
+    let transcript = ui.transcript().unwrap();
+    let before = ui.cx.read_entity(&transcript, |t, _| t.list().scrolled());
+    ui.press("pagedown");
+    assert!(ui.cx.read_entity(&transcript, |t, _| t.list().scrolled()) > before);
+}
+
+#[gpui_kit::test]
 fn review_leaves_space_above_a_question_on_an_earlier_page(cx: &mut TestAppContext) {
     let mut events = vec![text("before", "I found two branches."), ask("branch")];
     events.extend((0..650).map(|i| text(&format!("m-{i}"), "Still checking.")));

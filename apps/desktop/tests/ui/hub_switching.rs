@@ -6,6 +6,8 @@ use std::time::Duration;
 use client_dial::PairedHub;
 use desktop::last_input::last_input_was;
 use gpui_kit::{TestAppContext, point, px};
+use protocol::client::ClientRequest;
+use scenes::support::MENU;
 use test_hub::{TestHub, Turn};
 
 use crate::menus::choose;
@@ -36,6 +38,50 @@ fn switch(ui: &mut Ui<'_>, key: &str, expected: &str) {
     let labels = ui.labels_in("hub-switcher");
     let name = format!("Switch hub: {expected}");
     assert!(labels.iter().any(|label| label.split(',').next() == Some(&name)), "{key}: {labels:?}");
+}
+
+#[gpui_kit::test]
+fn hub_shortcuts_work_after_a_written_answer_and_an_open_menu_keeps_its_keys(
+    chat: &mut TestAppContext,
+    menu: &mut TestAppContext,
+    away: &mut TestAppContext,
+) {
+    enum Focus {
+        Chat,
+        Menu,
+        AnotherApp,
+    }
+    for (cx, focus) in [(chat, Focus::Chat), (menu, Focus::Menu), (away, Focus::AnotherApp)] {
+        let (hub, _) = one_chat(Turn::Idle, vec![crate::chat_questions::ask("branch")]);
+        let held = hub.wire().hold(|request| matches!(request, ClientRequest::ChatQuestionAnswer(_)));
+        let (_dir, source) = direct_source(&hub);
+        save_hubs(&source.paths.data_dir, &[STUDIO]);
+        let mut ui = Ui::open_on_source(cx, source);
+        ui.wait("the question", |ui| ui.visible("write"));
+        ui.click("write");
+        ui.input("Use main.");
+
+        ui.press("secondary-enter");
+        ui.wait("the answer in flight", |_| held.held() == 1);
+        match focus {
+            Focus::Chat => {}
+            Focus::Menu => ui.click("hub-switcher"),
+            Focus::AnotherApp => ui.send_to_back(),
+        }
+        held.let_go();
+        ui.wait("the answer", |ui| ui.visible("call/event/1/0") && !ui.visible("skip"));
+
+        match focus {
+            Focus::Chat => {}
+            Focus::Menu => {
+                assert!(ui.visible(MENU));
+                ui.press("escape");
+                assert!(!ui.has(MENU));
+            }
+            Focus::AnotherApp => ui.bring_to_front(),
+        }
+        switch(&mut ui, "2", STUDIO);
+    }
 }
 
 #[gpui_kit::test]
