@@ -2,9 +2,14 @@ use protocol::capability::asking::{FieldKind, ServerAnswer, ServerRequest, Serve
 use serde_json::{Value, json};
 
 fn form(params: &Value) -> Result<ServerRequest, &'static str> {
-    let mut params = params.clone();
-    params["serverName"] = json!("work_mail");
-    crate::codex::forms::request(&params, serde_json::to_vec(&params).unwrap().len())
+    super::Elicitation {
+        mode: params.get("mode"),
+        server: Some("work_mail"),
+        message: params["message"].as_str(),
+        schema: &params["schema"],
+        raw_bytes: serde_json::to_vec(params).unwrap().len(),
+    }
+    .parse()
 }
 
 fn accepted(values: Value) -> ServerAnswer {
@@ -15,7 +20,7 @@ fn accepted(values: Value) -> ServerAnswer {
 fn only_the_servers_choice_values_are_valid_answers() {
     let request = form(&json!({
         "mode":"form", "message":"**Send** the draft?",
-        "requestedSchema":{"type":"object","required":["delivery"],"properties":{
+        "schema":{"type":"object","required":["delivery"],"properties":{
             "delivery":{"type":"string","title":"Send?", "enum":["save","send"],
                 "enumNames":["Save draft","Send now"]}
         }}
@@ -39,7 +44,7 @@ fn only_the_servers_choice_values_are_valid_answers() {
 
 #[test]
 fn ordered_fields_keep_typed_defaults_and_distinguish_missing_from_false() {
-    let request = form(&json!({"message":"Export", "requestedSchema":{
+    let request = form(&json!({"message":"Export", "schema":{
         "type":"object","required":["send","format","sections"],"properties":{
             "send":{"type":"boolean","default":false},
             "format":{"type":"string","oneOf":[{"const":"pdf","title":"Print"}]},
@@ -72,7 +77,7 @@ fn ordered_fields_keep_typed_defaults_and_distinguish_missing_from_false() {
 #[test]
 fn blank_required_text_defaults_can_be_edited_but_not_submitted() {
     for blank in ["", "  "] {
-        let request = form(&json!({"message":"Contact", "requestedSchema":{
+        let request = form(&json!({"message":"Contact", "schema":{
             "type":"object","required":["email"],"properties":{
                 "email":{"type":"string","format":"email","default":blank}
             }
@@ -86,7 +91,7 @@ fn blank_required_text_defaults_can_be_edited_but_not_submitted() {
 #[test]
 fn the_encoded_form_counts_both_the_label_and_the_value_of_an_unnamed_choice() {
     let choice = "a".repeat(256 * 1024);
-    let result = form(&json!({"message":"Choose", "requestedSchema":{
+    let result = form(&json!({"message":"Choose", "schema":{
         "type":"object","properties":{"item":{"type":"string","enum":[choice]}}
     }}));
     assert!(result.is_err());
@@ -94,7 +99,7 @@ fn the_encoded_form_counts_both_the_label_and_the_value_of_an_unnamed_choice() {
 
 #[test]
 fn the_answer_limit_counts_json_escapes_across_all_fields() {
-    let request = form(&json!({"message":"Send", "requestedSchema":{
+    let request = form(&json!({"message":"Send", "schema":{
         "type":"object","properties":{"first":{"type":"string"},"second":{"type":"string"}}
     }}))
     .unwrap();
@@ -105,7 +110,7 @@ fn the_answer_limit_counts_json_escapes_across_all_fields() {
 
 #[test]
 fn field_corrections_and_the_hub_check_the_same_limits() {
-    let request = form(&json!({"message":"Book", "requestedSchema":{
+    let request = form(&json!({"message":"Book", "schema":{
         "type":"object","properties":{
             "seats":{"type":"integer","minimum":1,"maximum":8},
             "cost":{"type":"number","minimum":0.5},
@@ -149,12 +154,12 @@ fn unsupported_schemas_cannot_turn_into_empty_confirmations() {
         json!({"type":"integer","default":"4"}),
     ] {
         assert!(
-            form(&json!({"message":"Fill in", "requestedSchema":{
+            form(&json!({"message":"Fill in", "schema":{
                 "type":"object","properties":{"value":field}
             }}))
             .is_err()
         );
     }
-    let empty = form(&json!({"message":"Continue?", "requestedSchema":{"type":"object","properties":{}}})).unwrap();
+    let empty = form(&json!({"message":"Continue?", "schema":{"type":"object","properties":{}}})).unwrap();
     assert!(empty.takes(&accepted(json!({}))));
 }

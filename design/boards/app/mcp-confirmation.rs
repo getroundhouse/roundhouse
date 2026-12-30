@@ -62,6 +62,13 @@ fn phone(_: Combination, _: Width) -> Part {
     pane("narrow", 402, Space::Large).of([request("send", Confirmation::Mail)])
 }
 
+fn sharing(_: Combination, _: Width) -> Part {
+    pane("project", 402, Space::Large).gap(Space::XSmall).of([
+        request("access", Confirmation::Sharing),
+        frame("audience", client_transcript::on_boards::sharing_answers()),
+    ])
+}
+
 fn surface(id: &'static str, width: u16, content: Part) -> Part {
     pane(id, width, Space::Large).of([reuse(id, content)])
 }
@@ -188,17 +195,18 @@ fn multiple() -> Part {
 
 pub fn mcp_confirmation() -> Board {
     board("Requests from MCP servers").status(Status::Ready).of([
-        says("Show a card when Codex forwards a server form. In full access, Codex automatically accepts requests with no fields."),
+        says("Show a card when Claude Code or Codex forwards a server form. In full access, Codex automatically accepts requests with no fields."),
         section("Before sending").id("sending").of([
             says("The card and Review show the server name. Use the server’s icon, then artwork for its saved address, then the plug. The server supplies the message, question and choices."),
             holder("window", client_transcript::on_boards::approval_window()).of([scene("approval").window().cut(0, 0, 2208, 860), conversation()]),
         ]),
         review(),
-        section("The same request").id("variants").of([
-            says("Choose an option, then select Submit. Decline and Cancel send no field values."),
+        section("One required choice").id("variants").of([
+            says("For a single required choice, show the first answer beside an arrow that opens the rest. Choosing an answer sends it immediately. If the first answer won’t fit, Choose opens all the answers. Long answers wrap in the menu. Decline refuses the request and the close button cancels it."),
             across().align(Align::Start).gap(Space::XXLarge).of([
                 part("On desktop").of([sample("beside", Confirmation::Mail)]),
                 part("On a phone").of([each([Combination::PHONE]).down([Width::Compact]).draws(phone)]),
+                part("A long first answer").of([each([Combination::PHONE]).down([Width::Compact]).draws(sharing)]),
             ]),
         ]),
         section("Other requests").id("other").of([

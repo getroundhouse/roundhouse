@@ -82,20 +82,23 @@ When its plan is ready, the agent asks you to approve it, on a card in the chat.
 
 ## Requests from MCP servers
 
-In a Codex chat, an MCP server can ask you to fill in a form. For example, a mail server can offer to send a message or save it as a draft. Check the server name, the message and any preselected answers.
+In a Claude Code or Codex chat, an MCP server can ask you to fill in a form. For example, a mail server can offer to send a message or save it as a draft. Check the server name, the message and any preselected answers.
 
-**In full access, Codex automatically accepts a confirmation with no fields.** You won’t see a card for it. Older Codex chats can also decline forms with fields without showing them. Start a new chat to use forms.
+Claude Code shows **Confirm** for a request with no fields. **In full access, Codex accepts that request automatically.** Older Codex chats can also decline forms with fields without showing them. Start a new Codex chat to use forms.
+
+Antigravity doesn’t pass the form to Roundhouse. In full access, it can accept a request with no required fields without asking you. If the server requires an answer, the call can fail.
 
 If an older app shows a notice in place of the form, open the same chat in an updated app to answer, or stop the turn to dismiss the request.
 
-- **Submit** sends your answers. Check the choices and defaults the server offers. A choice can grant permission for future calls. Choose one numbered option or check several boxes. Correct marked fields before submitting. A request without fields has a **Confirm** button.
+- **For a single required choice, selecting an answer sends it immediately.** The first answer appears beside **Decline**. Use the arrow to see the others. If the first answer is too long to fit, **Choose** opens the full list. An answer can grant permission for future calls.
+- **Submit** sends your answers on forms with editable fields. Choose one numbered option or check several boxes. Correct marked fields before submitting.
 - **Yes** and **No** are separate choices for an optional yes-or-no field. Select your choice again to leave the field unanswered.
-- **Decline** refuses a form. **Cancel** dismisses it. Neither sends your field values.
+- **Decline** refuses a form. **Cancel** or the close button dismisses it. Neither sends your field values.
 - **Review** above the composer takes you to a request that’s out of view. With several waiting, the count covers those out of view and the arrow points toward the next one. You can keep typing in the composer while a request waits.
 
 Roundhouse saves submitted answers in the chat. Anyone who can read the chat can expand the row to see them. Don’t enter passwords, keys or payment details. Roundhouse keeps unfinished answers on this device only while the form is open. If the call ends before you answer, the request expires.
 
-The line in the chat shows your decision and the server name Codex recorded. Check the tool’s result to see whether the action succeeded. If the server address, account or API key changes while you’re answering, Roundhouse withholds the reply. Restart the agent and ask again.
+The line in the chat shows your decision and the server name the agent recorded. Check the tool’s result to see whether the action succeeded. If the server address, account or API key changes while you’re answering, Roundhouse withholds the reply. Restart the agent and ask again.
 
 ## While an agent waits
 

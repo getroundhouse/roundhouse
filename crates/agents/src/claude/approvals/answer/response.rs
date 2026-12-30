@@ -24,6 +24,13 @@ pub(in crate::claude) fn denied_in_its_own_words(text: &str) -> bool {
 pub(in crate::claude) fn response(decision: &Decision, waiting: Option<&Waiting>) -> Option<Value> {
     let input = || waiting.map_or_else(|| json!({}), |waiting| waiting.input.clone());
     let asks = waiting.map(|waiting| &waiting.asks);
+    if let Some(Asks::Server(form)) = asks {
+        let Decision::Respond(answer) = decision else { return None };
+        if !form.takes(answer) {
+            return None;
+        }
+        return crate::mcp_forms::answer(answer);
+    }
     Some(match decision {
         Decision::Allow { remember } => {
             let mut body = json!({"behavior": "allow", "updatedInput": input()});

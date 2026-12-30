@@ -20,7 +20,7 @@ pub(crate) fn request(server: &str, message: &str, fields: Vec<Field>) -> Server
     ServerRequest { server: server.into(), message: message.into(), wants: ServerWants::Form { fields } }
 }
 
-fn one(options: Vec<FieldOption>) -> FieldKind {
+pub(crate) fn one(options: Vec<FieldOption>) -> FieldKind {
     FieldKind::Choice { options, choose: Choose::One, min_items: None, max_items: None }
 }
 

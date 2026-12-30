@@ -133,6 +133,14 @@ A [custom agent](https://antigravity.google/docs/subagents.md) omitted the nativ
   - **A server named again with another URL or header is a second server in the same process,** with its tools' names given a hash, as `mcp_A_b8af5a6f_ping_A`. In a new process it takes the old one's place.
   - **`initialize` claims no MCP capability, and nothing says how a server stands.** A server that can't be reached is left out of the tools without a word.
 
+### Forms from MCP servers
+
+On 1.6.5, `agy acp` advertised MCP form support to a local HTTP server. A scripted model called a tool that returned [`input_required`](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr). The CLI sent ACP `session/request_permission` without the server’s message, schema or request key. In plan mode the parameters matched the initial permission to call the tool. Only the RPC ID differed. The adapter can’t tell which permission represents a form.
+
+**In full access the [adapter allows tool permissions automatically](../../crates/agents/src/antigravity/approvals.rs).** Allowing one in the trial sent `accept` without values for a form with optional fields or no fields. A required field failed validation before the CLI retried the call. Adding field values to the permission reply didn’t help.
+
+On `2025-11-25`, the CLI answered an external `elicitation/create` with `cancel` without asking the ACP client. Its own `ask_question` still sent `elicitation/create` over ACP with the full schema. Roundhouse handles those as agent questions.
+
 ## Supplying earlier messages
 
 Antigravity 1.5.32 advertised `promptCapabilities.embeddedContext`. In a scripted trial, `session/prompt` accepted both a leading text block and an embedded `resource` with a `roundhouse://` URI, `mimeType: "text/plain"` and inline `text`. In separate trials both reached Gemini inside the same `<USER_REQUEST>` as the new prompt. The resource added a heading naming its URI. In both cases the next request after `session/resume` still included the earlier text.

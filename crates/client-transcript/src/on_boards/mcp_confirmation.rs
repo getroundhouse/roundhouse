@@ -3,18 +3,19 @@ use std::rc::Rc;
 use client_ui::CardLocation;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::v_flex;
-use gpui_kit::{IntoElement as _, ParentElement as _, Styled as _};
+use gpui_kit::{IntoElement as _, ParentElement as _, Styled as _, div, px, size};
 use look::on_boards::Undecided;
 use look::{ChipKind, ChipSize, Space, Type, Typeset as _};
-use protocol::capability::asking::ServerRequest;
+use protocol::capability::asking::{FieldOption, ServerRequest};
 
 use crate::call_line;
 use crate::server_card::ServerCard;
-use crate::server_card::examples::{delivery, request};
+use crate::server_card::examples::{delivery, field, one, option, request};
 
 #[derive(Clone, Copy)]
 pub enum Confirmation {
     Mail,
+    Sharing,
     Files,
     Simple,
 }
@@ -37,7 +38,7 @@ impl Confirmation {
         match self {
             Self::Mail => SEND,
             Self::Files => DELETE,
-            Self::Simple => "Projects",
+            Self::Simple | Self::Sharing => "Projects",
         }
     }
 }
@@ -60,12 +61,35 @@ pub fn draft_message() -> Undecided {
 pub(super) fn confirmation_request(example: Confirmation) -> ServerRequest {
     let (message, fields) = match example {
         Confirmation::Mail => (MESSAGE, vec![delivery()]),
+        Confirmation::Sharing => {
+            let audience = one(sharing());
+            (
+                "The Spring preview is ready to share.",
+                vec![field("scope", "Who should be able to read the preview?", audience)],
+            )
+        }
         Confirmation::Files => {
             ("Permanently delete **Demo notes.pdf** from **Shared demos**? This can’t be undone.", vec![])
         }
         Confirmation::Simple => ("Archive **Spring preview**? Its issues will become read-only.", vec![]),
     };
     request(example.server(), message, fields)
+}
+
+fn sharing() -> Vec<FieldOption> {
+    vec![
+        option("team", "Only people already working on this project", false),
+        option("group", "Everyone in the design and engineering groups", false),
+        option("link", "Anyone with the link, including people outside the company", false),
+    ]
+}
+
+pub fn sharing_answers() -> Undecided {
+    Undecided::new(move |window, cx| {
+        let phone = size(px(402.0), px(874.0));
+        let answers = crate::server_card::menu(&sharing(), 0, &cx.focus_handle(), |_, _, _| {}, phone, window, cx);
+        div().px(Space::Large).child(answers).into_any_element()
+    })
 }
 
 pub fn confirmation(example: Confirmation) -> Undecided {

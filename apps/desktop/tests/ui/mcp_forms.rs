@@ -2,7 +2,7 @@
 
 use gpui_kit::TestAppContext;
 use protocol::capability::approvals::{Asks, Decision};
-use protocol::capability::asking::ServerAnswer;
+use protocol::capability::asking::{Field, FieldKind, Required, ServerAnswer, ServerWants};
 use protocol::capability::setup::ServerState;
 use protocol::event::EventBody;
 use protocol::fixtures::events::text;
@@ -18,11 +18,67 @@ fn asked(id: &ApprovalId) -> EventBody {
     approval_request(id.as_str(), Asks::Server(client_transcript::report_request())).into()
 }
 
+fn editable(id: &str) -> EventBody {
+    let mut form = client_transcript::report_request();
+    let ServerWants::Form { fields } = &mut form.wants else { panic!() };
+    fields.push(Field {
+        key: "limit".into(),
+        title: "Row limit".into(),
+        description: None,
+        required: Required::No,
+        kind: FieldKind::Number { integer: true, default: None, minimum: None, maximum: None },
+    });
+    approval_request(id, Asks::Server(form)).into()
+}
+
 #[gpui_kit::test]
-fn review_keeps_edits_and_submit_sends_the_choice_for_the_visible_form(cx: &mut TestAppContext) {
+fn the_answer_menu_replies_to_the_visible_request(cx: &mut TestAppContext) {
     let mut events = vec![asked(&ApprovalId::from("first"))];
     events.extend((0..50).map(|i| text(&format!("m-{i}"), "Checking a different report.")));
     events.push(asked(&ApprovalId::from("second")));
+    let (hub, chat) = one_chat(Turn::Working, events);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("the second choice and a reminder", |ui| ui.visible("server-request") && ui.visible("choices"));
+    ui.click("choices");
+    ui.wait("the rest of the answers", |ui| ui.visible(("server-answer", 1usize)));
+    let asked = hub.asked();
+    assert_eq!(asked.count("ChatControls.answer_approval"), 0);
+    ui.click(("server-answer", 1usize));
+    ui.wait("the chosen answer", |_| asked.count("ChatControls.answer_approval") == 1);
+    let call = asked.answered_approval().unwrap();
+    assert_eq!(call.approval, ApprovalId::from("second"));
+    let answer = ServerAnswer::Accept { values: [("format".to_string(), json!("csv"))].into() };
+    assert_eq!(call.decision, Decision::Respond(answer));
+}
+
+#[gpui_kit::test]
+fn review_keeps_the_answers_in_reach_on_a_tall_request(cx: &mut TestAppContext) {
+    let mut form = client_transcript::report_request();
+    form.message = "Item to include in the report.\n\n".repeat(60);
+    let ServerWants::Form { fields } = &mut form.wants else { panic!() };
+    fields[0].description = Some("Choose the format for every item in the report. ".repeat(3));
+    let events = vec![
+        approval_request("report", Asks::Server(form)).into(),
+        text("later", &"Checking other items.\n\n".repeat(50)),
+    ];
+    let (hub, chat) = one_chat(Turn::Working, events);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait("Review for the earlier request", |ui| ui.visible("server-request") && !ui.visible("answer"));
+    ui.click("server-request");
+    ui.wait("the pinned buttons", |ui| ui.visible("answer") && ui.visible("choices"));
+    assert!(ui.bounds("transcript").contains(&ui.bounds("answer").center()));
+    ui.click("answer");
+    let asked = hub.asked();
+    ui.wait("the first answer", |_| asked.count("ChatControls.answer_approval") == 1);
+    let answer = ServerAnswer::Accept { values: [("format".to_string(), json!("pdf"))].into() };
+    assert_eq!(asked.answered_approval().unwrap().decision, Decision::Respond(answer));
+}
+
+#[gpui_kit::test]
+fn review_keeps_edits_and_submit_sends_the_choice_for_the_visible_form(cx: &mut TestAppContext) {
+    let mut events = vec![editable("first")];
+    events.extend((0..50).map(|i| text(&format!("m-{i}"), "Checking a different report.")));
+    events.push(editable("second"));
     let (hub, chat) = one_chat(Turn::Working, events);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the second form and a reminder", |ui| ui.visible("server-request") && ui.visible("submit"));

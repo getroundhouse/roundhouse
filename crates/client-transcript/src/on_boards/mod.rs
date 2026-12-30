@@ -34,7 +34,7 @@ pub use connection::{
 };
 pub use diagnostics::{DiagnosticView, diagnostics, title_diagnostics};
 pub use markdown_question::{QuestionMarkdown, markdown_question};
-pub use mcp_confirmation::{Confirmation, confirmation, draft_message, pending_servers};
+pub use mcp_confirmation::{Confirmation, confirmation, draft_message, pending_servers, sharing_answers};
 pub use mcp_forms::{ServerForm, server_form};
 pub use mcp_history::{ServerDecision, server_history};
 pub use outline::{OutlineReading, outline_sample};

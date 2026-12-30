@@ -6,7 +6,7 @@ use own_turns::OwnTurns;
 use pending::PendingCalls;
 use prompt::PromptProgress;
 use protocol::attachment::NewAttachment;
-use protocol::capability::approvals::{ApprovalMode, Asks};
+use protocol::capability::approvals::{ApprovalMode, Asks, Request};
 use protocol::capability::output::TodoList;
 use protocol::event::{About, AgentRunState, EventBody, TurnOutcome};
 use protocol::model::limits::Limit;
@@ -41,7 +41,7 @@ pub struct Normalized {
 }
 
 /// `Delta` and `Retrying` are live only, and `EventWithImages`'s `raw` is the line without the images.
-/// `UnsupportedControl` needs an error reply, or the session hangs.
+/// `UnsupportedControl` and `RefusedForm` need an error reply, or the session hangs.
 #[derive(Debug, PartialEq)]
 pub enum Parsed {
     Event(EventBody),
@@ -49,6 +49,7 @@ pub enum Parsed {
     Delta(StreamDelta),
     Retrying(Retrying),
     UnsupportedControl { request_id: String, subtype: String },
+    RefusedForm { request_id: String, reason: &'static str },
     QuestionCheck { request_id: String, main_call: Option<protocol::model::ToolUseId> },
     Drop,
     ControlReply { request_id: String, answer: Result<Value, String> },
@@ -105,7 +106,7 @@ impl Normalizer {
         let mut parsed = match noted {
             Some(list) => Parsed::Event(list),
             None => tasks::changed(&value, in_foreground)
-                .unwrap_or_else(|| parse_value(&value, &self.subagents, &self.servers)),
+                .unwrap_or_else(|| parse_value(&value, line.len(), &self.subagents, &self.servers)),
         };
         if let Parsed::Event(body) = &mut parsed {
             self.list(body);
@@ -183,7 +184,8 @@ impl Normalizer {
 
 #[cfg(test)]
 pub(super) fn parse_line(line: &str) -> Parsed {
-    value_of(line).map_or_else(unparsed, |value| parse_value(&value, &Subagents::default(), &Servers::default()))
+    value_of(line)
+        .map_or_else(unparsed, |value| parse_value(&value, line.len(), &Subagents::default(), &Servers::default()))
 }
 
 pub(crate) fn value_of(line: &str) -> Option<Value> {
@@ -197,7 +199,7 @@ fn unparsed() -> Parsed {
     Parsed::Event(EventBody::AgentOther { kind: "unparsed".into(), subagent: None })
 }
 
-fn parse_value(value: &Value, subagents: &Subagents, servers: &Servers) -> Parsed {
+fn parse_value(value: &Value, raw_bytes: usize, subagents: &Subagents, servers: &Servers) -> Parsed {
     let kind = str_of(value, "type").unwrap_or("unknown");
     let from = subagents.of_line(value);
     match kind {
@@ -206,7 +208,7 @@ fn parse_value(value: &Value, subagents: &Subagents, servers: &Servers) -> Parse
         "result" => Parsed::Event(turn_ended(value)),
         "system" => system(value, servers),
         "stream_event" => streaming::event(value, from),
-        "control_request" => control_request(value),
+        "control_request" => control_request(value, raw_bytes),
         "control_cancel_request" => match str_of(value, "request_id") {
             // Nobody decided it.
             Some(id) => {
@@ -306,7 +308,7 @@ fn assistant(value: &Value, subagent: Option<SubagentId>) -> EventBody {
     }
 }
 
-fn control_request(value: &Value) -> Parsed {
+fn control_request(value: &Value, raw_bytes: usize) -> Parsed {
     let request = value.get("request").unwrap_or(&Value::Null);
     let request_id = string_of(value, "request_id").unwrap_or_default();
     let subtype = str_of(request, "subtype").unwrap_or("unknown");
@@ -326,15 +328,38 @@ fn control_request(value: &Value) -> Parsed {
             .map(Into::into);
         return Parsed::QuestionCheck { request_id, main_call };
     }
-    if subtype != "can_use_tool" {
-        return Parsed::UnsupportedControl { request_id, subtype: subtype.to_string() };
-    }
-    let tool = string_of(request, "tool_name").unwrap_or_default();
-    let input = request.get("input").cloned().unwrap_or(Value::Null);
+    let (approval, about) = match subtype {
+        "elicitation" => {
+            if request_id.trim().is_empty() {
+                return Parsed::RefusedForm { request_id, reason: "Claude Code sent a form without a request ID." };
+            }
+            let parsed = crate::mcp_forms::Elicitation {
+                mode: request.get("mode"),
+                server: request["mcp_server_name"].as_str(),
+                message: request["message"].as_str(),
+                schema: &request["requested_schema"],
+                raw_bytes,
+            }
+            .parse();
+            let form = match parsed {
+                Ok(form) => form,
+                Err(reason) => return Parsed::RefusedForm { request_id, reason },
+            };
+            (Request { asks: Asks::Server(form), suggested: Vec::new(), always: false, why: None }, About::Itself)
+        }
+        "can_use_tool" => {
+            let tool = str_of(request, "tool_name").unwrap_or_default();
+            (
+                super::super::approvals::request(tool, &request["input"], request),
+                About::call(id_of(request, "tool_use_id")),
+            )
+        }
+        _ => return Parsed::UnsupportedControl { request_id, subtype: subtype.to_string() },
+    };
     Parsed::Event(EventBody::ApprovalRequested {
         approval_id: request_id.into(),
-        request: Box::new(super::super::approvals::request(&tool, &input, request)),
-        about: About::call(id_of(request, "tool_use_id")),
+        request: Box::new(approval),
+        about,
         // A Normalizer knows it from the subagents it's heard start.
         asked_by: None,
     })

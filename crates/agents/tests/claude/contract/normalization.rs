@@ -47,6 +47,7 @@ fn every_line_is_understood_or_deliberately_kept() {
                 // New kinds are fine as long as they're recorded, but these need real handling.
                 assert!(!["assistant", "user", "result", "stream_event"].contains(&kind.as_str()), "line {i}: {kind}");
             }
+            Parsed::RefusedForm { reason, .. } => panic!("line {i}: {reason}"),
             Parsed::UnsupportedControl { subtype, .. } => panic!("line {i}: the CLI asked for {subtype}"),
             _ => {}
         }

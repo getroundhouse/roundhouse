@@ -1,5 +1,5 @@
 use protocol::capability::approvals::{AfterDenial, Asks, Decision, Remember, Request};
-use protocol::capability::asking::{Choose, PlanContext, Question, QuestionOption, ServerAnswer, TypedAnswer};
+use protocol::capability::asking::{Choose, PlanContext, Question, QuestionOption, TypedAnswer};
 use protocol::event::{About, AgentRunState, EventBody, NoticeLevel, TurnOutcome};
 use protocol::model::{ApprovalId, ToolUseId};
 use serde_json::{Value, json};
@@ -41,7 +41,15 @@ pub(super) async fn requested(
             if params["_meta"].get("codex_approval_kind").is_none()
                 && shared.opened.lock().as_ref().is_some_and(|o| o.server_forms) =>
         {
-            let form = match super::forms::request(params, raw.len()) {
+            let parsed = crate::mcp_forms::Elicitation {
+                mode: params.get("mode"),
+                server: params["serverName"].as_str(),
+                message: params["message"].as_str(),
+                schema: &params["requestedSchema"],
+                raw_bytes: raw.len(),
+            }
+            .parse();
+            let form = match parsed {
                 Ok(form) => form,
                 Err(reason) => {
                     shared
@@ -210,12 +218,7 @@ async fn answer(shared: &Shared, waiting: &Waiting, decision: &Decision) -> Resu
             shared.rpc.write(&json!({"id":id,"result":{"decision":decision}})).await
         }
         (NativeRequest::Server(id), Decision::Respond(answer)) => {
-            let result = match answer {
-                ServerAnswer::Accept { values } => json!({"action":"accept","content":values}),
-                ServerAnswer::Decline => json!({"action":"decline"}),
-                ServerAnswer::Cancel => json!({"action":"cancel"}),
-                ServerAnswer::Unknown => return Err(unsupported_decision()),
-            };
+            let result = crate::mcp_forms::answer(answer).ok_or_else(unsupported_decision)?;
             shared.rpc.write(&json!({"id":id,"result":result})).await
         }
         (NativeRequest::Questions { id, keys }, Decision::Answer { answers }) => {
