@@ -280,6 +280,8 @@ fn the_installed_version_only_belongs_to_the_hub_opened_at_launch(cx: &mut TestA
 fn connect_to(view: &Entity<AppView>, hub: &test_hub::TestHub, cx: &TestAppContext) {
     let ready = cx.read(|cx| view.read(cx).connect_directly(hub.connector_with_seven_control()));
     ready.recv_timeout(waiting::LIMIT).expect("the view's link to catch up on the test hub");
+    // The link says it has caught up just before its state does, and these views read the state only once.
+    waiting::thread::wait("the link's state to be ready", || cx.read(|cx| view.read(cx).link.state().is_ready()));
 }
 
 #[gpui_kit::test]
