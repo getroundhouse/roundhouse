@@ -20,10 +20,10 @@ mod cached_transcript;
 mod catching_up;
 mod changes;
 mod changes_summary;
-mod comparison;
 mod chat_questions;
 mod chats;
 mod checkout;
+mod comparison;
 #[cfg(unix)]
 mod computer_requests;
 mod context;
