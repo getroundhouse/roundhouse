@@ -9,7 +9,7 @@ use crate::prompt::PromptFrom;
 pub fn follow_prompt(from: &PromptFrom) -> Option<Value> {
     let PromptFrom::Follow { follow, news } = from else { return None };
     let ended = news.ends_it()?;
-    let mut item = if let FollowNews::Chat { chat, event } = news { chat_notice(chat, event) } else { json!(news) };
+    let mut item = follow_event(news);
     item["from"] = json!("roundhouse");
     item["follow_id"] = json!(follow);
     item["follow_ended"] = json!(ended);
@@ -25,6 +25,22 @@ pub fn follow_prompt(from: &PromptFrom) -> Option<Value> {
         item["setup"] = setup(*status);
     }
     Some(item)
+}
+
+/// The same check details go in the initial receipt and in a later prompt.
+pub fn follow_event(news: &FollowNews) -> Value {
+    if let FollowNews::Chat { chat, event } = news {
+        return chat_notice(chat, event);
+    }
+    if let FollowNews::CheckFailure { pull_request, checks, check_revision, until, early } = news {
+        let happened = if *early { "early_check_failure" } else { "checks_failed" };
+        let mut item = json!({"happened": happened, "pull_request": pull_request, "checks": checks, "until": until});
+        if let Some(revision) = check_revision {
+            item["check_revision"] = json!(revision);
+        }
+        return item;
+    }
+    json!(news)
 }
 
 pub fn counts(tasks: &[crate::event::TaskKind]) -> Value {

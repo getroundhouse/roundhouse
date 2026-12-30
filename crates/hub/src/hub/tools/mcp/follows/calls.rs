@@ -14,10 +14,10 @@ use crate::store::operations::Saved;
 pub(in crate::hub::tools::mcp) const FOLLOW: &str = "follow_pull_requests";
 pub(in crate::hub::tools::mcp) const STOP: &str = "stop_following";
 
-const FOLLOW_DESCRIPTION: &str = "Follows pull requests across pushes until their checks pass or they merge, as \
-    until says. Open pull requests below them in their stacks are included. You can end your turn or carry on. \
-    Roundhouse sends each new problem and the end of the follow to this chat. It reports existing_problems again \
-    only if they clear and return. To end the follow early, pass follow_id to stop_following.";
+const FOLLOW_DESCRIPTION: &str = "Follows pull requests across pushes until their checks pass or they merge. \
+    Returns existing_problems now, then sends new problems and the final result as prompts. You can end your turn. \
+    Outside the queue, required_checks and merged send one early_check_failure per PR revision if a job fails or \
+    times out while required checks are pending. A required check can depend on a job marked required: false.";
 
 const STOP_DESCRIPTION: &str = "Stops one of this chat's follows by its follow_id. No further prompt announces a stop you requested. If the follow already ended, returns how it ended.";
 
@@ -27,7 +27,9 @@ pub(in crate::hub::tools::mcp) fn definitions() -> Vec<Value> {
         "properties": {
             "pull_requests": numbers_schema(),
             "until": { "type": "string", "enum": ["required_checks", "all_checks", "merged"],
-                "description": "required_checks: every followed PR's effective required checks are satisfied; optional checks may still run. all_checks: all checks currently reported for the latest revisions finish without failure. merged: every followed PR has merged; entering the queue is not completion." },
+                "description": "required_checks waits for required checks to pass, all_checks for all reported checks to pass, \
+                    merged for the merge itself. A merge satisfies any goal. Each requested PR must meet the goal or close. \
+                    Reopened PRs count again while the follow is active." },
             "timeout_seconds": { "type": "integer", "minimum": 1,
                 "description": "Optional longest time to follow, including time while Roundhouse is offline. Omit to follow without a deadline. You're told when it runs out." },
         },

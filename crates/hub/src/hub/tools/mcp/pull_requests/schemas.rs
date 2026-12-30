@@ -22,6 +22,8 @@ pub(in crate::hub::tools::mcp) fn record() -> Value {
         &["name", "source", "state"],
         json!({
             "name":text(),"source":text(),"state":choices(&["passed","pending","failed","unknown"]),
+            "failure":choices(&["failure","timed_out","cancelled","action_required","stale","startup_failure",
+                "status_failure","status_error","unknown"]),
             "required":{"type":"boolean"},"url":text()
         }),
     );

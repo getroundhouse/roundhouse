@@ -7,7 +7,9 @@ use std::sync::Arc;
 use github::{PullRequestState, PullRequests, Script, StandIn};
 use protocol::event::{ChatEvent, EventBody, TurnOutcome};
 use protocol::fixtures::turn_ended;
-use protocol::model::{ChatId, Follow, PullRequestNumber, PullRequestSelection, Seq, WorkspaceId};
+use protocol::model::{
+    ChatId, FailedCheck, Follow, FollowNews, FollowUntil, PullRequestNumber, PullRequestSelection, Seq, WorkspaceId,
+};
 use protocol::prompt::PromptFrom;
 use protocol::worker::{FollowAnswer, PullRequestWaitUntil, StartFollow, StopFollow};
 
@@ -91,6 +93,16 @@ impl Following {
         news_sent(&self.log()).map(|(_, _, said)| said).collect()
     }
 
+    pub(super) fn prompts(&self) -> Vec<serde_json::Value> {
+        self.log()
+            .iter()
+            .filter_map(|event| {
+                let EventBody::UserPrompt { from, .. } = &event.body else { return None };
+                protocol::worker::reads::follow_prompt(from)
+            })
+            .collect()
+    }
+
     fn log(&self) -> Vec<ChatEvent> {
         self.hub.store.read_events(&self.chat, Seq::FIRST, 1000, u64::MAX, false).unwrap()
     }
@@ -129,4 +141,19 @@ fn news_sent(log: &[ChatEvent]) -> impl Iterator<Item = (Seq, String, String)> +
 /// The ID of the `count`th prompt telling `follow`'s news.
 pub(super) fn news(follow: &Follow, count: u32) -> String {
     format!("follow:{}:{count}", follow.id)
+}
+
+pub(super) fn failure(until: FollowUntil, early: bool) -> FollowNews {
+    let name = if early { "test" } else { "checks" };
+    FollowNews::CheckFailure {
+        pull_request: number(7),
+        checks: vec![FailedCheck {
+            name: name.into(),
+            source: "app:Some(1)/workflow:workflow".into(),
+            required: Some(!early),
+        }],
+        check_revision: Some("head-7".into()),
+        until,
+        early,
+    }
 }

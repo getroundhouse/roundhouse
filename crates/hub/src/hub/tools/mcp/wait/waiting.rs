@@ -102,6 +102,7 @@ fn called_off(how: FollowEnd) -> &'static str {
         // By the agent, or by closing its chat or archiving its workspace, and only those are called off.
         FollowEnd::Cancelled
         | FollowEnd::Merged
+        | FollowEnd::PartiallyCompleted
         | FollowEnd::Closed
         | FollowEnd::Conflicts
         | FollowEnd::ChecksFailed
@@ -126,6 +127,7 @@ fn called_off(how: FollowEnd) -> &'static str {
 pub(super) fn how(ended: FollowEnd) -> &'static str {
     match ended {
         FollowEnd::Merged => "it's merged.",
+        FollowEnd::PartiallyCompleted => "some pull requests reached the goal and the rest closed.",
         FollowEnd::Closed => "it was closed without being merged.",
         FollowEnd::Conflicts => "it conflicts with its base branch.",
         FollowEnd::ChecksFailed => "a check failed.",
