@@ -140,20 +140,20 @@ fn dragging_the_scrollbar_reaches_the_last_file_in_both_tabs(cx: &mut TestAppCon
     drag_to_last_file(&mut ui, "all-files", "all-file-00.txt", "all-file-99.txt");
 }
 
-fn drag_to_last_file(ui: &mut Ui<'_>, list: &'static str, first: &'static str, last: &'static str) {
-    let bounds = ui.bounds(list);
+fn drag_to_last_file(ui: &mut Ui<'_>, panel: &'static str, first: &'static str, last: &'static str) {
+    let bounds = ui.bounds(panel);
     let row = ui.bounds(first);
     let thumb = point(bounds.right() - px(8.0), bounds.top() + px(30.0));
     ui.send(MouseMoveEvent { position: thumb, ..Default::default() });
 
-    assert!(has_scrollbar(ui, list), "no scrollbar in {list}");
+    assert!(has_scrollbar(ui, panel), "no scrollbar in {panel}");
     assert_eq!(ui.bounds(first), row, "hovering over the scrollbar moved the files");
     assert!(bounds.right() - row.right() >= px(8.0), "room for the expanded scrollbar");
     assert!(!ui.visible(last));
 
     ui.drag(thumb, point(thumb.x, bounds.bottom()));
 
-    assert!(ui.visible(last), "dragging in {list} should reach {last}");
+    assert!(ui.visible(last), "dragging in {panel} should reach {last}");
 }
 
 fn has_scrollbar(ui: &mut Ui<'_>, list: &'static str) -> bool {
