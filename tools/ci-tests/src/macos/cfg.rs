@@ -10,7 +10,7 @@ use syn::{Attribute, Item, Meta};
 
 /// How a file's platform `cfg`s affect the target it belongs to.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum FileDifference {
+pub(super) enum FileDifference {
     None,
     /// Inner `#![cfg]` or a platform `cfg` inside code other than external `mod foo;` declarations.
     WholeFile,
@@ -21,7 +21,7 @@ pub(crate) enum FileDifference {
 /// Parses `source` as Rust and reports whether any `cfg` differs between macOS and Linux.
 ///
 /// Comments and string literals are ignored; `cfg`s inside macro bodies such as `cfg_if!` are scanned.
-pub(crate) fn analyze(source: &str) -> Result<FileDifference> {
+pub(super) fn analyze(source: &str) -> Result<FileDifference> {
     if !source.contains("target_os") && !source.contains("target_vendor") {
         return Ok(FileDifference::None);
     }
