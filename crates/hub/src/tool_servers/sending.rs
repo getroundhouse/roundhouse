@@ -56,16 +56,10 @@ impl SentToolServers {
         self.sent == other.sent && self.as_sent == other.as_sent
     }
 
-    fn add(
-        &mut self,
-        before: &SentToolServers,
-        sent: Sent,
-        signed_in_by: Option<ToolSignInId>,
-        saved_anyway: Option<&ToolServerId>,
-    ) {
+    fn add(&mut self, before: &SentToolServers, sent: Sent, saved_anyway: Option<&ToolServerId>) {
         let was = before.sent.iter().find(|was| was.server.id == sent.server.id).map(|was| &was.server);
         let saved_anyway = saved_anyway == Some(&sent.server.id);
-        let as_sent = before.as_sent.after(was, &sent.server, signed_in_by, saved_anyway, &mut self.last);
+        let as_sent = before.as_sent.after(was, &sent.server, saved_anyway, &mut self.last);
         self.as_sent.set(sent.server.id.clone(), as_sent);
         self.sent.push(sent);
     }
@@ -170,10 +164,7 @@ impl ToolServers {
             }
             let file = secrets.get(&server.id).and_then(Option::as_ref);
             match knows_by(&server.auth, || secret(files, file)) {
-                Ok(known) => {
-                    let signed_in_by = if let Known::SignedIn { by, .. } = &known { Some(by.clone()) } else { None };
-                    worked_out.add(before, sent(server, projects, known), signed_in_by, saved_anyway);
-                }
+                Ok(known) => worked_out.add(before, sent(server, projects, known), saved_anyway),
                 Err(why) => worked_out.left_out.push((server.id, why)),
             }
         }
@@ -233,12 +224,15 @@ pub(super) fn secret(
 }
 
 fn sent(server: ToolServer, projects: InProjects, known: Known) -> Sent {
-    let (header, sign_in) = match known {
-        Known::Not => (None, None),
-        Known::By(header) => (Some(header), None),
-        Known::SignedIn { header, number, by: _ } => (Some(header), Some(ServerSignIn::Works { token: number })),
-        Known::NeedsSignIn => (None, Some(ServerSignIn::NeedsSignIn)),
+    let (header, sign_in, signed_in_by) = match known {
+        Known::Not => (None, None, None),
+        Known::By(header) => (Some(header), None, None),
+        Known::SignedIn { header, number, by } => (Some(header), Some(ServerSignIn::Works { token: number }), Some(by)),
+        Known::NeedsSignIn => (None, Some(ServerSignIn::NeedsSignIn), None),
     };
     let ToolServer { id, name, url, auth: _, rev: _ } = server;
-    Sent { server: ProxiedServer { id, name: name.for_agents(), label: name, url, header, sign_in }, projects }
+    Sent {
+        server: ProxiedServer { id, name: name.for_agents(), label: name, url, header, sign_in, signed_in_by },
+        projects,
+    }
 }

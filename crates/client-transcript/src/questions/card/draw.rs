@@ -3,9 +3,10 @@ use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{Enter, MoveLeft, MoveRight};
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
-    Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, Window, div,
+    App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, Window, div,
 };
 use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Reach, RowSize, Space, Type, Typeset as _};
+use protocol::capability::asking::QuestionOption;
 
 use super::{Page, QuestionCard};
 
@@ -169,13 +170,31 @@ impl QuestionCard {
 
 impl Page {
     fn choice(&self, i: usize, sending: bool, window: &Window, cx: &Context<QuestionCard>) -> impl IntoElement + use<> {
-        let colors = look::colors(cx);
         let question = &self.item.question;
-        let option = &question.options[i];
-        let muted = || div().typeset(Type::Detail, window).text_color(colors.text_muted);
         let chosen = u32::try_from(i).is_ok_and(|value| self.picked.contains(&value));
+        QuestionCard::choice_row(&question.options[i], i, question.several(), chosen, window, cx).off(sending).on_click(
+            cx.listener(move |card, _, window, cx| {
+                if let Ok(index) = u32::try_from(i) {
+                    card.pick(index, window, cx);
+                }
+            }),
+        )
+    }
+}
+
+impl QuestionCard {
+    pub(crate) fn choice_row(
+        option: &QuestionOption,
+        i: usize,
+        several: bool,
+        chosen: bool,
+        window: &Window,
+        cx: &App,
+    ) -> look::ListRow {
+        let colors = look::colors(cx);
+        let muted = || div().typeset(Type::Detail, window).text_color(colors.text_muted);
         let first_line = || h_flex().flex_none().h(Type::Body.default_lines(window)).items_center();
-        let prefix = if question.several() {
+        let prefix = if several {
             look::checkbox(chosen, window, cx)
         } else {
             muted().w(Type::Body.size(window)).text_center().child((i + 1).to_string()).into_any_element()
@@ -195,19 +214,13 @@ impl Page {
             (words.child(option.label.clone()), option.label.clone())
         };
         look::list_row(("choice", i), RowSize::Regular)
-            .off(sending)
             .wraps()
             .listed(label)
             .chosen(chosen)
-            .on_click(cx.listener(move |card, _, window, cx| {
-                if let Ok(index) = u32::try_from(i) {
-                    card.pick(index, window, cx);
-                }
-            }))
             .child(first_line().child(prefix))
             .child(words.children(detail))
             .children(
-                (chosen && !question.several())
+                (chosen && !several)
                     .then(|| first_line().child(Icon::new(Lucide::Check).sized(IconSize::Regular, window))),
             )
     }

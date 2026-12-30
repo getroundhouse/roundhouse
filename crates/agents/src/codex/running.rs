@@ -131,7 +131,9 @@ pub(super) async fn start_conversation(
         tap.launched(conversation.is_some(), conversation, &args);
     }
     let settings = crate::registry::launch(spec)?;
-    let process = transport(bin, Path::new(&spec.cwd), &spec.env, settings, output, options, allow_apps, tap).await?;
+    let process =
+        transport(bin, Path::new(&spec.cwd), &spec.env, settings, output, options, allow_apps, spec.server_forms, tap)
+            .await?;
     if let Err(error) = launch::conversation(&process.shared, spec, options, purpose).await {
         process.shared.run.stop().await;
         return Err(error);
@@ -167,10 +169,11 @@ pub(super) async fn transport(
     output: mpsc::Sender<AgentOutput>,
     options: &AgentOptions,
     allow_apps: bool,
+    server_forms: bool,
     tap: Option<crate::tap::Tap>,
 ) -> Result<Arc<CodexProcess>, AgentError> {
     let process = open_process(bin, cwd, env, settings, output, options, allow_apps, tap).await?;
-    if let Err(error) = launch::initialize(&process.shared).await {
+    if let Err(error) = launch::initialize(&process.shared, server_forms).await {
         process.shared.run.stop().await;
         return Err(error);
     }

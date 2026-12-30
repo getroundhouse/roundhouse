@@ -130,7 +130,9 @@ where
                 built_in(&caller, served.name(), reply.into())
             }
             Route::Server(id) => {
-                let asked = proxy::Asked { method, headers, body: read.await?, caller: &caller, hub: &tools.hub };
+                let route = uri.query().map(uuid::Uuid::parse_str).transpose().map_err(|_| StatusCode::NOT_FOUND)?;
+                let asked =
+                    proxy::Asked { route, method, headers, body: read.await?, caller: &caller, hub: &tools.hub };
                 tools.proxy.forward(&id, asked).await
             }
         })

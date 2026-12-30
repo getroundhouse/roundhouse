@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::Claimed;
 use super::area::area;
+pub use super::forms::{FieldError, FieldKind, FieldOption, TextFormat};
 use super::setup::ServerName;
 
 area! { "asking the person";
@@ -154,6 +155,9 @@ pub enum PlanContext {
     Unknown,
 }
 
+/// A 2 MiB transcript item carries both the request and its answer. Leave the rest for metadata and framing.
+pub const MAX_FORM_BYTES: usize = 512 * 1024;
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ServerRequest {
     pub server: ServerName,
@@ -178,22 +182,9 @@ pub struct Field {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    pub holds: Holds,
+    #[serde(rename = "holds")]
+    pub kind: FieldKind,
     pub required: Required,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-#[serde(tag = "holds", rename_all = "snake_case")]
-pub enum Holds {
-    Text,
-    Number,
-    YesOrNo,
-    Choice {
-        options: Vec<String>,
-        choose: Choose,
-    },
-    #[serde(other)]
-    Unknown,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

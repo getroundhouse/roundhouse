@@ -123,6 +123,7 @@ stream_max_retries = 0
             output,
             options,
             false,
+            false,
             None,
         )
         .await

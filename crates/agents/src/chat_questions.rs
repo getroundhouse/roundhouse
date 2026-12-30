@@ -129,6 +129,7 @@ mod tests {
             env: vec![],
             tools_token: Some(ToolsToken::new("private")),
             chat_questions: true,
+            server_forms: false,
             login: None,
             repository: None,
             interaction: protocol::model::InteractionMode::Typing,

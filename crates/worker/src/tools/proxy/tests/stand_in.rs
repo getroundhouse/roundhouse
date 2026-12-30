@@ -32,6 +32,7 @@ pub(super) fn as_set(server: &StandIn) -> ProxiedServer {
         url: server.url(),
         header: Some(StandIn::key()),
         sign_in: None,
+        signed_in_by: None,
     }
 }
 

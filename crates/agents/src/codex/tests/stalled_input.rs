@@ -92,7 +92,7 @@ pub(super) fn starting(start: Start, has_thread: bool) -> (Codex, Starting, mpsc
     let starting = tokio::spawn({
         let shared = Arc::clone(&shared);
         async move {
-            launch::initialize(&shared).await?;
+            launch::initialize(&shared, spec.server_forms).await?;
             launch::conversation(&shared, &spec, &options, Purpose::Agent).await
         }
     });

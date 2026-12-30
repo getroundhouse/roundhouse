@@ -25,6 +25,9 @@ impl Transcript {
             self.redraw(*seq, cx);
         }
         model.open_requests = now;
+        if !self.read_only && model.alone.is_none() {
+            model.servers.read(&open, cx);
+        }
         if let Some(changed) = model.computers.read(&self.log, &open) {
             model.computers.notify(cx);
             self.redraw_rows(changed, cx);
@@ -108,6 +111,9 @@ impl Transcript {
                     // The question is still waiting, so it can be answered again.
                     if let Some(panel) = t.asking.as_ref().filter(|p| *p.read(cx).approval_id() == answering_id) {
                         panel.update(cx, QuestionPanel::not_answered);
+                    }
+                    if let Some(card) = t.model.borrow().servers.answering(&answering_id) {
+                        card.update(cx, |card, cx| card.set_sending(false, cx));
                     }
                     cx.emit(TranscriptEvent::Error(client_core::refusals::couldnt("answer that", &e)));
                 });

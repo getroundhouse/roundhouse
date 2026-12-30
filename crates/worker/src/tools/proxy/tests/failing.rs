@@ -135,7 +135,8 @@ async fn a_server_keeps_its_path_as_its_header_changes_and_says_once_its_not_set
     agent.tools.proxy.set(vec![]);
     let removed = Answer::of(agent.request(Method::POST, &path, &[], CALL).await).await;
 
-    assert_eq!(changed, path);
+    assert_eq!(changed.split_once('?').unwrap().0, path.split_once('?').unwrap().0);
+    assert_ne!(changed, path);
     let (id, said) = removed.error();
     assert_eq!(id, json!("call-7"));
     let not_set =

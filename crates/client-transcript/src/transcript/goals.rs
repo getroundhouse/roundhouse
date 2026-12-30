@@ -57,10 +57,21 @@ impl Transcript {
         cx: &mut Context<T>,
     ) -> Headings {
         let composer = cx.entity_id();
-        let request = this.update(cx, |t, cx| t.computer_reminder(composer, window, cx));
+        let (computer, server) = {
+            let m = this.read(cx).model.borrow();
+            (m.computers.reminder(composer, window, cx), m.servers.reminder(composer, cx))
+        };
         let mut headings = Self::questions_and_goal(this, bar, text, connected, press, window, cx);
         // The agent waits on it, so it goes first.
-        if let Some(request) = request {
+        for (review, row) in computer.into_iter().chain(server) {
+            let weak = this.downgrade();
+            let request = review.on_review(move |_, cx| {
+                let _ = weak.update(cx, |t, cx| {
+                    t.request_line(row);
+                    t.list.go_to_row_with_margin(row);
+                    cx.notify();
+                });
+            });
             let above = v_flex().w_full().child(above_composer(request.in_card(), window)).children(headings.above);
             headings.above = Some(above.into_any_element());
         }
@@ -112,12 +123,12 @@ impl Transcript {
             } else {
                 let questions = review.row(preview, window, cx).on_review(jump);
                 let card = if let Some(goal) = blocked {
-                    let front = model.borrow().questions.front.get();
+                    let front = model.borrow().front_reminder.get();
                     questions.with_blocked_goal(
                         goal,
                         front,
                         move |front, cx| {
-                            model.borrow().questions.front.set(front);
+                            model.borrow().front_reminder.set(front);
                             cx.notify(composer);
                         },
                         window,

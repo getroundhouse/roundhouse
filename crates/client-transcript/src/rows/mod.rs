@@ -28,6 +28,7 @@ mod remote_command;
 pub(crate) mod repeated;
 mod reroute;
 mod retry;
+pub(crate) mod server_history;
 mod settings_change;
 pub(crate) use settings_change::{named as change_named, settings_change};
 mod shown;

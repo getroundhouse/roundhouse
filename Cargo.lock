@@ -12989,6 +12989,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "http",
+ "jiff 1.1.1",
  "markdown",
  "memchr",
  "percent-encoding",
@@ -13002,6 +13003,7 @@ dependencies = [
  "sha1_smol",
  "thiserror 2.0.24",
  "unicode-properties",
+ "url",
 ]
 
 [[package]]

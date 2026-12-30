@@ -103,7 +103,7 @@ pub async fn preflight_until<T>(
         },
     };
     let query = async {
-        super::launch::initialize(&process.shared).await?;
+        super::launch::initialize(&process.shared, false).await?;
         let account = if options.login.is_none() {
             let account = super::one_off::read_account(&process.shared.rpc).await?;
             if !account.logged_in {
