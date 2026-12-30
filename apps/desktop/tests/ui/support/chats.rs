@@ -26,12 +26,23 @@ impl Ui<'_> {
         self.wait("the new chat", |ui| ui.open_chats().len() > before.len());
         let newest = self.open_chats().into_iter().find(|id| !before.contains(id)).unwrap();
         self.wait("the new chat to show", |ui| ui.active_chat() == newest && ui.transcript().is_some());
+        self.wait_for_editable_draft();
         newest
     }
 
     pub(crate) fn show_chat(&mut self, id: &ChatId) {
         self.click(SharedString::from(format!("chat-{id}")));
         self.wait("the chat to show", |ui| ui.active_chat() == *id && ui.transcript().is_some());
+    }
+
+    pub(crate) fn show_chat_for_editing(&mut self, id: &ChatId) {
+        self.show_chat(id);
+        self.wait_for_editable_draft();
+    }
+
+    // A cached transcript can appear before the hub sends the current draft.
+    pub(crate) fn wait_for_editable_draft(&mut self) {
+        self.wait("the draft to be editable", |ui| ui.on("send"));
     }
 
     /// Makes the chat active from outside the window, as another client's change can, so nothing under the pointer

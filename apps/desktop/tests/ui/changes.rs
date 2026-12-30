@@ -239,7 +239,7 @@ fn a_comment_saved_leaves_the_keys_working_is_edited_where_it_was_left_and_is_ad
     let client = hub.connect("test").unwrap();
     let workspace = ui.view().selected().cloned().unwrap();
     let first = ui.open_chats()[0].clone();
-    ui.show_chat(&first);
+    ui.show_chat_for_editing(&first);
     ui.input("Keep it short.");
     let comment = comment_on_a_txt(&mut ui, &client, &diff, "Why two?");
 

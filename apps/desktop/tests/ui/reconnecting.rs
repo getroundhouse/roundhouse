@@ -28,8 +28,7 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     ui.wait_idle_with("the first turn", |text| text.contains("before"));
     let second = ui.new_chat();
     ui.paste_text("say:from the second chat");
-    ui.show_chat(&first);
-    ui.frame();
+    ui.show_chat_for_editing(&first);
     ui.paste_text("say:after");
     std::fs::write(ui.worktree(&id).join("a.txt"), "one\ntwo\n").unwrap();
     let diff = ui.open_changes();
@@ -53,13 +52,11 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     );
     assert_eq!(ui.composer_text(), "say:after", "the first chat's draft");
     ui.wait("the history", |ui| ui.assistant_text().contains("before"));
-    ui.show_chat(&second);
-    ui.frame();
+    ui.show_chat_for_editing(&second);
     assert_eq!(ui.composer_text(), "say:from the second chat", "the second chat's draft");
     ui.press("enter");
     ui.wait_idle_with("the second chat's reply", |text| text.contains("from the second chat"));
-    ui.show_chat(&first);
-    ui.frame();
+    ui.show_chat_for_editing(&first);
     ui.press("enter");
     ui.wait_idle_with("the first chat's next turn", |text| text.contains("after"));
 }

@@ -101,7 +101,7 @@ fn a_file_taken_out_or_whose_chat_closes_is_let_go_of_even_one_still_on_its_way(
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
-    ui.show_chat(&closing);
+    ui.show_chat_for_editing(&closing);
     ui.attach_a_file("taken-out.log", "error at line 42\n");
     let taken_out = kept_once_there(&mut ui, &client, &closing, "taken-out.log");
 
@@ -223,7 +223,7 @@ fn a_draft_changed_elsewhere_as_the_chat_showing_closes_brings_each_file_once(cx
     let client = hub.connect("test").unwrap();
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
-    ui.show_chat(&next);
+    ui.show_chat_for_editing(&next);
     ui.attach_a_file("build.log", "error at line 42\n");
     ui.input("look");
     ui.view().drafts().flushed().recv().unwrap();

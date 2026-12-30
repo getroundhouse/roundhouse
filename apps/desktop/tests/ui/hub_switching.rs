@@ -44,7 +44,7 @@ fn cycling_wraps_in_switcher_order_and_returns_to_the_draft(cx: &mut TestAppCont
     let (_dir, source) = direct_source(&hub);
     save_hubs(&source.paths.data_dir, &[STUDIO, "Den"]);
     let mut ui = Ui::open_on_source(cx, source);
-    ui.wait("the editable composer", |ui| ui.on("send"));
+    ui.wait_for_editable_draft();
     ui.input("half");
     assert_eq!(ui.composer_text(), "half");
 
@@ -63,7 +63,7 @@ fn cycling_wraps_in_switcher_order_and_returns_to_the_draft(cx: &mut TestAppCont
     switch(&mut ui, "shift-`", STUDIO);
     switch(&mut ui, "1", THIS_MACHINE);
 
-    ui.wait("the draft to be editable again", |ui| ui.on("send"));
+    ui.wait_for_editable_draft();
     ui.input(" a thought");
     assert_eq!(ui.composer_text(), "half a thought");
 }

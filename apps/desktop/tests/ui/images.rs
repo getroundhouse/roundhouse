@@ -329,7 +329,7 @@ fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
     ui.click("all-file-docs/plan.md");
     ui.wait("the picture", |ui| picture_height(ui).is_some_and(|height| height >= px(100.0)));
 
-    ui.show_chat(&chat);
+    ui.show_chat_for_editing(&chat);
     hub.set_worktree_file("docs/shot.png", read_as_image(&png(4, 300)));
     hub.queue_turn(|mut turn| async move {
         turn.say("done");
@@ -341,7 +341,7 @@ fn a_picture_that_changed_shows_as_it_is_after_a_turn(cx: &mut TestAppContext) {
     ui.wait("the picture as it is now", |ui| picture_height(ui).is_some_and(|height| height >= px(300.0)));
 
     hub.set_worktree_file("docs/shot.png", read_as_image(&png(4, 500)));
-    ui.show_chat(&chat);
+    ui.show_chat_for_editing(&chat);
     let done = hub.hold_turn_then_say("second");
     ui.paste_text("second turn");
     ui.press("enter");

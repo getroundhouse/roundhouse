@@ -141,8 +141,7 @@ fn chats_keep_their_own_transcript_and_draft(cx: &mut TestAppContext) {
     ui.wait("the first answer", |ui| ui.assistant_text().contains("from the first"));
     assert_eq!(ui.composer_text(), "", "the draft belongs to the other chat");
     assert!(!ui.assistant_text().contains("from the second"));
-    ui.show_chat(&second);
-    ui.wait("the second chat's draft to be editable", |ui| ui.on("send"));
+    ui.show_chat_for_editing(&second);
     assert_eq!(ui.composer_text(), "half typed");
     ui.input(" more");
     assert_eq!(ui.composer_text(), "half typed more", "the composer has focus after switching");

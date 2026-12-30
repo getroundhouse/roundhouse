@@ -109,7 +109,7 @@ fn open_two_chats_on_a_hub(
     let second = hub.chat(&workspace, Turn::Idle, Vec::new());
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the chats", |ui| ui.transcript().is_some() && ui.open_chats().len() == 2);
-    ui.show_chat(&first);
+    ui.show_chat_for_editing(&first);
     (hub, ui, first, second)
 }
 
@@ -179,8 +179,7 @@ fn failures_with_the_same_name_stay_with_the_chat_and_dismiss_separately(cx: &mu
     assert!(ui.attached().is_empty());
     ui.show_chat(&second);
     assert!(ui.labelled(dismiss).is_empty());
-    ui.show_chat(&first);
-    ui.wait("the first chat's draft to be editable", |ui| ui.on("send"));
+    ui.show_chat_for_editing(&first);
     ui.press("enter");
     assert_eq!(ui.labelled(dismiss).len(), 2);
     ui.click_labelled(dismiss, 0);
@@ -210,7 +209,7 @@ fn attachments_stay_with_their_own_chat_even_read_after_switching_chats(cx: &mut
 
     ui.show_chat(&second);
     assert!(ui.attached().is_empty(), "a new chat starts with nothing attached");
-    ui.show_chat(&first);
+    ui.show_chat_for_editing(&first);
     ui.wait("the first chat's image to come back", |ui| ui.attached() == ["Pasted image.png"]);
 
     let pane = ui.pane().unwrap();
@@ -267,7 +266,7 @@ fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppCont
     ui.wait("the prompt back in its chat", |ui| ui.attached() == ["build.log"]);
     assert_eq!(ui.composer_text(), "why does this fail?");
 
-    ui.show_chat(&second);
+    ui.show_chat_for_editing(&second);
     ui.input("and this");
     let second_transcript = ui.transcript().unwrap();
     second_transcript.update(ui.cx, |_, cx| cx.emit(not_sent("look")));
