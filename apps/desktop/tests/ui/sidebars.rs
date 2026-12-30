@@ -80,6 +80,7 @@ fn the_button_beside_the_windows_buttons_hides_the_sidebar_and_shows_it_again(cx
     assert!(ui.has("sidebar-add") && ui.has(LEFT_EDGE));
     let button = ui.bounds("toggle-sidebar");
     let title = ui.bounds("workspace-title");
+    ui.wait_for_editable_draft();
     ui.input("half");
 
     ui.click("toggle-sidebar");
@@ -315,6 +316,7 @@ fn a_narrow_window_folds_changes_first_and_remembers_both_widths(cx: &mut TestAp
     let wide = window_width(&mut ui);
     drag_edge(&mut ui, LEFT_EDGE, px(345.0));
     drag_edge(&mut ui, RIGHT_EDGE, wide - px(510.0));
+    ui.wait_for_editable_draft();
     ui.input("half");
 
     resize(&mut ui, px(880.0));
