@@ -92,7 +92,10 @@ impl Bench {
 
     pub(super) async fn lost(&mut self) -> Lost {
         let (_link, lost) = self.link.as_mut().unwrap();
-        for_signal("the hub to give up its connection", lost).await.unwrap()
+        let lost = for_signal("the hub to give up its connection", lost).await.unwrap();
+        // The owner signals loss before publishing the disconnected state to readers.
+        self.settled_offline().await;
+        lost
     }
 
     /// Ends the hub's part and starts it again from its database.

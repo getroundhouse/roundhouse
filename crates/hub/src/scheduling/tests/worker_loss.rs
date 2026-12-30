@@ -117,7 +117,6 @@ async fn only_the_same_workers_word_can_make_an_uncertain_prompt_safe_to_resend(
         bench.supersede();
         bench.send("b").await;
         assert_eq!(bench.lost().await, Lost::Command(Error::Disconnected));
-        bench.settled_offline().await;
         assert_eq!(bench.saved().handoff, Some("b".into()));
         assert_eq!(bench.sent(), [("b".into(), PromptState::Uncertain)]);
         if answers {
@@ -147,7 +146,6 @@ async fn a_prompt_the_connection_refuses_was_never_sent_so_the_next_worker_is_of
 
         let mut bench = bench.back(back).await;
         assert_eq!(bench.lost().await, Lost::Command(Error::TooLarge), "{back:?}");
-        bench.settled_offline().await;
         assert_eq!(bench.saved().handoff, None, "{back:?}");
         assert_eq!(bench.saved_queue(), [pending("b")], "{back:?}");
         assert_eq!(bench.sent(), [("b".into(), PromptState::Pending)], "{back:?}");
