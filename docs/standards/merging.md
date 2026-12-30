@@ -22,7 +22,9 @@ GitHub's merge queue squashes each PR once CI's `checks` job passes against `mai
 
 ## A flaky test
 
-Reproduce the failure enough to estimate its frequency. Find the cause in the code and repeat the test to confirm the fix. Put the fix in a separate PR off `main`. Skipping or deleting a test or weakening its checks needs the owner's approval.
+Reproduce the failure enough to estimate its frequency. Find the cause in the code and repeat the test to confirm the fix. Put the fix in a separate PR off `main`.
+
+Prefer [local stress runs](../reference/commands.md#run-cis-tests-locally) to keep shared runners available for PRs. Consider the [Stress tests workflow](../reference/commands.md#stress-tests) when you need another platform, the failure only happens in CI, or you want to look for flakes across a suite.
 
 ## A break in the worker protocol
 
