@@ -134,6 +134,14 @@ The default is 10 passes on Linux. Choose 2 to 100 passes and a platform. Each j
 
 Nextest finishes the remaining passes after a failure and marks the run as failed. The Actions summary and each job’s test log show how often each test failed. A separate table lists tests over 10 seconds. Slow passes alone leave a stress run green. Regular Linux and Mac CI still enforce the time limit.
 
+### WindowServer ports during Mac stress tests
+
+On macOS 27.3.1, reading the time since the last input with `CGEventSourceSecondsSinceLastEventType` uses WindowServer even in a process with no native window. Three isolated desktop tests added 15 Mach ports at the call. Ten seconds after exit, three remained above the starting count. Returning a fixed value instead left the count unchanged at the call.
+
+Nextest starts a process per test per pass. Limiting parallelism leaves that total unchanged. Headless windows [default to no input reading](../../apps/desktop/src/machine.rs). Tests of idle time set it with [`last_input_was`](../../apps/desktop/src/last_input.rs).
+
+To check a suspected increase, compare `top -l 1 -pid "$(pgrep -x WindowServer)" -stats pid,ports` before, during and after a few isolated tests. Other apps change the count too. A short sample can't establish how long a port stays allocated.
+
 ## A checkout's own data
 
 Roundhouse can be developed from inside Roundhouse, so nothing run from a checkout can reach the installed app's hub. `cargo run` and `cargo test` use this checkout's own hub, in `.context/dev`, through `.cargo/config.toml`. A debug binary run directly uses `roundhouse-dev`, and only a release build uses the real data. Set `ROUNDHOUSE_HOME` and `ROUNDHOUSE_WORKSPACES` to choose another.
