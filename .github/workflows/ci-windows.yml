@@ -48,15 +48,17 @@ jobs:
       - name: Lint the workspace
         if: inputs.repetitions == 0
         run: cargo clippy --workspace --locked -- -D warnings
+      - name: Build test helpers
+        run: cargo build --workspace --example chrome_for_tests --example agents_for_tests --bin ci-tests --locked
       - name: Prepare agent harnesses
-        run: cargo run --locked -p agents-managed --example agents_for_tests
+        run: target/debug/examples/agents_for_tests.exe
       - name: Prepare and start Chrome for Testing
-        run: cargo run --locked -p browser --example chrome_for_tests
+        run: target/debug/examples/chrome_for_tests.exe
       - name: Run workspace tests
         env:
           REPETITIONS: ${{ inputs.repetitions || 1 }}
           FILTER: ${{ inputs.filter }}
-        run: cargo run --locked -p ci-tests -- run windows --repetitions "$REPETITIONS" --filter="$FILTER"
+        run: target/debug/ci-tests.exe run windows --repetitions "$REPETITIONS" --filter="$FILTER"
       - name: Build the CLI, hub and worker
         if: inputs.repetitions == 0
         run: cargo build --locked -p daemon -p worker-app -p cli --bins

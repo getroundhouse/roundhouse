@@ -100,10 +100,11 @@ cargo test --workspace --locked
 [ci-tests](../../tools/ci-tests/) uses [cargo-nextest](../../.github/actions/nextest/action.yml). Choose `linux`, `macos` or `windows`. The name selects the suite. The local machine determines which platform-specific code compiles. Use the matching platform to reproduce CI.
 
 ```sh
-cargo run --locked -p ci-tests -- build linux
-cargo run --locked -p ci-tests -- list windows
-cargo run --locked -p ci-tests -- run macos
-cargo run --locked -p ci-tests -- run linux --repetitions 50 --filter 'package(daemon) & binary(e2e)'
+cargo build --locked -p ci-tests
+target/debug/ci-tests build linux
+target/debug/ci-tests.exe list windows
+target/debug/ci-tests run macos
+target/debug/ci-tests run linux --repetitions 50 --filter 'package(daemon) & binary(e2e)'
 ```
 
 `build` compiles the test binaries. `list` also discovers the tests without running them. `run` makes one pass by default. Use `--filter` to narrow any selection and `--repetitions` for 2 to 100 passes. A stress run prints the same summary as GitHub Actions.
