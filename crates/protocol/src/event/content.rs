@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::attachment::Attachment;
+use crate::capability::output::ThinkingForm;
 use crate::model::ToolUseId;
 
 #[rrpc::message(open)]
@@ -25,6 +26,9 @@ pub enum ContentBlock {
     Thinking {
         #[n(1)]
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(2)]
+        form: Option<ThinkingForm>,
     },
     /// A current adapter's call. Its native input is kept only in the event's raw line.
     #[n(3)]

@@ -33,6 +33,7 @@ impl Transcript {
         let tail = self.list.row_count().saturating_sub(1);
         let shared = crate::rows::Shared {
             tail,
+            list: self.list.clone(),
             chat: self.chat_id.clone(),
             read_only: self.read_only,
             worktree,
@@ -48,7 +49,6 @@ impl Transcript {
             speaking: log.tail().speaking.clone(),
             hub: self.hub.clone(),
         };
-        let list = self.list.clone();
         move |ix, window, cx| {
             let (row, parsing) = shared.texts.measuring(|| {
                 let place = log.drawn(ix)?;
@@ -56,7 +56,7 @@ impl Transcript {
             });
             // Scrolling back to a long reply starts a fresh parse. Keep its measured
             // space until then so one turn of the wheel cannot skip the entire reply.
-            if parsing && let Some(height) = list.row_height(ix) {
+            if parsing && let Some(height) = shared.list.row_height(ix) {
                 return Some(gpui_kit::div().w_full().min_h(height).child(row?).into_any_element());
             }
             row

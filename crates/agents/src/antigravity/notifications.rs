@@ -180,7 +180,7 @@ async fn stream_chunk(shared: &Shared, thinking: bool, text: &str) {
             .await;
     }
     let change = if thinking {
-        DeltaChange::Thinking { index: 0, text: text.to_owned() }
+        DeltaChange::Thinking { form: Some(crate::antigravity::claims::THINKING), index: 0, text: text.to_owned() }
     } else {
         DeltaChange::Text { index: 0, text: text.to_owned() }
     };
@@ -205,7 +205,7 @@ async fn flush_thought(shared: &Shared) {
                     message_id: Some(id.into()),
                     subagent: None,
                     model: Some(model),
-                    blocks: vec![ContentBlock::Thinking { text }],
+                    blocks: vec![ContentBlock::Thinking { text, form: Some(crate::antigravity::claims::THINKING) }],
                     first_index: Some(0),
                 },
                 None,

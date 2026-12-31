@@ -69,7 +69,7 @@ async fn the_child_shows_only_its_own_writing_and_clears_it_when_the_parent_turn
     let run = Some(RunId::new(1));
     let mut tail = Tail::default();
     for (from, text) in [(Some("task_1"), "There's"), (None, "Waiting")] {
-        let change = DeltaChange::Thinking { index: 0, text: text.into() };
+        let change = DeltaChange::Thinking { form: None, index: 0, text: text.into() };
         tail.apply(&StreamDelta { run, message_id: text.into(), subagent: from.map(Into::into), change });
     }
     let transcript = hub.transcript(&"s".into()).await.unwrap();

@@ -2,6 +2,8 @@ use protocol::capability::{
     Capabilities, Claimed, approvals, background, context, conversation, output, settings, setup, turns,
 };
 
+pub(super) const THINKING: output::ThinkingForm = output::ThinkingForm::Summary;
+
 /// None of the claims to report its tool servers or connect to one again, since `agy acp` says nothing of its servers,
 /// and tries one that failed again by itself at each prompt.
 pub(super) fn claims() -> Capabilities {
@@ -12,7 +14,7 @@ pub(super) fn claims() -> Capabilities {
     claims.prompts.steer = Some(Claimed {});
     claims.prompts.hidden_context = Some(Claimed {});
     claims.output.stream_text = Some(Claimed {});
-    claims.output.thinking = Some(output::Thinking { default: output::ThinkingForm::Summary, others: Vec::new() });
+    claims.output.thinking = Some(output::Thinking { default: THINKING, others: Vec::new() });
     claims.output.stream_thinking = Some(Claimed {});
     claims.output.todos = Some(Claimed {});
     claims.calls.typed = Some(Claimed {});

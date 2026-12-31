@@ -74,7 +74,7 @@ fn a_subagents_record_starts_with_what_it_was_asked_counts_its_calls_and_ends_wi
 
     assert_eq!(record(&store, &message(None, vec![reading("own")])).1, Vec::<String>::new(), "the agent's message");
     assert_eq!(record(&store, &message(Some("other"), vec![reading("x")])).1, Vec::<String>::new(), "no record");
-    let text = vec![ContentBlock::Thinking { text: "x".into() }];
+    let text = vec![ContentBlock::Thinking { form: None, text: "x".into() }];
     assert_eq!(record(&store, &message(Some("agent"), text)).1, Vec::<String>::new(), "nothing it shows");
     let blocks = vec![reading("read-1"), ContentBlock::text("x"), reading("read-2")];
     assert_eq!(record(&store, &message(Some("agent"), blocks)).1, ["agent"]);
@@ -177,7 +177,7 @@ fn a_subagents_record_names_the_model_of_its_newest_reply_and_changes_only_when_
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_chat(dir.path());
     record(&store, &started("agent"));
-    let thinking = || vec![ContentBlock::Thinking { text: "x".into() }];
+    let thinking = || vec![ContentBlock::Thinking { form: None, text: "x".into() }];
     let unchanged = Vec::<String>::new();
 
     assert_eq!(model(&store, "agent"), None, "before it's replied");

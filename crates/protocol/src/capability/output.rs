@@ -60,6 +60,7 @@ pub enum ThinkingForm {
     Full,
     #[n(2)]
     Summary,
+    /// Brief progress headings. A highlight can still contain several lines of text.
     #[n(3)]
     Highlights,
     /// None of it: the model still reasons, and only [`Capability::ThinkingProgress`] says how much.

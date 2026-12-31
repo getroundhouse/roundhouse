@@ -153,7 +153,7 @@ fn writing(message: &str, kind: BlockKind, text: &str) -> Tail {
             run: None,
             message_id: MessageId::from(message),
             subagent: None,
-            blocks: vec![TailBlock { index: 0, kind, tool_name: None, text: text.to_string() }],
+            blocks: vec![TailBlock { thinking_form: None, index: 0, kind, tool_name: None, text: text.to_string() }],
         }],
         ..Tail::default()
     }

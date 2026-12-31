@@ -243,7 +243,7 @@ pub(crate) fn terminal_in_w(id: &str) -> protocol::client::terminals::TerminalOp
 
 pub(crate) fn writing(run: RunId, text: &str) -> Tail {
     let mut tail = Tail::default();
-    let change = DeltaChange::Thinking { index: 0, text: text.into() };
+    let change = DeltaChange::Thinking { form: None, index: 0, text: text.into() };
     let delta = StreamDelta { run: Some(run), message_id: text.into(), subagent: None, change };
     tail.apply(&delta);
     tail

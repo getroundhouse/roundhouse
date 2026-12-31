@@ -28,7 +28,8 @@ fn the_first_thing_said_of_a_reply_is_kept_and_listed_by_its_chat() {
 }
 
 fn reply(message: &str, says: bool, subagent: Option<&str>) -> EventBody {
-    let block = if says { ContentBlock::text("said") } else { ContentBlock::Thinking { text: "thought".into() } };
+    let block =
+        if says { ContentBlock::text("said") } else { ContentBlock::Thinking { form: None, text: "thought".into() } };
     EventBody::Assistant {
         message_id: Some(message.into()),
         subagent: subagent.map(Into::into),

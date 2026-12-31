@@ -93,7 +93,7 @@ fn what_the_person_and_the_agent_wrote_is_found_whatever_its_case() {
         event(Seq::new(1), prompt("Fix the Parser")),
         event(Seq::new(2), EventBody::PromptTaken { prompt: Seq::new(1) }),
         event(Seq::new(3), says("The **parser** is fixed, and PARSER tests pass.")),
-        event(Seq::new(4), agent(vec![ContentBlock::Thinking { text: "The parser was slow".into() }])),
+        event(Seq::new(4), agent(vec![ContentBlock::Thinking { form: None, text: "The parser was slow".into() }])),
     ]);
 
     assert_eq!(count(&log, "parser", 1), 1, "the prompt, where the agent took it");
@@ -121,7 +121,7 @@ fn a_prompt_is_found_where_its_drawn() {
         event(Seq::new(1), prompt("Start")),
         event(Seq::new(2), EventBody::PromptTaken { prompt: Seq::new(1) }),
         event(Seq::new(3), prompt("Only the sidebar")),
-        event(Seq::new(4), agent(vec![ContentBlock::Thinking { text: "The sidebar first".into() }])),
+        event(Seq::new(4), agent(vec![ContentBlock::Thinking { form: None, text: "The sidebar first".into() }])),
     ]);
     let needle = |log: &TranscriptLog| Vec::from_fn(5, |row| count(log, "sidebar", row));
 

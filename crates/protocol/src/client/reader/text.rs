@@ -9,8 +9,8 @@ macro_rules! select {
         let Item { body, reply, invocations, .. } = $item;
         match $field {
             Field::Body => match body {
-                Body::Assistant { block: Some(ContentBlock::Text { text, .. } | ContentBlock::Thinking { text }), .. }
-                | Body::AgentUser { block: Some(ContentBlock::Text { text, .. } | ContentBlock::Thinking { text }) } => Some(text),
+                Body::Assistant { block: Some(ContentBlock::Text { text, .. } | ContentBlock::Thinking { text, .. }), .. }
+                | Body::AgentUser { block: Some(ContentBlock::Text { text, .. } | ContentBlock::Thinking { text, .. }) } => Some(text),
                 Body::UserPrompt { prompt, .. } => Some(& $($mut)? prompt.text),
                 Body::Notice { message, .. } => Some(message),
                 Body::RequestFailed { failure, .. } => Some(& $($mut)? failure.message),

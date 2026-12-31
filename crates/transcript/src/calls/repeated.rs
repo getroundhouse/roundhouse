@@ -47,7 +47,7 @@ pub fn in_group(item: &Item) -> InGroup<Tool> {
         ContentBlock::Call { call, .. } if proposes(call) => InGroup::Ends,
         ContentBlock::Call { .. } => tool(item).map_or(InGroup::Ends, InGroup::Joins),
         ContentBlock::CallResult { .. } if item.paired.is_some() => InGroup::Passes,
-        ContentBlock::Thinking { text } if text.is_empty() => InGroup::Passes,
+        ContentBlock::Thinking { text, .. } if text.is_empty() => InGroup::Passes,
         ContentBlock::Unknown => InGroup::Passes,
         ContentBlock::Text { .. }
         | ContentBlock::Thinking { .. }

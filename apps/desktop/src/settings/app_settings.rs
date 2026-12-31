@@ -27,7 +27,7 @@ pub(crate) struct Settings {
     pub(crate) computer_access: crate::computer_access::AllowedHubs,
     #[serde(default, deserialize_with = "read_channel")]
     pub(crate) update_channel: Channel,
-    /// Thinking shows in full, rather than as a line to open.
+    /// Thinking starts open, except for highlights.
     #[serde(default)]
     pub(crate) always_expand_thinking: bool,
     /// On unless turned off, since an agent finishing while you're elsewhere is what the app is for.

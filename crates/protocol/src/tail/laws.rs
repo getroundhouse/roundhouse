@@ -8,6 +8,7 @@ use proptest::test_runner::{Config, RngSeed};
 
 use super::tests::turn_ended;
 use super::*;
+use crate::capability::output::ThinkingForm;
 use crate::fixtures::subagent_started;
 
 fn kind() -> impl Strategy<Value = BlockKind> {
@@ -23,7 +24,8 @@ fn delta() -> impl Strategy<Value = StreamDelta> {
             tool_name
         }),
         (0u32..3, ".{0,6}").prop_map(|(index, text)| DeltaChange::Text { index, text }),
-        (0u32..3, ".{0,6}").prop_map(|(index, text)| DeltaChange::Thinking { index, text }),
+        (0u32..3, ".{0,6}", option::of(Just(ThinkingForm::Highlights)))
+            .prop_map(|(index, text, form)| DeltaChange::Thinking { index, text, form }),
         (0u32..3, ".{0,6}").prop_map(|(index, json)| DeltaChange::ToolInput { index, json }),
         Just(DeltaChange::MessageStop),
         Just(DeltaChange::Unknown),
@@ -137,7 +139,7 @@ proptest! {
         for delta in &deltas {
             match &delta.change {
                 DeltaChange::Text { index, text }
-                | DeltaChange::Thinking { index, text }
+                | DeltaChange::Thinking { index, text, .. }
                 | DeltaChange::ToolInput { index, json: text } => {
                     expected.entry((delta.message_id.clone(), *index)).or_default().push_str(text);
                 }

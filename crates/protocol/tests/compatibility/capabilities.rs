@@ -1,5 +1,6 @@
 use protocol::capability::{Capabilities, Control};
 use protocol::event::{ContentBlock, EventBody};
+use protocol::tail::{DeltaChange, StreamDelta, Tail, TailBlock};
 use serde_json::{Value, json};
 
 /// A run of worker protocol 3 said its claims as it initialized, and the log keeps that event as it was.
@@ -206,4 +207,24 @@ fn a_decision_or_a_part_of_one_this_build_doesnt_know_reads_as_unknown() {
         Decision::Grant { access: vec![], lasts: Lasts::Unknown }
     );
     assert_eq!(read(json!({"decision":"respond","answer":"defer"})), Decision::Respond(ServerAnswer::Unknown));
+}
+
+#[test]
+fn thinking_from_before_workers_named_its_form_still_reads() {
+    let stored = r#"{"type":"thinking","text":"Checking"}"#;
+    let sent =
+        r#"{"message_id":"m","parent_tool_use_id":null,"change":{"type":"thinking","index":0,"text":"Checking"}}"#;
+    let writing = r#"{"index":0,"kind":"thinking","tool_name":null,"text":"Checking"}"#;
+    let delta = StreamDelta {
+        run: None,
+        message_id: "m".into(),
+        subagent: None,
+        change: DeltaChange::Thinking { index: 0, text: "Checking".into(), form: None },
+    };
+    let mut tail = Tail::default();
+    tail.apply(&delta);
+
+    super::keeps_its_form(&ContentBlock::Thinking { text: "Checking".into(), form: None }, stored);
+    super::keeps_its_form(&delta, sent);
+    super::keeps_its_form::<TailBlock>(&tail.messages[0].blocks[0], writing);
 }

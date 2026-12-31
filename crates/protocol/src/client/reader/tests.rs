@@ -52,7 +52,7 @@ fn structured_agent_data_and_attached_images_survive_a_reader_update() {
 
 #[test]
 fn a_long_live_reply_preserves_the_newest_block_and_its_identity() {
-    let block = |index, text| TailBlock { index, kind: BlockKind::Text, tool_name: None, text };
+    let block = |index, text| TailBlock { thinking_form: None, index, kind: BlockKind::Text, tool_name: None, text };
     let suffix = block(8, "done".into());
     let mut tail = Tail::default();
     let message = TailMessage {

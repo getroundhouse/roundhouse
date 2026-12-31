@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::capability::output::ThinkingForm;
 use crate::event::EventBody;
 use crate::model::{MessageId, RunId, Seq, SpokenThrough, SubagentId};
 
@@ -61,6 +62,9 @@ pub enum DeltaChange {
         index: u32,
         #[n(2)]
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[n(3)]
+        form: Option<ThinkingForm>,
     },
     #[n(4)]
     ToolInput {
@@ -181,6 +185,9 @@ pub struct TailBlock {
     /// Text, thinking text, or the partial JSON of a tool's input.
     #[n(4)]
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(5)]
+    pub thinking_form: Option<ThinkingForm>,
 }
 
 impl Tail {
@@ -209,8 +216,10 @@ impl Tail {
                 block.tool_name.clone_from(tool_name);
             }
             DeltaChange::Text { index, text } => block_mut(message, *index, BlockKind::Text).text.push_str(text),
-            DeltaChange::Thinking { index, text } => {
-                block_mut(message, *index, BlockKind::Thinking).text.push_str(text);
+            DeltaChange::Thinking { index, text, form } => {
+                let block = block_mut(message, *index, BlockKind::Thinking);
+                block.thinking_form = *form;
+                block.text.push_str(text);
             }
             DeltaChange::ToolInput { index, json } => {
                 block_mut(message, *index, BlockKind::ToolUse).text.push_str(json);
@@ -368,7 +377,7 @@ pub(super) fn later(ended: Option<RunId>, by: Option<RunId>) -> bool {
 
 fn block_mut(message: &mut TailMessage, index: u32, kind: BlockKind) -> &mut TailBlock {
     let position = message.blocks.iter().position(|b| b.index == index).unwrap_or_else(|| {
-        message.blocks.push(TailBlock { index, kind, tool_name: None, text: String::new() });
+        message.blocks.push(TailBlock { thinking_form: None, index, kind, tool_name: None, text: String::new() });
         message.blocks.len() - 1
     });
     &mut message.blocks[position]
