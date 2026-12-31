@@ -15,10 +15,9 @@ fn updating() -> Part {
                 says("Some updates change how a hub stores its data, which can take minutes. Say Updating here even if the hub never confirmed the update. In place of Reconnecting, show Studio’s release until some of the update is done."),
                 scene("studio-restarted-at-first").id("no-progress"),
             ]),
-            part("Studio knows how far it has got").width(1320).of([
-                says("Add the percentage, with the lights an app download has."),
-                scene("studio-restarted").id("progress"),
-            ]),
+            part("Studio knows how far it has got")
+                .width(1320)
+                .of([says("Add the percentage, with the lights an app download has."), scene("studio-restarted").id("progress")]),
             part("The cause is unknown").width(1320).of([
                 says("Show Reconnecting in the switcher right away. If only one chat has stopped receiving messages, put its warning on that chat instead."),
                 scene("studio-reconnecting").id("unknown"),
@@ -59,9 +58,10 @@ fn recovery() -> Part {
             reuse("stopped", corner("Local hub stopped", HubStatus::Stopped)),
         ]),
         says("Wait one second before showing the ring for an unexpected disconnect. Show it immediately for a confirmed update. Count from the original loss through retries and sidebar changes."),
-        part("The hub is back and still updating")
-            .width(1320)
-            .of([says("Say how far it has got, once it knows, in the tooltip and the hub menu."), scene("hub-updating-hidden").id("progress-hidden")]),
+        part("The hub is back and still updating").width(1320).of([
+            says("Say how far it has got, once it knows, in the tooltip and the hub menu."),
+            scene("hub-updating-hidden").id("progress-hidden"),
+        ]),
         says("A hub that says its update is still going isn’t unreachable, however long that takes. Count again from when it stops answering."),
         says("At 30 seconds, if the hub is still unreachable, show Offline in amber. If records are arriving, let them finish. Warn if the connection drops again before the workspace catches up. Keep the warning until the records are current."),
         says("Keep retrying automatically. Try again now skips the wait. Show Stopped immediately for a stopped local hub. Offer Start the hub when the app can start it. Otherwise keep the instructions for starting the service."),
