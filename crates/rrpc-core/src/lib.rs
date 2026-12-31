@@ -17,7 +17,7 @@ mod subscription;
 pub use answer::{Completion, HandlerResult};
 pub use call::{Call, Client, Command, Link, Query, Request, Task};
 pub use codec::{Message, decode, encode};
-pub use dispatch::{Context, Domain, Kind, Method, Router, Spec, order};
+pub use dispatch::{Context, Domain, Kind, Method, Rest, Router, Spec, order};
 pub use error::{Error, Result};
 pub use events::{Cursor, Event, EventPolicy, History, Processing, SourceId, Topic};
 pub use feed::{Acknowledge, Feed, FeedSource, Outgoing, Response, Source};

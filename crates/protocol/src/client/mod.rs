@@ -46,6 +46,7 @@ pub mod related_records;
 mod request;
 pub mod roundhouse_link;
 pub mod sidebar;
+pub mod startup;
 pub mod subscriptions;
 pub mod switches;
 pub mod system_permissions;

@@ -8,6 +8,7 @@ use parking_lot::Mutex;
 use protocol::client::{ClientRequest, HubFrame, ReplyOutcome};
 use protocol::dialing::ClientProtocol;
 use protocol::frame;
+use rrpc_iroh::Iroh;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Notify, OwnedSemaphorePermit, mpsc, watch};
 use tracing::{Instrument as _, debug};
@@ -82,7 +83,11 @@ pub(crate) async fn serve_dialed(
     (send, recv): (connection_iroh::SendStream, connection_iroh::RecvStream),
 ) {
     let versions = match protocol {
-        ClientProtocol::V7 => return super::rpc::client(hub, client, connection, (send, recv)).await,
+        ClientProtocol::V7 => {
+            let transport = Iroh::new(connection.clone()).with_accepted((send, recv));
+            let builder = super::rpc::builder(transport, client.endpoint, hub.client_commands.clone());
+            return super::rpc::client(hub, client, connection, |router| builder.serve(router).start()).await;
+        }
         // Goes at client protocol 8. Only the versioned ALPN for 6 fixes the JSON version before Hello.
         ClientProtocol::V6 => protocol::versions::Versions::only(6),
         // Goes at client protocol 7. The full range here and in serve_local would let a JSON Hello select 7.
@@ -90,6 +95,16 @@ pub(crate) async fn serve_dialed(
     };
     let hello = HelloState::new(client, versions, Some(connection.clone()));
     serve_connection(hub.clone(), recv, send, hello).await;
+}
+
+/// Serves a client that connected while the hub was starting.
+pub(crate) async fn serve_early(
+    hub: &Arc<Hub>,
+    client: &AdmittedClient,
+    connection: &connection_iroh::Connection,
+    early: super::Early,
+) {
+    super::rpc::client(hub, client, connection, |router| Ok(early.serve(router))).await;
 }
 
 pub(crate) async fn serve_local(

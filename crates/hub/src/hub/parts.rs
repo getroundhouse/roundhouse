@@ -78,6 +78,7 @@ impl Hub {
     #[expect(clippy::too_many_lines, reason = "one struct literal initializing each field of Hub from HubParts")]
     pub(super) fn from_parts(parts: HubParts) -> Self {
         let sign_in = Arc::new(parts.tool_sign_in);
+        let client_commands = parts.incoming.client_commands();
         Self {
             remote: Remote::new(),
             incoming: parts.incoming,
@@ -155,7 +156,7 @@ impl Hub {
             // Leave room for several devices replacing a search before cancellation reaches the hub.
             palette_queue: tokio::sync::Semaphore::new(16),
             palette_scan: Arc::default(),
-            client_commands: rrpc_runtime::ServerDrain::default(),
+            client_commands,
             shutting_down: AtomicBool::new(false),
             restarting: AtomicBool::new(false),
             stopping: AtomicBool::new(false),

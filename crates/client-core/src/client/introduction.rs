@@ -2,6 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Instant;
 
+use protocol::client::startup::Startup;
 use protocol::client::{ApiError, CLIENT_PROTOCOL_VERSION, Hello, HelloReply, HubRefusing};
 use protocol::model::{ClientDevice, DeviceId};
 use protocol::versions::Versions;
@@ -18,6 +19,8 @@ pub struct Introduction {
     pub control: ControlConnection,
     /// Answers the hub's own calls. Without it the hub can't make any.
     pub serves: Option<Serves>,
+    /// Told how the start goes of a hub that can't be used yet. Connecting waits for it either way.
+    pub starting: Option<HearsStart>,
 }
 
 /// Makes what answers the hub's calls over one connection, given the device that connection proves this client is.
@@ -48,6 +51,34 @@ impl PartialEq for Serves {
 
 impl Eq for Serves {}
 
+/// Hears each step of a hub's start while a client that has reached it waits. A hub that's ready says nothing.
+#[derive(Clone)]
+pub struct HearsStart(Arc<dyn Fn(&Startup) + Send + Sync>);
+
+impl HearsStart {
+    pub fn new(hears: impl Fn(&Startup) + Send + Sync + 'static) -> Self {
+        Self(Arc::new(hears))
+    }
+
+    pub fn hear(&self, step: &Startup) {
+        (self.0)(step);
+    }
+}
+
+impl fmt::Debug for HearsStart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("HearsStart(..)")
+    }
+}
+
+impl PartialEq for HearsStart {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for HearsStart {}
+
 /// Whether this caller also needs the JSON companion.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControlConnection {
@@ -64,6 +95,7 @@ impl Introduction {
             device_name: Some(device_name.into()),
             control: ControlConnection::Required,
             serves: None,
+            starting: None,
         }
     }
 
@@ -71,11 +103,22 @@ impl Introduction {
     pub fn serving(self, serves: Option<Serves>) -> Self {
         Self { serves, ..self }
     }
+
+    #[must_use]
+    pub fn hearing_start(self, hears: impl Fn(&Startup) + Send + Sync + 'static) -> Self {
+        Self { starting: Some(HearsStart::new(hears)), ..self }
+    }
 }
 
 impl From<&str> for Introduction {
     fn from(client: &str) -> Self {
-        Self { client: client.to_string(), device_name: None, control: ControlConnection::Required, serves: None }
+        Self {
+            client: client.to_string(),
+            device_name: None,
+            control: ControlConnection::Required,
+            serves: None,
+            starting: None,
+        }
     }
 }
 

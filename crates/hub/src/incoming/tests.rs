@@ -26,7 +26,7 @@ const WITHIN: Duration = waiting::LIMIT;
 async fn revocation_with_failed_cleanup_keeps_the_other_devices_published_without_rereading_them() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let Incoming::Network(endpoints) = &hub.incoming else { panic!("expected network endpoints") };
+    let Incoming::Network { endpoints, .. } = &hub.incoming else { panic!("expected network endpoints") };
     let secrets = dir.path().join("discovery");
     let list = dir.path().join(AUTHORIZED_CLIENTS_FILE);
     let phone = ClientKey::make().public();
@@ -69,7 +69,7 @@ async fn worker(incoming: &Incoming) -> (WorkerEndpoint, Ticket) {
 async fn the_worker_reaches_its_instance_while_a_client_waits_for_the_hub_to_start_serving() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let Incoming::Network(endpoints) = &hub.incoming else { panic!("expected network endpoints") };
+    let Incoming::Network { endpoints, .. } = &hub.incoming else { panic!("expected network endpoints") };
     let (worker, ticket) = worker(&hub.incoming).await;
     let client = listed(dir.path()).await;
     let mut waiting = client.dial(&dir.path().join(LOOPBACK_WORKER_ADDRESS_FILE)).await.unwrap();
@@ -149,7 +149,7 @@ async fn one_local_application_counts_until_the_dialer_drops_it() {
 
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let Incoming::Network(endpoints) = &hub.incoming else { panic!("expected network endpoints") };
+    let Incoming::Network { endpoints, .. } = &hub.incoming else { panic!("expected network endpoints") };
     endpoints.listen(Endpoint::Loopback).await.unwrap();
     let serving = endpoints.serve_clients(hub.clone()).unwrap();
     let address = dir.path().join(LOOPBACK_WORKER_ADDRESS_FILE);
@@ -193,14 +193,9 @@ async fn hub_loopback_and_relayed_listeners_recover_without_recreating_endpoints
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(store_with_chat(dir.path()));
     let relays = Relays::Named(RelayUrls::parse(relay.url()).unwrap());
-    let endpoints = Arc::new(Endpoints::new(
-        dir.path(),
-        &dir.path().join(AUTHORIZED_CLIENTS_FILE),
-        relays,
-        EndpointPorts::PRODUCT,
-        store,
-    ));
-    let incoming = Incoming::Network(endpoints.clone());
+    let endpoints =
+        Arc::new(Endpoints::new(dir.path(), &dir.path().join(AUTHORIZED_CLIENTS_FILE), relays, EndpointPorts::PRODUCT));
+    let incoming = Incoming::network(&endpoints, store);
     let loopback = endpoints.listen(Endpoint::Loopback).await.unwrap().clone();
     let relayed = endpoints.listen(Endpoint::Relayed).await.unwrap().clone();
     let address_path = dir.path().join(LOOPBACK_WORKER_ADDRESS_FILE);

@@ -46,4 +46,5 @@ For each operation, answer five questions.
 
 - **Refuse unsupported schemas.** [`migrate_through`](../../crates/hub/src/store/schema/migration.rs) leaves a newer schema untouched, as it does one from before the **floor**, the oldest release the hub updates from.
 - **Back up the database before migrating**, since the previous build can't open the result. If the copy fails, the hub doesn't start.
+- **Say how far a slow migration has got.** People [wait for it](../decisions/hub-answers-while-it-starts.md) before they can use the hub. One that reads a table that grows with every chat runs as a [`Walk`](../../crates/hub/src/store/schema/migration.rs), which reports its progress.
 - **Only migrations read old database formats.** Convert what can be recovered once. Messages from older peers follow the [protocol version rules](versions.md).

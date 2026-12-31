@@ -98,7 +98,7 @@ fn hub_with(dir: &Path, fake: Fake) -> (Arc<Hub>, Arc<Fake>) {
     let store = Arc::new(store_with_chat(dir));
     store.register_providers(&["fake", "gone"]).unwrap();
     let github = Github::new(github::GithubConfig::at(NO_GITHUB.to_string()));
-    let endpoints = Arc::new(Endpoints::in_dir(dir, Arc::clone(&store)));
+    let endpoints = Arc::new(Endpoints::in_dir(dir));
     let hub = Hub::new(
         Build::UNSTAMPED,
         store,

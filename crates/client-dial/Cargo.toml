@@ -19,6 +19,7 @@ serde.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+rrpc-runtime = { workspace = true, features = ["testing"] }
 hub-endpoint.workspace = true
 tempfile.workspace = true
 waiting.workspace = true

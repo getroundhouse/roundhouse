@@ -1,6 +1,7 @@
 //! The wire a connection's rRPC calls go out on.
 
 use protocol::client::hub::{HubClient, HubStatus};
+use protocol::client::startup::{HubStartupClient, Startup};
 use rrpc::{Client, Error, Read};
 use rrpc_runtime::Channel;
 #[cfg(any(test, feature = "testing"))]
@@ -29,6 +30,10 @@ impl ApplicationChannel {
 
     pub fn status(&self) -> Read<HubStatus, HubStatus> {
         HubClient::new(self.client.clone()).status()
+    }
+
+    pub fn startup(&self) -> Read<Startup, Startup> {
+        HubStartupClient::new(self.client.clone()).current()
     }
 
     /// An in-memory adapter admits commands on its own channel.

@@ -47,6 +47,7 @@ mod replies_heard;
 mod repos;
 mod restarts;
 mod started_by;
+mod startup;
 mod subagents;
 mod subscribe;
 mod switches;

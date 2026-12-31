@@ -29,7 +29,7 @@ pub(super) struct Started {
 impl Started {
     pub(super) async fn on(hub: Hub) -> Self {
         let hub = Arc::new(hub);
-        let Incoming::Network(endpoints) = &hub.incoming else { panic!("expected network endpoints") };
+        let Incoming::Network { endpoints, .. } = &hub.incoming else { panic!("expected network endpoints") };
         let mut admitting = JoinSet::new();
         admitting.spawn(endpoints.admit_workers_v8(hub.clone()).unwrap());
         let workspace = hub.workspace(&"w".into()).await.unwrap();
@@ -59,7 +59,7 @@ impl Started {
     }
 
     pub(super) async fn close(self) {
-        let Incoming::Network(endpoints) = &self.hub.incoming else { panic!("expected network endpoints") };
+        let Incoming::Network { endpoints, .. } = &self.hub.incoming else { panic!("expected network endpoints") };
         endpoints.close().await;
     }
 

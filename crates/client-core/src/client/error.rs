@@ -1,3 +1,4 @@
+use protocol::client::startup::StartupFailure;
 use protocol::client::{ApiError, ErrorCode};
 
 use super::older_side::OlderSide;
@@ -22,6 +23,9 @@ pub enum ClientError {
     /// locked or isn't running, so no hub can be dialed until a person fixes that.
     #[error("this device's key can't be had: {0}")]
     NoKey(String),
+    /// The hub was reached as it started, and said why it couldn't. It has exited since.
+    #[error("{}", didnt_start(.0))]
+    DidntStart(StartupFailure),
 }
 
 impl From<rrpc::Error> for ClientError {
@@ -37,6 +41,18 @@ fn describe(error: rrpc::Error) -> String {
         NO_RESPONSE.to_string()
     } else {
         error.to_string()
+    }
+}
+
+fn didnt_start(why: &StartupFailure) -> String {
+    match why {
+        StartupFailure::DiskFull => "the hub's disk is full. Free some space, then start the hub again".to_owned(),
+        StartupFailure::TooOld { release } => {
+            format!("the hub's data is from before {release}. Install {release}, run it once, then update again")
+        }
+        StartupFailure::TooNew => "a newer version has already updated the hub's data. Install that version".to_owned(),
+        StartupFailure::Other(why) => format!("the hub couldn't start: {why}"),
+        StartupFailure::Unknown => "the hub couldn't start".to_owned(),
     }
 }
 
@@ -81,13 +97,20 @@ impl ClientError {
     }
 
     /// Trying again can't fix it, so a person has to: the hub doesn't list this device's key, the device has no key to
-    /// dial with, or the hub is across a protocol break from this client, which is the older of the two. Anything else
+    /// dial with, the hub said what someone has to do before it can start, or the hub is across a protocol break from
+    /// this client, which is the older of the two. Anything else
     /// may be gone by the next try, such as a hub that can't be reached, a connection that went, or an older hub, which
     /// someone may update.
     pub fn needs_a_person(&self) -> bool {
         self.is_unauthorized()
             || matches!(self.older_side(), Some(OlderSide::Client { .. }))
-            || matches!(self, ClientError::NoKey(_))
+            || matches!(
+                self,
+                ClientError::NoKey(_)
+                    | ClientError::DidntStart(
+                        StartupFailure::DiskFull | StartupFailure::TooOld { .. } | StartupFailure::TooNew
+                    )
+            )
     }
 
     /// Why the hub refused, when the only reason is that it would lose something, such as work that isn't pushed.
@@ -112,6 +135,6 @@ pub fn hub_is_missing(error: &ClientError) -> bool {
                 | std::io::ErrorKind::ConnectionReset
                 | std::io::ErrorKind::BrokenPipe
         ),
-        ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_) => false,
+        ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_) | ClientError::DidntStart(_) => false,
     }
 }

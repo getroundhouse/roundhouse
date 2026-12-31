@@ -7,6 +7,7 @@ use super::StoreError;
 #[cfg(test)]
 mod before;
 mod migrations;
+mod progress;
 
 #[cfg(test)]
 pub(crate) use before::{
@@ -30,6 +31,7 @@ mod tests;
 mod migration;
 #[cfg(test)]
 pub(crate) use migration::migrate_to;
-pub(crate) use migration::{Database, migrate, open_connection, open_memdb_connection};
+pub(crate) use migration::{Database, migrate, migrate_telling, open_connection, open_memdb_connection};
 #[cfg(test)]
 use migration::{KNOWN, STARTS_AT, migrate_through, schema_version};
+pub(crate) use progress::Progress;

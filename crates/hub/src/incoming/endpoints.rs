@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Ports, Relays};
 use parking_lot::Mutex;
+use protocol::client::startup::{Startup, StartupFailure};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, LOOPBACK_WORKER_ENDPOINT_FILE, WORKER_ENDPOINT_FILE};
 use providers::WorkerReach;
@@ -11,7 +13,9 @@ use tracing::warn;
 
 use super::routing::{self, Arrived, Routes};
 use crate::hub::Hub;
-use crate::store::Store;
+
+/// The app looks for a hub it has started a few times a second. *Unconfirmed.*
+const HEARD_WITHIN: Duration = Duration::from_secs(3);
 
 /// Where a connection arrives at the hub.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -77,7 +81,7 @@ struct OneEndpoint {
 
 impl Endpoints {
     /// Keeps their keys in `dir`, and each admits the clients `client_list` lists.
-    pub(crate) fn new(dir: &Path, client_list: &Path, relays: Relays, ports: EndpointPorts, store: Arc<Store>) -> Self {
+    pub(crate) fn new(dir: &Path, client_list: &Path, relays: Relays, ports: EndpointPorts) -> Self {
         let one = |file: &str, relays, ports, address_file: Option<&str>, pairing: bool| OneEndpoint {
             key_file: dir.join(file),
             relays,
@@ -102,7 +106,7 @@ impl Endpoints {
                 false,
             ),
             relayed: one(WORKER_ENDPOINT_FILE, relays, ports.relayed, None, true),
-            routes: Arc::new(Routes::new(store, dialed, clients)),
+            routes: Arc::new(Routes::new(dialed, clients)),
             workers_v8: Mutex::new(Some(workers_v8)),
             arrived: Mutex::new(Some(arrived)),
         }
@@ -110,9 +114,9 @@ impl Endpoints {
 
     /// A test's, with no relays, admitting the clients listed in `dir`.
     #[cfg(test)]
-    pub(crate) fn in_dir(dir: &Path, store: Arc<Store>) -> Self {
+    pub(crate) fn in_dir(dir: &Path) -> Self {
         let client_list = dir.join(protocol::paths::AUTHORIZED_CLIENTS_FILE);
-        Self::new(dir, &client_list, Relays::None, EndpointPorts::PRODUCT, store)
+        Self::new(dir, &client_list, Relays::None, EndpointPorts::PRODUCT)
     }
 
     pub(crate) async fn listen(&self, endpoint: Endpoint) -> Result<&Arc<HubEndpoint>, ApiError> {
@@ -152,7 +156,31 @@ impl Endpoints {
     /// Worker admission can run before then.
     pub(crate) fn serve_clients(&self, hub: Arc<Hub>) -> Option<tokio::task::JoinHandle<()>> {
         let arrived = self.arrived.lock().take()?;
+        self.routes.ready_for_clients();
         Some(tokio::spawn(routing::serve_clients(hub, arrived)))
+    }
+
+    /// Listens for the devices paired with this hub before its database can be used, so they hear how the start goes.
+    /// `listen_if_paired` listens again if this fails.
+    pub(crate) async fn listen_for_devices_early(&self) {
+        self.discovery.restore().await;
+        if let Err(error) = self.listen(Endpoint::Relayed).await {
+            warn!(name: "device.not_listening_early", error = %error.message, "Not listening for paired devices yet");
+        }
+    }
+
+    /// Tells the clients that are waiting for the hub how its start goes.
+    pub(crate) fn say(&self, startup: Startup) {
+        self.routes.say(startup);
+    }
+
+    /// Tells them why the hub can't start, then stops listening. It waits first, since a client can dial just after a
+    /// start that failed at once.
+    #[expect(clippy::disallowed_methods, reason = "the time a client has to dial a hub that can't start and hear why")]
+    pub(crate) async fn say_failed(&self, why: StartupFailure) {
+        self.say(Startup::Failed(why));
+        tokio::time::sleep(HEARD_WITHIN).await;
+        self.close().await;
     }
 
     #[cfg(test)]

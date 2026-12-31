@@ -72,9 +72,9 @@ mod schema;
 mod search;
 #[cfg(test)]
 pub(crate) use schema::{
-    BEFORE_ACCOUNT_IDENTITY_OBSERVED, BEFORE_ACCOUNT_LIMITS_OBSERVED, BEFORE_APPS_OBSERVED, BEFORE_BRANCHES_OBSERVED,
-    BEFORE_GITHUB_SET_UP, BEFORE_GITHUB_USERS_OBSERVED, BEFORE_REACH_OBSERVED, BEFORE_SESSION_CACHE_OBSERVED,
-    BEFORE_SESSION_CONTEXT_OBSERVED,
+    BEFORE_ACCOUNT_IDENTITY_OBSERVED, BEFORE_ACCOUNT_LIMITS_OBSERVED, BEFORE_APPS_OBSERVED, BEFORE_AUTO_UPDATE,
+    BEFORE_BRANCHES_OBSERVED, BEFORE_GITHUB_SET_UP, BEFORE_GITHUB_USERS_OBSERVED, BEFORE_REACH_OBSERVED,
+    BEFORE_SESSION_CACHE_OBSERVED, BEFORE_SESSION_CONTEXT_OBSERVED, migrate_to, open_connection,
 };
 mod chats;
 #[cfg(any(test, feature = "testing"))]
@@ -105,6 +105,7 @@ pub use attachments::AddedBy;
 pub use backup::copy;
 pub(crate) use chats::{Chat, ChatLogin, Creation, DiagnosticChat, NewChat, PromptTarget};
 pub use comments::Commented;
+pub(crate) use devices::paired_before;
 pub use error::{BackupError, StoreError};
 pub(crate) use events::{AgentLog, FindView, Loaded, ReaderError};
 pub use events::{Places, cancelled_approval};

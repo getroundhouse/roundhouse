@@ -172,7 +172,7 @@ impl Hub {
         let github_cache = Arc::new(GithubCache::open(file, store.clock().clone()));
         let github_logins =
             Arc::new(GithubLogins::new(Arc::clone(&store), Arc::clone(&observations), &dirs.data, started_at_ms));
-        let incoming = Incoming::Network(Arc::clone(endpoints));
+        let incoming = Incoming::network(endpoints, Arc::clone(&store));
         let authorized_clients = AuthorizedClients::on_disk(dirs.client_list);
         Self::from_parts(HubParts {
             telemetry: hub_telemetry::Store::in_dir(&dirs.data),
