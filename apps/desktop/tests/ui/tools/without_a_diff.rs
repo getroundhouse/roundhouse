@@ -48,6 +48,7 @@ fn an_edit_to_a_file_git_ignores_opens_the_file_marked_as_ignored(cx: &mut TestA
     ui.hover("file-ignored");
     ui.wait_out_a_tooltip();
     assert_eq!(ui.label("tooltip-words").as_deref(), Some("Ignored by Git"));
+    assert!(ui.bounds("file-ignored").right() <= ui.bounds("file-path").left(), "nothing between the name and copy");
 
     wait_for_the_keyboard_in_the_lines(&mut ui);
     ui.paste_text("x");
