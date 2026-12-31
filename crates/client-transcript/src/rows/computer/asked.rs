@@ -11,7 +11,7 @@ use protocol::computer::{Asked, ComputerRequest};
 use protocol::model::{ApprovalId, Seq};
 use protocol::short_text::nothing_hidden;
 
-use super::request::{CommandRequest, Context, Destination, OnPress, Press};
+use super::request::{CommandRequest, Context, Destination};
 use crate::find::{self, FindLook, Marks, Part};
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
@@ -50,16 +50,14 @@ pub(in crate::rows) fn card(
     cx: &App,
 ) -> AnyElement {
     let Some((id, request, why)) = read(body).filter(|_| around.approval_open()) else { return empty() };
-    let agent = around.agent.clone().unwrap_or_else(|| "The agent".into());
+    let (this, id) = (shared.this.clone(), id.clone());
     let context = Context {
         key: seq.get(),
-        agent,
-        reason: nothing_hidden(why.unwrap_or_default()).into_owned().into(),
-        hub: request.hub.clone().into(),
-        prompt_from: request.prompt_from.as_ref().map(|device| device.name.clone().into()),
-        details: around.open,
+        agent: around.agent.clone().unwrap_or_else(|| "The agent".into()),
         answering: around.approval == Asking::Answering,
-        press: pressing(seq, id, around.open, shared),
+        on_answer: Rc::new(move |answer, cx| {
+            let _ = this.update(cx, |t, cx| t.answer_computer(seq, id.clone(), answer, cx));
+        }),
     };
     let card = match &request.asked {
         Asked::Run { on, command, cwd } => CommandRequest {
@@ -69,6 +67,7 @@ pub(in crate::rows) fn card(
             } else {
                 Destination::Remote(on.name.clone().into())
             },
+            reason: why.filter(|text| !text.trim().is_empty()).map(plain),
             command: whole_command(seq, command, shared),
             folder: plain(cwd),
         }
@@ -85,16 +84,6 @@ pub(in crate::rows) fn card(
 
 fn plain(text: &str) -> SharedString {
     nothing_hidden(text).into_owned().into()
-}
-
-fn pressing(seq: Seq, id: &ApprovalId, open: bool, shared: &Shared) -> OnPress {
-    let (this, id) = (shared.this.clone(), id.clone());
-    Rc::new(move |press, cx| {
-        let _ = this.update(cx, |t, cx| match press {
-            Press::Answer(answer) => t.answer_computer(seq, id.clone(), answer, cx),
-            Press::Details => t.set_open(seq, ItemKey::Event(seq, 0), Fold::Output, !open, cx),
-        });
-    })
 }
 
 /// All of it can be read and selected, however long it is, before it's allowed.

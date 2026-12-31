@@ -17,10 +17,10 @@ Ask which computers are available or name one directly. “Here” means the com
 Compare Xcode here and on Mac mini with the version in the workspace.
 ```
 
-You can answer from any device on the same hub. The request says **this computer** or names the remote computer. Check the command and its starting folder.
+You can answer from any device on the same hub. The request says **this computer** or names the remote computer. Compare the agent’s reason with the command below it and check the starting folder.
 
 - **Run once** allows just that command.
-- **Allow all in this chat**, or **Allow all** on a phone, permits any command on that computer until you close the chat or expand a command and choose **Revoke**.
+- **Allow all in this chat**, or **Allow all in chat** on a phone, permits any command on that computer until you close the chat or expand a command and choose **Revoke**.
 - **Deny** stops this request.
 
 ## Limitations
