@@ -61,8 +61,8 @@ impl Chats for Service {
         self.edit_chat(cx, self.hub.ensure_open_chat(workspace, agent, |_| true)).await
     }
 
-    async fn close(&self, cx: Context, id: ChatId) -> HandlerResult<Result<(), ChatRefusal>> {
-        self.edit_chat(cx, self.hub.close_chat(id)).await
+    async fn close(&self, cx: Context, id: ChatId, force: bool) -> HandlerResult<Result<(), ChatRefusal>> {
+        self.edit_chat(cx, self.hub.close_chat(id, force)).await
     }
 
     async fn reopen(&self, cx: Context, id: ChatId) -> HandlerResult<Result<(), ChatRefusal>> {
@@ -182,7 +182,7 @@ mod tests {
             assert!(!hub.has_workspace_lifecycle(&request.workspace_id));
             assert_eq!(hub.status().workers, 0);
 
-            desktop.close(id.clone()).await.unwrap().unwrap();
+            desktop.close(id.clone(), false).await.unwrap().unwrap();
             assert!(matches!(phone.reopen(id.clone()).await.unwrap(), Err(ChatRefusal::Missing(_))));
             let other = ChatCreate { request_id: "new".into(), ..request.clone() };
             assert!(matches!(phone.create(other).await.unwrap(), Err(ChatRefusal::Conflict(_))));

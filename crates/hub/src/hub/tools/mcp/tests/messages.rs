@@ -112,7 +112,7 @@ async fn a_queued_message_is_sent_now_once() {
 async fn an_agent_cannot_reach_a_closed_or_missing_chat() {
     let (server, _, id, closed) = stopped_chat().await;
     server.success("use", "prompt_chat", &json!({"chat":closed,"text":"Go"})).await;
-    server.hub.close_chat(id).await.unwrap();
+    server.hub.close_chat(id, true).await.unwrap();
     for chat in [closed, Link::Chat("missing".into()).to_string()] {
         let sent = server.call("", "prompt_chat", &json!({"chat":chat,"text":"Do this","files":["unread"]})).await;
         assert_eq!(sent["isError"], true);

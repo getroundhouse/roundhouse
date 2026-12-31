@@ -107,13 +107,17 @@ impl SchedulerHandle {
         self.work(move |dispatch, link| dispatch.stop(by, link)).await
     }
 
-    /// For a used chat.
+    /// For a used chat. Refused, with nothing changed, while it could interrupt work.
     pub async fn close(&self) -> Result<(), SubmitError> {
-        self.work(|dispatch, link| dispatch.change_closed(true, link)).await
+        self.work(|dispatch, link| dispatch.close(false, link)).await
+    }
+
+    pub async fn close_anyway(&self) -> Result<(), SubmitError> {
+        self.work(|dispatch, link| dispatch.close(true, link)).await
     }
 
     pub async fn reopen(&self) -> Result<(), SubmitError> {
-        self.work(|dispatch, _| dispatch.change_closed(false, None)).await
+        self.change(Store::reopen_chat).await
     }
 
     /// Any other change to what the chat decides from. It then decides again. The caller's operation, if it's for one,

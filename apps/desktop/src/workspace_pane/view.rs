@@ -34,8 +34,8 @@ impl WorkspacePane {
             .map(|left_ms| prompt_cache::clock(format!("tab-cache-{}", chat.id), left_ms, muted, window));
         let (to_show, to_close) = (chat.id.clone(), chat.id.clone());
         let close_id = ElementId::Name(format!("close-chat-{}", chat.id).into());
-        let close = tab::close_button(close_id, "Close chat", cx, move |t, window, cx| {
-            t.close_chat(to_close.clone(), window, cx);
+        let close = tab::close_button(close_id, "Close chat", cx, move |t, _, cx| {
+            t.close_chat(to_close.clone(), false, cx);
         });
         let menu = Self::tab_menu(chat, alerts.unread > 0, cx);
         // The open chat shows in its underline, so moving between chats doesn't change how their titles look.

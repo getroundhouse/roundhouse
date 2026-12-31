@@ -111,7 +111,7 @@ async fn reopening_after_an_offline_close_cant_let_a_prompt_pass_the_stop_even_a
     bench.ends_its_turn(1);
     bench.settled().await;
     bench.disconnect().await;
-    bench.chat.close().await.unwrap();
+    bench.chat.close_anyway().await.unwrap();
     assert_eq!(bench.saved().control, ScheduleControl::Stopping { failed: None, by: StoppedBy::Person });
     let mut bench = bench.restart_the_hub().await;
     bench.chat.reopen().await.unwrap();
@@ -207,7 +207,7 @@ async fn a_chat_with_only_a_queued_prompt_isnt_deleted_as_unused_even_once_reope
     let bench = Bench::offline().await;
     bench.queue("c").await;
     assert!(!deleted(&bench));
-    bench.chat.close().await.unwrap();
+    bench.chat.close_anyway().await.unwrap();
     assert!(!deleted(&bench));
     bench.chat.reopen().await.unwrap();
     assert!(!deleted(&bench));

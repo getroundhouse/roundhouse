@@ -360,7 +360,7 @@ fn a_link_opens_or_reopens_its_chat_before_the_tabs_and_gives_way_once_its_delet
     assert_eq!(ui.active_chat(), linked);
 
     let other = hub.connect("phone").unwrap();
-    other.send(|api: ChatsClient| api.close(linked.clone())).wait().unwrap().unwrap();
+    other.send(|api: ChatsClient| api.close(linked.clone(), false)).wait().unwrap().unwrap();
     ui.wait("the chat that's left", |ui| ui.active_chat() == listed);
     go_to_it(&mut ui);
     says(&mut ui, "Couldn't open the chat");

@@ -50,7 +50,7 @@ async fn an_earlier_decision_cannot_switch_promote_or_start_delivery_after_a_hol
                 assert!(b.store.advance_workspace(&w, Input::Archive, None).unwrap().is_some());
             }
             Hold::ChatClosed => {
-                b.chat.close().await.unwrap();
+                b.chat.close_anyway().await.unwrap();
             }
             Hold::SetupRunning => {
                 assert!(b.store.advance_workspace(&w, Input::StartSetup, None).unwrap().is_some());

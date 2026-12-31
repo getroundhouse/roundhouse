@@ -73,7 +73,7 @@ If the model keeps rejecting a request, you can [rebuild its context and retry](
 
 ## Closing and reopening
 
-- **Closing a chat stops its agent and keeps its history.**
+- **Closing a chat stops its agent and keeps its history.** Roundhouse asks first if that could interrupt work: a turn, an approval, a prompt being sent, something in the background or a follow. It also asks if it can't reach a running agent to check. Prompts held in the queue don't count, and are still there if you reopen the chat.
 - **Closing the last chat starts a new one,** rather than leaving nothing.
 - **Closing a chat nothing was sent in deletes it,** so unused chats don't pile up.
 - **A closed chat is reopened from the history button,** at the far end of the tabs, which lists closed chats, the most recently closed first.

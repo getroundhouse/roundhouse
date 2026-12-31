@@ -162,7 +162,7 @@ async fn a_repeated_or_refused_prompt_leaves_the_archive_to_happen() {
         bench.submits("s", "a", timing).unwrap();
     }
     bench.store.send_prompt_now(&mut Schedule::new("s".into()), &"a".into()).unwrap();
-    bench.store.change_closed(&mut Schedule::new("t".into()), true, false).unwrap();
+    bench.store.closes("t", true);
     assert!(matches!(bench.submits("t", "b", Timing::Later), Err(StoreError::Refused(Refusal::ChatClosed))));
 
     assert!(matches!(bench.succeeds(), Some(ArchiveAfterTurn::Claimed(_))));

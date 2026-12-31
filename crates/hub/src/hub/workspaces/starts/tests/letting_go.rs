@@ -35,7 +35,7 @@ async fn closing_a_starts_chat_before_its_prompt_is_queued_lets_go_of_its_files(
     let kept_for = FileFor::Chat(given.id.clone());
     hub.attachment_files.write(&kept_for, &"a-shot".into(), b"png".to_vec()).await.unwrap();
 
-    hub.close_chat(given.id.clone()).await.unwrap();
+    hub.close_chat(given.id.clone(), false).await.unwrap();
 
     assert_eq!(start_folders(dir.path()), [] as [String; 0]);
     assert!(!in_chats_folder(dir.path(), &given, "a-shot"));

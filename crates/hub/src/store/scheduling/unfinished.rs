@@ -42,10 +42,11 @@ const WORKER: &str = "s.handoff IS NOT NULL
     OR json_extract(s.execution, '$.foreground.state') = 'terminating'
     OR json_extract(s.control, '$.state') = 'stopping'";
 
-/// Archive and deletion must also account for held queues.
+/// Archive and deletion must also account for held queues and open follows.
 pub(in crate::store) fn unfinished(chat: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM scheduled_prompts WHERE session_id = {chat} AND {WAITING})
-            OR EXISTS (SELECT 1 FROM scheduled_sessions s WHERE s.session_id = {chat} AND ({WORKER}))"
+            OR EXISTS (SELECT 1 FROM scheduled_sessions s WHERE s.session_id = {chat} AND ({WORKER}))
+            OR EXISTS (SELECT 1 FROM follows WHERE session_id = {chat} AND ended_at_ms IS NULL)"
     )
 }

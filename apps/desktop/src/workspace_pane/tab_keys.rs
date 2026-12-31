@@ -1,4 +1,4 @@
-use gpui_kit::{Context, Window};
+use gpui_kit::Context;
 use protocol::model::{ChatId, TerminalId};
 
 use super::{Showing, WorkspacePane};
@@ -44,7 +44,7 @@ impl WorkspacePane {
         }
     }
 
-    pub fn close_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn close_tab(&mut self, cx: &mut Context<Self>) {
         match self.showing() {
             Showing::Subagent => self.close_subagent_tab(cx),
             Showing::Proposal => self.close_proposal_tab(cx),
@@ -53,7 +53,7 @@ impl WorkspacePane {
                 if let Some(id) = self.terminal_in_front().cloned() {
                     self.close_terminal(id, cx);
                 } else if let Some(id) = self.active.clone() {
-                    self.close_chat(id, window, cx);
+                    self.close_chat(id, false, cx);
                 }
             }
         }

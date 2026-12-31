@@ -54,13 +54,9 @@ static CONTROLS: LazyLock<Vec<Control>> = LazyLock::new(|| {
     change["minProperties"] = json!(2);
     let nothing = object(&[], json!({}));
     let after_turn = object(&["workspace", "after_turn"], json!({"workspace":link("workspace"), "after_turn":text()}));
-    let archive = object(
-        &["workspace"],
-        json!({
-            "workspace":link("workspace"),
-            "force":{"type":"boolean","default":false,"description":"Only if the person has explicitly agreed to lose that work."}
-        }),
-    );
+    let force = |agreed| json!({"type":"boolean","default":false,"description":format!("Only if the person has explicitly agreed to {agreed}.")});
+    let archive = object(&["workspace"], json!({"workspace":link("workspace"), "force":force("lose that work")}));
+    let close = object(&["chat"], json!({"chat":link("chat"), "force":force("interrupt that chat")}));
     let mut all = vec![
         control(
             "change_workspace",
@@ -89,8 +85,8 @@ static CONTROLS: LazyLock<Vec<Control>> = LazyLock::new(|| {
         control(
             "close_chat",
             "Close a chat",
-            "Close another chat on this hub and clear its draft. Its agent stops soon after. Chats with history can be reopened. An unused chat is deleted.",
-            &chat,
+            "Close another chat on this hub and clear its draft. Its agent stops soon after. Chats with history can be reopened. An unused chat is deleted. If that could interrupt work, it answers needs_force and changes nothing.",
+            &close,
             &chat,
             true,
         ),

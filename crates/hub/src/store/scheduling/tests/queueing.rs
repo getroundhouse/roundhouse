@@ -233,7 +233,7 @@ fn once_a_chat_closes_only_the_person_can_change_its_queue() {
     let mut chat = Chat::new();
     chat.queue("a");
     chat.queue("b");
-    chat.store.change_closed(&mut chat.schedule, true, false).unwrap();
+    chat.store.closes("s", true);
 
     assert!(matches!(
         chat.edit("a", 0, "changed", PromptEditor::Chat("other".into())),

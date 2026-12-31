@@ -15,7 +15,6 @@ pub fn chat_row(id: &str) -> crate::client::chat_lists::ChatRow {
         drafted: false,
         expiration: None,
         run: None,
-        active: false,
         open_questions: 0,
     }
 }

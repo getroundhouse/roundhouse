@@ -1,7 +1,7 @@
 use protocol::capability::settings::Effort;
 use protocol::fixtures::plan_mode;
 use protocol::link::Link;
-use protocol::model::{ChatId, DraftToKeep, GitFile, GitStatus, WorkspaceStatus};
+use protocol::model::{ChatId, GitFile, GitStatus, WorkspaceStatus};
 use protocol::prompt::Prompt;
 use serde_json::json;
 use test_worker::WorkerAnswer;
@@ -126,19 +126,28 @@ async fn an_invalid_change_leaves_the_whole_chat_alone() {
 }
 
 #[tokio::test]
-async fn a_chat_closes_and_reopens_once_for_each_call() {
+async fn a_chat_with_work_closes_only_with_force_and_reopens_once_for_each_call() {
     let (server, id, chat) = another_chat();
-    let hub = &server.hub;
     let args = json!({"chat":chat});
-    send(&server, &id, Timing::Now).await;
-    hub.store.set_draft(&id, &DraftToKeep::new("unsent"), None).unwrap();
-    let open = || hub.store.chat(&id).unwrap().is_open();
+    let force = |force| json!({"chat":chat,"force":force});
+    server.hub.store.follow_chat(&id, &"s".into()).unwrap();
+    let open = || server.hub.store.chat(&id).unwrap().is_open();
 
-    assert_eq!(server.success("close", "close_chat", &args).await, args);
+    for (input, code) in [
+        (args.clone(), "needs_force"),
+        (force(json!(false)), "needs_force"),
+        (force(json!("yes")), "invalid_input"),
+        (force(json!(null)), "invalid_input"),
+    ] {
+        let refused = problem(&server.call("ask", "close_chat", &input).await);
+        assert_eq!(refused["code"], code, "{input} {refused}");
+        assert!(open(), "{input}");
+    }
+    assert_eq!(server.success("close", "close_chat", &force(json!(true))).await, args);
     assert!(!open());
     assert_eq!(problem(&server.call("closed", "stop_chat", &args).await)["code"], "refused");
     assert_eq!(server.success("open", "reopen_chat", &args).await, args);
-    assert_eq!(server.success("close", "close_chat", &args).await, args);
+    assert_eq!(server.success("close", "close_chat", &force(json!(true))).await, args);
     assert!(open(), "a retried close closes nothing");
 }
 
@@ -148,7 +157,8 @@ async fn closing_an_unused_chat_deletes_it_and_a_retry_says_the_same() {
     let args = json!({"chat":chat});
     assert_eq!(server.success("close", "close_chat", &args).await, args);
     assert!(matches!(server.hub.store.chat(&id), Err(crate::store::StoreError::NotFound { .. })));
-    assert_eq!(server.success("close", "close_chat", &args).await, args);
+    let unforced = json!({"chat":chat,"force":false});
+    assert_eq!(server.success("close", "close_chat", &unforced).await, args);
 }
 
 #[tokio::test]

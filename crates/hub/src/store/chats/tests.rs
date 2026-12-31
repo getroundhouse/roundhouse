@@ -98,6 +98,9 @@ fn a_chat_anything_has_been_sent_in_is_kept() {
         let later = Submission::new("m".into(), Prompt::new("later"), PromptFrom::Person, Timing::Later);
         store.submit_prompt(&mut Schedule::new("s".into()), &later).unwrap();
     });
+    kept_once("a follow", |store| {
+        store.start_follow(&protocol::fixtures::pull_request_wait("f")).unwrap();
+    });
 }
 
 #[test]
@@ -118,7 +121,7 @@ fn closing_between_prompt_validation_and_submission_cannot_lose_an_admitted_prom
         } else {
             let sent = store.submit_prompt(&mut schedule, &request).unwrap();
             assert!(store.delete_unused_chat(&id).unwrap().is_none());
-            store.change_closed(&mut schedule, true, false).unwrap();
+            store.closes("s", true);
             assert!(!store.chat(&id).unwrap().is_open());
             assert_eq!(store.submitted(&id, &request.id).unwrap().unwrap().at, sent.at);
         }
@@ -131,15 +134,15 @@ fn repeating_a_close_or_reopen_does_not_move_the_chat_revision_or_the_close_time
     let mut store = store_with_chat(dir.path());
     let clock = crate::clock::Clock::fixed(1);
     store.clock = clock.clone();
-    let mut schedule = Schedule::new("s".into());
-    store.append(&schedule.id, None, &notice("used")).unwrap();
+    let id = "s".into();
+    store.append(&id, None, &notice("used")).unwrap();
 
     for close in [true, false] {
-        store.change_closed(&mut schedule, close, false).unwrap();
-        let before = store.chat(&schedule.id).unwrap();
+        store.closes("s", close);
+        let before = store.chat(&id).unwrap();
         clock.advance(1);
-        store.change_closed(&mut schedule, close, false).unwrap();
-        assert_eq!(store.chat(&schedule.id).unwrap(), before);
+        store.closes("s", close);
+        assert_eq!(store.chat(&id).unwrap(), before);
     }
 }
 
@@ -157,7 +160,7 @@ fn the_first_chat_check_on_the_writer_reuses_the_newest_suitable_open_chat() {
     store.create_chat(&candidate, Creation::Seed).unwrap().unwrap();
     candidate.id = "u".into();
     store.create_chat(&candidate, Creation::Seed).unwrap().unwrap();
-    store.change_closed(&mut Schedule::new(candidate.id.clone()), true, false).unwrap();
+    store.closes("u", true);
     candidate.id = "v".into();
     candidate.by = StartedBy::Chat { chat_id: earlier.id, call: None };
     store.create_chat(&candidate, Creation::Seed).unwrap().unwrap();

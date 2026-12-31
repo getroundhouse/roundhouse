@@ -238,7 +238,7 @@ fn a_draft_changed_elsewhere_as_the_chat_showing_closes_brings_each_file_once(cx
         &next,
         DraftToKeep { text: "look at this".to_string(), files, ..Default::default() },
     );
-    client.send(|api: protocol::client::chats::ChatsClient| api.close(showing.clone())).wait().unwrap().unwrap();
+    client.send(|api: protocol::client::chats::ChatsClient| api.close(showing.clone(), false)).wait().unwrap().unwrap();
     wait_until("client-core to hear the chat closed", || {
         list.fresh().unwrap().is_some_and(|list| !list.chats.iter().any(|row| row.id == showing && row.is_open()))
     });
@@ -300,7 +300,7 @@ fn a_draft_goes_with_its_chat_even_when_that_is_deleted_before_the_first_list(cx
     ui.wait("the linked chat's draft", |ui| ui.composer_text() == "for the linked chat" && ui.on("send"));
 
     let other = hub.connect("phone").unwrap();
-    other.send(|api: ChatsClient| api.close(linked)).wait().unwrap().unwrap();
+    other.send(|api: ChatsClient| api.close(linked, false)).wait().unwrap().unwrap();
     ui.wait("the chat to go", |ui| ui.cx.read_entity(&pane, |p, _| p.active.is_none()));
     assert_eq!(ui.composer_text(), "");
     list.let_go();

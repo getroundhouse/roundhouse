@@ -14,7 +14,7 @@ use rrpc::{Event, SourceId};
 use super::Judged;
 use crate::lifecycle::{Evidence, Input};
 use crate::scheduling::{Submission, Timing};
-use crate::store::{Committed, FromWorker, Schedule, Store, StoreError};
+use crate::store::{Closing, Committed, FromWorker, Schedule, Store, StoreError};
 
 impl Store {
     /// Wakes the chat's views, as its announcer would.
@@ -97,7 +97,9 @@ impl Store {
 
     pub(crate) fn closes(&self, chat: &str, close: bool) -> Committed {
         let running = self.runs_an_agent(chat);
-        self.plays(chat, |schedule| self.change_closed(schedule, close, running))
+        self.plays(chat, |schedule| {
+            if close { self.close_chat(schedule, Closing::Anyway, running) } else { self.reopen_chat(schedule) }
+        })
     }
 
     /// Archives the workspace, whose chats have no agent running.

@@ -3,6 +3,7 @@
 pub(super) mod activity;
 pub(crate) use activity::{Activity, Phase};
 mod asking;
+pub(crate) use asking::Closing;
 mod commit;
 mod controlled;
 mod diagnostics;

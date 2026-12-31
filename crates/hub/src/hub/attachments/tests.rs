@@ -81,7 +81,7 @@ async fn closing_a_chat_whose_files_no_prompt_carried_deletes_them_with_it() {
     let kept = dir.path().join("attachments").join("s");
     assert!(kept.join(log.id.as_str()).exists());
 
-    hub.close_chat(s()).await.unwrap();
+    hub.close_chat(s(), false).await.unwrap();
 
     assert!(!kept.exists());
     assert_eq!(read(&hub, &s(), &log.id).await, Err(ErrorCode::NotFound));

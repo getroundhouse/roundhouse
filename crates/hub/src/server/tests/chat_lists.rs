@@ -78,7 +78,7 @@ async fn opening_during_a_draft_change_preserves_the_change_and_a_deleted_chat_d
     assert!(!index.initial.get(&"w".into()).unwrap().activity.drafted);
     for expected in [true, false] {
         if !expected {
-            hub.close_chat(id.clone()).await.unwrap();
+            hub.close_chat(id.clone(), false).await.unwrap();
         }
         let Update::Value(WorkspaceChange::Activity { activity, .. }) =
             for_signal("the changed row", index.next()).await.unwrap()

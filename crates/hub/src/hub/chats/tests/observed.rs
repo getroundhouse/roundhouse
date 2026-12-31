@@ -113,6 +113,6 @@ async fn a_chats_context_and_todos_are_forgotten_with_it() {
     assert!(!again.observations.keeps::<ChatContext>(&s()), "kept though the database lacks the chat");
     again.store.create_chat(&crate::store::tests::new_chat("s", "w"), crate::store::Creation::Seed).unwrap().unwrap();
     again.observation_read::<ChatTodos>(s(), todos(), 2_000).await.result().unwrap();
-    again.close_chat(ChatId::from("s")).await.unwrap();
+    again.close_chat(ChatId::from("s"), false).await.unwrap();
     assert!(!again.observations.keeps::<ChatTodos>(&s()), "kept after the chat was deleted");
 }

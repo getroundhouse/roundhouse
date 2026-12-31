@@ -7,11 +7,11 @@ use protocol::worker::executions::Foreground;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::events::insert_scheduled;
-use super::scheduling::{Commit, read_schedule};
+use super::scheduling::{Commit, schedule_with_queue};
 use super::workspaces::{start_move_on, workspace_on};
 use super::{Ended, Judged, Move, OneValue, Store, StoreError, WorkspaceFact, lock};
 use crate::lifecycle::{Change, Chats, Evidence, Input, Progress, View, Work};
-use crate::scheduling::ScheduleControl;
+use crate::scheduling::{SavedSchedule, ScheduleControl};
 
 fn read(tx: &Connection, id: &WorkspaceId) -> Result<View, StoreError> {
     let workspace = workspace_on(tx, id)?;
@@ -31,7 +31,7 @@ fn progress(tx: &Connection, id: &WorkspaceId) -> Result<Progress, StoreError> {
 
 /// Counts every agent as one that can't be asked.
 pub(super) fn work_in(tx: &Transaction<'_>, id: &WorkspaceId) -> Result<Vec<(ChatId, Work)>, StoreError> {
-    Ok(inspect(tx, id, None)?.at_risk)
+    Ok(inspect(tx, &archive_chats(tx, id)?, |_| false)?.at_risk)
 }
 
 pub(super) fn stopping(tx: &Connection, id: &WorkspaceId) -> Result<bool, StoreError> {
@@ -103,7 +103,7 @@ impl Store {
         let before = read(tx, id)?;
         let chats = match input {
             Input::RecheckChats | Input::Observed(_, Evidence::Inspected { .. } | Evidence::Drained) => {
-                inspect(tx, id, fresh)?
+                inspect(tx, &archive_chats(tx, id)?, |chat| fresh.is_some_and(|known| known.contains(chat)))?
             }
             Input::StartSetup
             | Input::SkipSetup(_)
@@ -155,7 +155,7 @@ impl Store {
     ) -> Result<Vec<(ChatId, Work)>, StoreError> {
         let mut reader = lock(&self.reader);
         let tx = reader.transaction()?;
-        Ok(inspect(&tx, id, Some(fresh))?.at_risk)
+        Ok(inspect(&tx, &archive_chats(&tx, id)?, |chat| fresh.contains(chat))?.at_risk)
     }
 
     /// Those an earlier hub left being archived, restored or set up.
@@ -175,7 +175,6 @@ fn archive_chats(conn: &Connection, workspace: &WorkspaceId) -> Result<Vec<ChatI
         "SELECT c.id FROM chats c WHERE c.workspace_id = ? AND (
             {} OR EXISTS (SELECT 1 FROM scheduled_sessions s WHERE s.session_id = c.id
                           AND json_extract(s.control, '$.state') != 'stopped')
-            OR EXISTS (SELECT 1 FROM follows f WHERE f.session_id = c.id AND f.ended_at_ms IS NULL)
             OR json_array_length(c.open_approvals) > 0)
          ORDER BY c.created_at_ms, c.id",
         super::scheduling::unfinished("c.id")
@@ -185,44 +184,44 @@ fn archive_chats(conn: &Connection, workspace: &WorkspaceId) -> Result<Vec<ChatI
     Ok(rows.map(|row| row.map(Into::into)).collect::<rusqlite::Result<_>>()?)
 }
 
-fn inspect(
+/// What closing or archiving `ids` would interrupt, without reading what any prompt says. An idle agent is only known
+/// to be while its worker's reports are `fresh`.
+pub(super) fn inspect(
     tx: &Transaction<'_>,
-    workspace: &WorkspaceId,
-    fresh: Option<&HashSet<ChatId>>,
+    ids: &[ChatId],
+    fresh: impl Fn(&ChatId) -> bool,
 ) -> Result<Chats, StoreError> {
     let mut chats = Chats::default();
-    for id in archive_chats(tx, workspace)? {
-        let following = !super::follows::open_follows_on(tx, "session_id = ?", [id.as_str()])?.is_empty();
-        let saved = read_schedule(tx, &id)?;
-        let mut risks = |work| chats.at_risk.push((id.clone(), work));
-        let pending = saved.has_pending();
+    let mut pending = tx.prepare_cached(
+        "SELECT 1 FROM scheduled_prompts WHERE session_id = ? AND json_extract(disposition, '$.state') = 'pending'",
+    )?;
+    let mut following = tx.prepare_cached("SELECT 1 FROM follows WHERE session_id = ? AND ended_at_ms IS NULL")?;
+    for id in ids {
+        let following = following.exists([id.as_str()])?;
+        let saved: SavedSchedule = schedule_with_queue(tx, id, Vec::new())?;
+        let pending = pending.exists([id.as_str()])? || saved.handoff.is_some();
         let has_agent = saved.run().is_some();
-        let foreground = saved.execution.as_ref().map_or(Foreground::Idle, |e| e.foreground.clone());
+        let working = saved.execution.as_ref().is_some_and(|e| e.foreground != Foreground::Idle);
         let tasks = saved.execution.as_ref().is_some_and(|e| !e.tasks.is_empty());
         let stopping = matches!(saved.control, ScheduleControl::Stopping { .. });
-        if !saved.undecided.is_empty() || saved.awaits_approval() {
-            risks(Work::Approval);
-        } else if stopping || saved.launch.is_some() || has_agent && foreground != Foreground::Idle {
+        let turn = if !saved.undecided.is_empty() || saved.awaits_approval() {
+            Some(Work::Approval)
+        } else {
             // The worker can still be waiting for an answer the hub has given.
-            risks(Work::Turn);
-        }
-        if tasks {
-            risks(Work::Background);
-        }
-        if following {
-            risks(Work::Follow);
-        }
-        if pending || saved.handoff.is_some() {
-            risks(Work::Prompt);
-        }
-        if has_agent && fresh.is_none_or(|known| !known.contains(&id)) {
-            risks(Work::Unknown);
-        }
+            (stopping || saved.launch.is_some() || has_agent && working).then_some(Work::Turn)
+        };
+        let risks = [
+            turn,
+            tasks.then_some(Work::Background),
+            following.then_some(Work::Follow),
+            pending.then_some(Work::Prompt),
+            (has_agent && !fresh(id)).then_some(Work::Unknown),
+        ];
+        chats.at_risk.extend(risks.into_iter().flatten().map(|work| (id.clone(), work)));
         chats.unsettled |= has_agent
-            || foreground != Foreground::Idle
+            || working
             || tasks
             || pending
-            || saved.handoff.is_some()
             || saved.launch.is_some()
             || following
             || saved.control != ScheduleControl::Stopped;

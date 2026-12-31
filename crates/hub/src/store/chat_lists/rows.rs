@@ -38,7 +38,6 @@ struct IndicatorsForChat {
     phase: Phase,
     open_questions: u32,
     drafted: bool,
-    follows: bool,
     expiration: Option<Expiration>,
 }
 
@@ -63,13 +62,12 @@ impl IndicatorsForChat {
     fn read(row: &Row<'_>, activity: &Activity, expiry: impl FnOnce() -> Option<Expiration>) -> rusqlite::Result<Self> {
         let c = Indicators::at(0);
         let phase = activity.phase;
-        let follows = row.at(c.follows)?;
-        let work = work(activity, follows);
+        let work = work(activity, row.at(c.follows)?);
         let open_questions = row.at(c.open_questions)?;
         let text = row.at::<Option<String>>(c.text)?;
         let drafted = says_or_carries(text.as_deref().unwrap_or_default(), row.at(c.files)?);
         let expiration = if phase == Phase::Running { None } else { expiry() };
-        Ok(Self { work, phase, open_questions, drafted, follows, expiration })
+        Ok(Self { work, phase, open_questions, drafted, expiration })
     }
 
     fn include(self, summary: &mut WorkspaceActivity) {
@@ -249,8 +247,6 @@ impl Store {
                 drafted: facts.drafted,
                 expiration: closed_at_ms.is_none().then_some(facts.expiration).flatten(),
                 run: activity.execution.and_then(|e| e.run.map(|run| run.id)),
-                active: facts.follows
-                    || matches!(facts.phase, Phase::Running | Phase::Background | Phase::WaitingApproval),
             });
         }
         Ok(ChatList { workspace_id, chats })

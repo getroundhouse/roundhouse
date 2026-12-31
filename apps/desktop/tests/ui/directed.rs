@@ -20,7 +20,7 @@ fn directed(events: impl FnOnce(&ChatId) -> Vec<protocol::event::EventBody>) -> 
 }
 
 #[gpui_kit::test]
-fn a_prompt_another_chats_agent_wrote_names_that_chat_as_its_record_does(cx: &mut TestAppContext) {
+fn the_sender_chip_and_close_confirmation_use_the_current_title_even_before_the_tab_arrives(cx: &mut TestAppContext) {
     let (hub, directing, chat) = directed(directed_chats::directed);
     let mut ui = open_on_the_chat(cx, &hub, &chat);
     ui.wait("the prompts from the other chat", |ui| !ui.labelled("From Move the parsers").is_empty());
@@ -31,9 +31,29 @@ fn a_prompt_another_chats_agent_wrote_names_that_chat_as_its_record_does(cx: &mu
         !ui.labelled("From Split the parsers").is_empty() && ui.labelled("From Move the parsers").is_empty()
     });
 
-    let first = ui.shown("sender/").remove(0);
-    ui.click(first);
+    let asked = hub.asked();
+    let tabs = hub.wire().hold_seven_requests("Chats.list");
+    let sender = ui.shown("sender/").remove(0);
+    ui.click(sender);
     ui.wait("the sending chat", |ui| ui.transcript().is_some() && ui.active_chat() == directing);
+    assert!(tabs.held() == 1 && !ui.open_chats().contains(&directing), "its tab hasn't arrived");
+
+    let ask = |ui: &mut Ui<'_>| {
+        ui.press("secondary-w");
+        ui.wait("the question", |ui| ui.asked().is_some_and(|(title, _)| title == "Close “Split the parsers”?"));
+    };
+    for cancel in ["enter", "escape"] {
+        ask(&mut ui);
+        ui.press(cancel);
+        ui.wait("the question to go", |ui| ui.asked().is_none());
+        assert_eq!(asked.last_input::<(ChatId, bool)>("Chats.close"), Some((directing.clone(), false)), "{cancel}");
+    }
+
+    ask(&mut ui);
+    ui.click("close-chat-act");
+    ui.wait("the hub to be told to close it anyway", |_| {
+        asked.last_input::<(ChatId, bool)>("Chats.close") == Some((directing.clone(), true))
+    });
 }
 
 #[gpui_kit::test]

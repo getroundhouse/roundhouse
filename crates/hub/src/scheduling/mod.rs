@@ -22,7 +22,7 @@ pub(crate) use handle::{PromptEdit, PromptEditor};
 pub use handle::{SchedulerHandle, SubmitError};
 pub(crate) use hub_requests::RunCaller;
 pub(crate) use hub_scheduling::{
-    Agents, Answered, Attempt, Conversation, Disposition, Ending, PromptRecord, SavedSchedule, ScheduleControl,
+    Agents, Answered, Attempt, Conversation, Disposition, Ending, PromptRecord, SavedSchedule, ScheduleControl, Stream,
 };
 pub use hub_scheduling::{Failure, Hold, Refusal, Submission, Timing, Waiting};
 pub(crate) use letting_go::{LetGo, Why};
