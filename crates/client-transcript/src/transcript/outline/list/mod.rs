@@ -1,14 +1,13 @@
 #[cfg(test)]
 use protocol::model::PromptLine;
 
-#[cfg(test)]
-use super::{Kind, Line, PromptSender};
+mod layout;
 
 #[cfg(test)]
 mod tests;
 
 mod prompt_rows;
 
-pub(super) use prompt_rows::{Rows, draw};
+pub(super) use layout::draw;
 #[cfg(test)]
-use prompt_rows::{changed, label};
+use prompt_rows::label;

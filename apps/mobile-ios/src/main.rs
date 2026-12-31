@@ -39,6 +39,7 @@ fn main() {
     });
     application.run(move |cx| {
         gpui_kit::init(cx);
+        cx.set_global(outline_feedback());
         cx.set_global(diagnostics);
         gpui_platform_ios::ios::set_status_bar_style(gpui_platform_ios::StatusBarContentStyle::Light);
         let options = gpui_kit::WindowOptions::default();
@@ -64,4 +65,41 @@ fn main() {
 fn main() {
     eprintln!("roundhouse-ios runs on an iPhone. apps/mobile-ios/README.md says how to build it.");
     std::process::exit(1);
+}
+
+/// Wait for the first touch so the feedback generators attach to the phone's key window.
+#[cfg(target_os = "ios")]
+fn outline_feedback() -> client_transcript::OutlineFeedback {
+    use std::cell::OnceCell;
+
+    use client_transcript::{OutlineClick, OutlineFeedback};
+    use objc2::MainThreadMarker;
+    use objc2_ui_kit::{
+        UIApplication, UIImpactFeedbackGenerator, UIImpactFeedbackStyle, UISelectionFeedbackGenerator, UIWindowScene,
+    };
+
+    let generators = OnceCell::new();
+    OutlineFeedback(Box::new(move |click| {
+        if generators.get().is_none() {
+            let Some(main) = MainThreadMarker::new() else { return };
+            let Some(window) = UIApplication::sharedApplication(main)
+                .connectedScenes()
+                .iter()
+                .find_map(|scene| scene.downcast_ref::<UIWindowScene>()?.keyWindow())
+            else {
+                return;
+            };
+            let tick = UISelectionFeedbackGenerator::feedbackGeneratorForView(&window);
+            let latest =
+                UIImpactFeedbackGenerator::feedbackGeneratorWithStyle_forView(UIImpactFeedbackStyle::Medium, &window);
+            let _ = generators.set((tick, latest));
+        }
+        let Some((tick, latest)) = generators.get() else { return };
+        match click {
+            OutlineClick::Prepare => latest.prepare(),
+            OutlineClick::Tick => tick.selectionChanged(),
+            OutlineClick::Latest => latest.impactOccurred(),
+        }
+        tick.prepare();
+    }))
 }

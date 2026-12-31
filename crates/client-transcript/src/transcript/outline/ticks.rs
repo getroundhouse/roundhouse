@@ -6,42 +6,31 @@ use client_core::transcript_log::TranscriptLog;
 use client_ui::LiveChip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, DispatchPhase, Div, ElementId, Entity, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Role, ScrollEvent, StatefulInteractiveElement, Styled, TestSupportExt as _, WeakEntity,
-    Window, canvas, deferred, div, px,
+    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, InteractiveElement, IntoElement, ParentElement,
+    Pixels, Role, StatefulInteractiveElement, Styled, TestSupportExt as _, WeakEntity, Window, div, px,
 };
-use hover::{Hover, Part, Showing};
-use look::{InRegion as _, LineText, Region};
+use look::{InRegion as _, LineText, Region, Space};
 use protocol::model::{ChatId, Seq};
 
 use super::super::Transcript;
+use super::hover::Hover;
 use super::milestones::{self, Kind, Line, PromptSender};
+use super::position::{Position, small};
 use super::steps::Step;
-use super::{hover, list};
+use super::{input, list};
 use crate::list::Reading;
 
 /// A chat with more shows those around the prompt being read, and fades a tick at an end that has more past it.
-pub(super) const MOST_TICKS: usize = 16;
-/// How far apart the ticks are, which is also how tall each is to the pointer.
-const TICK_PITCH: Pixels = px(12.0);
+pub(super) const MOST_TICKS: usize = 13;
 /// How many ticks' room the outline takes at least, so one or two are as easy to rest on as three.
 const FEWEST_TICKS_TALL: f32 = 3.0;
-/// Narrow enough to fit between the scrollbar and the rows, which are inset 28px from the pane's edge, so a prompt at
-/// the right of the column has a gap beside its ticks.
-const TICK_WIDTH: Pixels = px(12.0);
 const TICK_HEIGHT: Pixels = px(3.0);
 /// One pixel taller than a solid tick so the hollow center stays distinct.
 const OUTLINED_TICK_HEIGHT: Pixels = px(4.0);
 /// A different shape from a tick's, so it reads as neither a prompt nor a gap.
 const DOT: Pixels = px(4.0);
 const FADED: f32 = 0.35;
-/// Clear by a pixel of the scrollbar's thumb, which reaches 12px in while it's dragged.
-const RIGHT: Pixels = px(13.0);
-const TOP: look::Space = look::Space::XLarge;
-/// How far above the ticks the list starts, so its first row starts level with them.
-const LIST_ABOVE: Pixels = px(4.0);
-/// Over the rows and the composer, as a menu is.
-const PRIORITY: usize = 1;
+const RIGHT: Pixels = px(8.0);
 
 /// A frame reads them once, so the ticks and the list agree, and copies them only when the log's have changed.
 #[derive(Default)]
@@ -51,7 +40,6 @@ pub(in super::super) struct Outline {
     pub(in super::super) chips: Option<client_core::ChipView>,
     renamed: bool,
     pub(super) lines: Rc<[Line]>,
-    pub(super) rows: list::Rows,
 }
 
 impl Outline {
@@ -76,7 +64,6 @@ impl Outline {
             }
             self.senders = senders;
             self.changes = log.outline_changes();
-            self.rows.follow(&self.lines);
         }
         self.lines.clone()
     }
@@ -98,10 +85,24 @@ pub(super) struct Jumps {
 
 impl Jumps {
     pub(super) fn to(&self, seq: Seq) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-        let Jumps { hover, transcript } = self.clone();
+        let jumps = self.clone();
         move |_, _, cx| {
-            hover.update(cx, Hover::jumped);
-            let _ = transcript.update(cx, |transcript, cx| transcript.jump(Step::To(seq), cx));
+            cx.stop_propagation();
+            if jumps.hover.read(cx).open {
+                jumps.choose(Step::To(seq), cx);
+            }
+        }
+    }
+
+    pub(super) fn choose(&self, step: Step, cx: &mut App) {
+        self.hover.update(cx, Hover::close);
+        let _ = self.transcript.update(cx, |transcript, cx| transcript.jump(step, cx));
+    }
+
+    pub(super) fn release(&self, lines: &[Line], cx: &mut App) {
+        if self.hover.update(cx, Hover::release) {
+            let pos = self.hover.read(cx).pos;
+            self.choose(if pos.latest { Step::End } else { Step::To(lines[pos.focus].seq()) }, cx);
         }
     }
 }
@@ -129,72 +130,74 @@ impl Transcript {
         cx: &mut Context<Self>,
     ) -> Div {
         let around = div().relative().size_full();
+        let pane = div().region(Region::Transcript).size_full();
         let lines = self.complete_outline();
         if !lines.iter().any(Line::is_prompt) {
-            return around.child(chat);
+            return around.child(pane.child(chat));
         }
         let at = being_read(&lines, self.list.reading());
-        let hover = window.use_keyed_state("outline", cx, |_, _| Hover::default());
-        let showing = hover.update(cx, |hover, _| hover.frame());
-        if showing == Showing::Opened {
-            self.outline.rows.open_at(at);
-        }
-        let ticks = ticks(&lines, at, &hover, window, cx);
-        let list = (showing != Showing::Closed).then(|| {
-            let on_hover = window.listener_for(&hover, |h: &mut Hover, hovered: &bool, _, cx| {
-                h.hovered(Part::List, *hovered, cx);
-            });
-            let jumps = Jumps { hover: hover.clone(), transcript: cx.weak_entity() };
-            let list = list::draw(lines, at, &self.outline.rows, jumps, on_hover, line_text, cx);
-            // Over the ticks, which it hides while it's open, with its right edge on theirs.
-            let over = div().absolute().top(-LIST_ABOVE).right_0().child(list);
-            deferred(over).with_priority(PRIORITY)
-        });
+        let hover = window.use_keyed_state("outline", cx, Hover::new);
+        let touch = look::Input::of(window) == look::Input::Touch;
+        let pitch = if touch { px(24.0) } else { px(16.0) };
+        let pane_bounds = self.list.viewport();
+        let height = pane_bounds.size.height;
+        let slots = small(lines.len().min(MOST_TICKS)).max(FEWEST_TICKS_TALL);
+        let reserve = if touch { px(104.0) } else { Space::XLarge.size() };
+        let pitch = if height > px(0.0) { ((height - reserve) / slots).clamp(px(8.0), pitch) } else { pitch };
+        let amount = hover.update(cx, |state, cx| state.frame(&lines, at, pitch, pane_bounds, window, cx));
+        let jumps = Jumps { hover: hover.clone(), transcript: cx.weak_entity() };
+        let state = hover.read(cx);
+        let pos = state.pos;
+        let open = state.open;
+        // Centre one or two ticks in a larger target without pushing the first mark down.
+        let top = Space::XLarge.size() - pitch * (slots - small(pos.slots())) / 2.0;
+        let top = if height > px(0.0) { top.min(height - pitch * slots).max(px(0.0)) } else { top };
+        let rail = ticks(lines.clone(), if open { pos.focus } else { at }, pos, touch, jumps.clone(), cx);
+        let folded =
+            (open || amount > 0.0).then(|| list::draw(lines, jumps, line_text, self.list.clone(), amount, open));
         around
-            .child(tells_the_outline_of_the_wheel(&hover))
-            .child(chat)
-            .child(div().absolute().top(TOP).right(RIGHT).child(ticks).children(list))
+            .child(input::wheel(hover))
+            // Keep laying out the transcript, but skip painting it (including its moving marks) once folded.
+            .child(
+                pane.child(div().size_full().opacity(1.0 - amount).when(amount >= 1.0, Styled::invisible).child(chat)),
+            )
+            .children(folded)
+            .child(
+                div()
+                    .absolute()
+                    .when(touch, |d| d.top_0().bottom_0().right_0().flex().flex_col().justify_center())
+                    .when(!touch, |d| d.top(top).right(RIGHT))
+                    .child(rail),
+            )
+            .children(pos.pull.map(|pull| input::latest(pull, pos.latest, window, cx)))
     }
 }
 
-/// The chat takes the wheel before anything drawn over it hears it, and GPUI offers it first to what was drawn first,
-/// so this is drawn before the chat, and draws nothing.
-fn tells_the_outline_of_the_wheel(hover: &Entity<Hover>) -> AnyElement {
-    let hover = hover.clone();
-    canvas(
-        |_, _, _| {},
-        move |_, (), window, _| {
-            window.on_mouse_event(move |_: &ScrollEvent, phase, _, cx| {
-                if phase == DispatchPhase::Capture {
-                    hover.update(cx, Hover::wheeled);
-                }
-            });
-        },
-    )
-    .absolute()
-    .size_full()
-    .into_any_element()
-}
-
-/// They take the pointer from what's under them, but let the wheel through to the chat. They're drawn while the list is
-/// open too, under it, so they hear the pointer leave.
-fn ticks(lines: &[Line], at: usize, hover: &Entity<Hover>, window: &mut Window, cx: &App) -> AnyElement {
-    let shown = shown(lines.len(), at);
+fn ticks(lines: Rc<[Line]>, at: usize, pos: Position, touch: bool, jumps: Jumps, cx: &App) -> AnyElement {
+    let shown = pos.first..pos.first + pos.slots();
     let prompts = lines.iter().filter(|line| line.is_prompt()).count();
-    let ticks: Vec<AnyElement> =
-        shown.clone().map(|ix| tick(&lines[ix], prompts, look(ix, at, &shown, lines.len()), cx)).collect();
+    let open = jumps.hover.read(cx).open;
+    let ticks: Vec<_> = shown
+        .clone()
+        .map(|ix| {
+            let look = if pos.latest { Tick::Plain } else { look(ix, at, &shown, lines.len()) };
+            tick(&lines[ix], prompts, look, pos.pitch, open, touch, cx)
+        })
+        .collect();
     div()
         .region(Region::Outline)
         .role(Role::ListBox)
         .aria_label("Prompts")
-        .w(TICK_WIDTH)
-        .min_h(TICK_PITCH * FEWEST_TICKS_TALL)
+        .relative()
+        .flex()
+        .flex_col()
+        .justify_center()
+        .w(if touch { px(44.0) } else { px(20.0) })
+        .h(pos.pitch * small(pos.slots()).max(FEWEST_TICKS_TALL))
         .block_mouse_except_scroll()
-        .on_hover(window.listener_for(hover, |h: &mut Hover, hovered: &bool, _, cx| {
-            h.hovered(Part::Ticks, *hovered, cx);
-        }))
-        .on_mouse_move(window.listener_for(hover, |h: &mut Hover, _, _, cx| h.moved_over_ticks(cx)))
+        .cursor_pointer()
         .children(ticks)
+        .child(input::rail(jumps, lines))
         .into_any_element()
 }
 
@@ -208,16 +211,29 @@ pub(super) fn look(ix: usize, at: usize, shown: &Range<usize>, count: usize) -> 
     }
 }
 
-fn tick(line: &Line, prompts: usize, look: Tick, cx: &App) -> AnyElement {
+fn tick(line: &Line, prompts: usize, look: Tick, pitch: Pixels, open: bool, touch: bool, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
-    let color = if look == Tick::BeingRead { colors.text } else { colors.text_faint };
+    let color = match look {
+        Tick::BeingRead if open => colors.current,
+        Tick::BeingRead => colors.text,
+        Tick::Plain | Tick::Faded => colors.text_faint,
+    };
+    let width = |number: usize| {
+        if look == Tick::BeingRead {
+            px(17.0)
+        } else if number.is_multiple_of(5) {
+            px(13.0)
+        } else {
+            px(10.0)
+        }
+    };
     let (id, label, mark) = match &line.kind {
         Kind::Prompt { number, sender: PromptSender::Person, .. } => {
-            let tick = div().w_full().h(TICK_HEIGHT).bg(color);
+            let tick = div().w(width(*number)).h(TICK_HEIGHT).bg(color);
             ("outline-tick", format!("Prompt {number} of {prompts}"), tick)
         }
         Kind::Prompt { number, sender: PromptSender::Chat(chip), .. } => {
-            let tick = div().w_full().h(OUTLINED_TICK_HEIGHT).border(look::EDGE).border_color(color);
+            let tick = div().w(width(*number)).h(OUTLINED_TICK_HEIGHT).border(look::EDGE).border_color(color);
             let from = chip.as_ref().map_or("another chat", |chip| chip.name().as_str());
             ("outline-tick", format!("Prompt {number} of {prompts}, from {from}"), tick)
         }
@@ -231,11 +247,13 @@ fn tick(line: &Line, prompts: usize, look: Tick, cx: &App) -> AnyElement {
         .role(Role::ListBoxOption)
         .aria_label(label)
         .aria_selected(look == Tick::BeingRead)
-        .h(TICK_PITCH)
+        .h(pitch)
+        .flex_none()
         .w_full()
         .flex()
         .items_center()
-        .justify_center()
+        .justify_end()
+        .when(touch, |d| d.pr(RIGHT))
         .child(mark.rounded_full().when(look == Tick::Faded, |d| d.opacity(FADED)))
         .test_support()
         .into_any_element()

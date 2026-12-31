@@ -186,6 +186,7 @@ impl Phone {
             }
             Step::WaitFor(id) => self.wait_for(&id_of(id)),
             Step::PasteScreenshot { caption } => self.paste_screenshot(caption),
+            Step::BrowseOutline { latest } => self.browse_outline(*latest),
             Step::PressLong(id) => self.press_long(id_of(id)),
             Step::PressLongNumbered(name) => {
                 let first = move |window: &gpui_kit::Window| {

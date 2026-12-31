@@ -121,6 +121,12 @@ pub(crate) const SCREENS: &[Screen] = &[
         frame: CHAT,
         steps: &[Step::Select(FOCUS)],
     },
+    Screen {
+        name: "outline-sender",
+        hub: Some(directed),
+        frame: OUTLINE,
+        steps: &[Step::Select(FOCUS), Step::Hover { on: Target::Id(Region::Outline.id()), shows: "outline-list" }],
+    },
     Screen { name: "prompts-from-a-chat", hub: Some(directed), frame: CHAT, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "question",

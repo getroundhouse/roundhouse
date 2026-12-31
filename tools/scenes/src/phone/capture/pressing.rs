@@ -9,6 +9,18 @@ use super::phone::{MENU, Phone, id_of};
 use crate::phone::screens::Step;
 
 impl Phone {
+    #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
+    pub(super) fn browse_outline(&mut self, latest: bool) {
+        let id = id_of("outline");
+        let mut at = self.hold(id.clone());
+        if latest {
+            let rail = self.cx.update_window(self.handle, |_, window, _| window.find(id).bounds()).unwrap();
+            at.y = rail.bottom() + gpui_kit::px(52.0);
+            self.touch(TouchPhase::Moved, at);
+        }
+        self.wait_for(&id_of("outline-list"));
+    }
+
     pub(super) fn press_long(&mut self, id: ElementId) {
         let at = self.hold(id);
         self.wait_for(&id_of(MENU));

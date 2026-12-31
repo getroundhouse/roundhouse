@@ -66,6 +66,14 @@ impl Rows<AnyElement> for Measuring<'_> {
     }
 }
 
+impl super::TranscriptList {
+    /// Where the row starts as the chat folds or unfolds.
+    pub(crate) fn row_y(&self, row: usize) -> Pixels {
+        let state = self.state.borrow();
+        state.heights.above(row.min(state.heights.rows())) - state.scrolled()
+    }
+}
+
 impl ListElement {
     fn lay_out(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Layout<AnyElement> {
         let tall = bounds.size.height;

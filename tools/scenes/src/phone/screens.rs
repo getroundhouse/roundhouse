@@ -1,6 +1,7 @@
 use spec_screens::{mcp_output, repeated_calls};
 use test_hub::TestHub;
 
+use super::worlds::outline;
 use super::{goal_worlds, worlds};
 
 /// Sizes in points, with the safe area as iOS 27 gives an app.
@@ -57,6 +58,7 @@ pub(super) enum Step {
     Type(&'static str),
     PasteScreenshot { caption: &'static str },
     WaitFor(&'static str),
+    BrowseOutline { latest: bool },
     PressLong(&'static str),
     PressLongNumbered(&'static str),
     Choose(&'static str),
@@ -106,6 +108,8 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen { name: "unreachable", hub: Hub::Unreachable, steps: &[] },
     Screen { name: "hub-older", hub: Hub::Older, steps: &[Step::Tap("hub")] },
     Screen { name: "hub-lost", hub: Hub::Holds(worlds::hub), steps: &[Step::LoseTheHub] },
+    outline("outline-list", false),
+    outline("outline-latest", true),
     Screen { name: "chat", hub: Hub::Holds(worlds::hub), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen {
         name: "chat-typing",

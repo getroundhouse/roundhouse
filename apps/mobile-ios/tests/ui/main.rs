@@ -14,6 +14,7 @@ mod follows;
 mod gallery;
 mod goals;
 mod in_use;
+mod outline;
 mod performance;
 mod proposals;
 #[cfg(target_os = "macos")]

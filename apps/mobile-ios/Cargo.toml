@@ -50,7 +50,7 @@ gpui_platform_ios.workspace = true
 objc2.workspace = true
 objc2-foundation = { workspace = true, features = ["NSURL", "NSValue", "NSError", "NSItemProvider", "NSProgress", "NSDictionary", "NSSet", "block2"] }
 objc2-av-foundation.workspace = true
-objc2-ui-kit = { workspace = true, features = ["UIImage", "UIImagePickerController", "UINavigationController", "UIPresentationController", "UIScene", "UIViewController", "UIWindow", "UIWindowScene", "objc2-core-foundation"] }
+objc2-ui-kit = { workspace = true, features = ["UIFeedbackGenerator", "UISelectionFeedbackGenerator", "UIImpactFeedbackGenerator", "UIView", "UIImage", "UIImagePickerController", "UINavigationController", "UIPresentationController", "UIScene", "UIViewController", "UIWindow", "UIWindowScene", "objc2-core-foundation"] }
 # Network.framework's path monitor takes its handler as a block.
 block2.workspace = true
 

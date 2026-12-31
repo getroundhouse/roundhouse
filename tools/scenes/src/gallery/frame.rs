@@ -51,7 +51,7 @@ pub(crate) const TURN_CARD: Frame = Frame::Around(Part::Region(Region::TurnCard)
 pub(crate) const WORKSPACE_CARD: Frame =
     Frame::Around(Part::Region(Region::Header), &[Part::Region(Region::WorkspaceCard)]);
 pub(crate) const CHAT: Frame = Frame::Transcript(NOTHING_MORE);
-pub(crate) const OUTLINE: Frame = Frame::Transcript(&[Part::Region(Region::Outline)]);
+pub(crate) const OUTLINE: Frame = Frame::Exactly(Part::Region(Region::Transcript), NOTHING_MORE);
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Part {

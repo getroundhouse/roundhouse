@@ -4,18 +4,16 @@ How to find your way around a long chat, and between chats.
 
 ## The outline
 
-A chat has an outline at its right: a short tick for each prompt, top to bottom, with the one you're reading in white.
+The ticks on the right mark your prompts in order. The white tick marks the prompt you're reading. Open the outline to fold the replies away and browse the prompts together, even those too far back for the chat to have loaded.
 
-- **Rest the pointer on the ticks** for a numbered list of the prompts, with up to two lines of each.
-- **Click a prompt** to put it at the bottom of the chat, with what came before it above.
-- **A dot marks each compaction** and each retry that rebuilds context, in its place among the ticks.
-- **A hollow tick marks a prompt from another chat,** matching its outlined bubble. In the list it stays numbered, with `From` and that chat's chip above the preview.
-- **Follow updates, answered questions and proposal replies don't appear in the outline.**
-- **It has every prompt, however long the chat,** including those too far back for the app to have loaded.
+- **With a pointer**, rest on the ticks at the top right. Move along them to skim. Click a tick, a prompt or its number to jump. Move into empty space or press Escape to return to where you were reading.
+- **On a touchscreen**, drag along the ticks and lift to jump. Or tap the ticks, scroll through the prompts and tap one. Tap empty space to go back.
+- **To go further**, hold down near either end of the ticks. Move back inside to step through the prompts one at a time.
+- **A jump puts the prompt at the bottom** so you can see what led up to it. To see the latest reply instead, drag a finger past the lower end of the ticks until the down arrow fills, then lift. You can also use **Jump to latest** at the bottom left of the chat.
 
-![The outline's list, open over its ticks](../../../spec/screens/outline-list.png)
+![The conversation folded to show numbered prompts beside the ticks](../../../spec/screens/outline-list.png)
 
-A chat scrolled away from its end also shows a button at its bottom left, which scrolls back down to the end.
+A hollow tick marks a prompt from another chat. Its bubble shows the sending chat. A dot marks a compaction or a retry that rebuilds context. Follow updates, answered questions and proposal replies stay out of the outline.
 
 ## Finding text
 

@@ -17,6 +17,7 @@ pub use goals::Headings;
 mod heard;
 mod model;
 mod outline;
+pub use outline::{OutlineClick, OutlineFeedback};
 mod passages;
 mod pending;
 mod pictures;
