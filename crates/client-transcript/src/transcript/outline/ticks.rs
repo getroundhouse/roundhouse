@@ -31,6 +31,8 @@ const OUTLINED_TICK_HEIGHT: Pixels = px(4.0);
 const DOT: Pixels = px(4.0);
 const FADED: f32 = 0.35;
 const RIGHT: Pixels = px(8.0);
+/// Keep the centre of each tick clear of Copy, which reaches to 16 px from the pane edge.
+const POINTER_WIDTH: Pixels = px(14.0);
 
 /// A frame reads them once, so the ticks and the list agree, and copies them only when the log's have changed.
 #[derive(Default)]
@@ -155,20 +157,22 @@ impl Transcript {
         let rail = ticks(lines.clone(), if open { pos.focus } else { at }, pos, touch, jumps.clone(), cx);
         let folded =
             (open || amount > 0.0).then(|| list::draw(lines, jumps, line_text, self.list.clone(), amount, open));
+        let rail = div()
+            .absolute()
+            .when(touch, |d| d.top_0().bottom_0().right_0().flex().flex_col().justify_center())
+            .when(!touch, |d| d.top(top).right(RIGHT))
+            .child(rail);
+        // Copy reaches past a prompt's corner into the ticks. Give it the pointer while reading.
+        let (behind, above) = if touch || open { (None, Some(rail)) } else { (Some(rail), None) };
         around
             .child(input::wheel(hover))
+            .children(behind)
             // Keep laying out the transcript, but skip painting it (including its moving marks) once folded.
             .child(
                 pane.child(div().size_full().opacity(1.0 - amount).when(amount >= 1.0, Styled::invisible).child(chat)),
             )
             .children(folded)
-            .child(
-                div()
-                    .absolute()
-                    .when(touch, |d| d.top_0().bottom_0().right_0().flex().flex_col().justify_center())
-                    .when(!touch, |d| d.top(top).right(RIGHT))
-                    .child(rail),
-            )
+            .children(above)
             .children(pos.pull.map(|pull| input::latest(pull, pos.latest, window, cx)))
     }
 }
@@ -192,7 +196,7 @@ fn ticks(lines: Rc<[Line]>, at: usize, pos: Position, touch: bool, jumps: Jumps,
         .flex()
         .flex_col()
         .justify_center()
-        .w(if touch { px(44.0) } else { px(20.0) })
+        .w(if touch { px(44.0) } else { POINTER_WIDTH })
         .h(pos.pitch * small(pos.slots()).max(FEWEST_TICKS_TALL))
         .block_mouse_except_scroll()
         .cursor_pointer()
@@ -254,7 +258,7 @@ fn tick(line: &Line, prompts: usize, look: Tick, pitch: Pixels, open: bool, touc
         .items_center()
         .justify_end()
         .when(touch, |d| d.pr(RIGHT))
-        .child(mark.rounded_full().when(look == Tick::Faded, |d| d.opacity(FADED)))
+        .child(mark.flex_none().rounded_full().when(look == Tick::Faded, |d| d.opacity(FADED)))
         .test_support()
         .into_any_element()
 }

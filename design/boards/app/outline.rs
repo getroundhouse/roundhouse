@@ -16,7 +16,7 @@ pub fn outline() -> Board {
         ]),
         section("Prompts from another chat").id("from-chat").of([
             says("Your prompts have solid ticks. A hollow tick marks a prompt from another chat, with its sender above the preview. A dot marks a compaction or a retry that rebuilds context. Follow updates, agent switches, proposal responses and question replies stay out."),
-            across().gap(Space::Large).of([scene("outline-sender"),scene("outline-compactions-list")]),
+            across().gap(Space::Large).of([scene("outline-sender"), scene("outline-compactions-list")]),
         ]),
     ])
 }

@@ -32,6 +32,10 @@ fn the_wheel_over_the_ticks_scrolls_the_chat_and_the_lit_tick_follows(cx: &mut T
     assert_eq!(scrolled_to(&ui), 0, "the chat scrolls to its start");
     assert!(selected(&mut ui, row_id("outline-tick", first)), "and the first prompt is lit");
     assert!(!selected(&mut ui, row_id("outline-tick", second)));
+
+    ui.click(row_id("outline-tick", second));
+    ui.bring_the_next_frame();
+    super::jumps::assert_at_the_bottom(&mut ui, second, "clicking a tick while the scrollbar shows");
 }
 
 /// A trackpad's wheel doesn't move the pointer, so a pointer on the ticks rests there as long as it turns.

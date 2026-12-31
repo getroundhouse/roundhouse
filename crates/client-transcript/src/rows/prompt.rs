@@ -148,7 +148,8 @@ fn said_out_loud(text: AnyElement, window: &Window, cx: &App) -> impl IntoElemen
 /// pointer, so the half past the row's edge is usable too.
 fn copy_button(key: &ItemKey, text: &str, window: &Window, cx: &App) -> Option<impl IntoElement> {
     let (id, text) = (key.element("copy-prompt"), text.to_string());
-    let copy = look::copy_button_shown_while_over(GROUP, id, text, "Copy prompt", window, cx)?;
+    let copy =
+        look::copy_button_shown_while_over(GROUP, id, text, "Copy prompt", window, cx)?.block_mouse_except_scroll();
     let half = look::ControlSize::Small.height(window) / 2.0;
     Some(div().absolute().right(-half).bottom(look::Space::XSmall).h_0().flex().items_center().child(copy))
 }

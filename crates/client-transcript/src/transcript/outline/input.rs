@@ -100,8 +100,9 @@ fn mouse(hit: Hitbox, jumps: Jumps, lines: Rc<[Line]>, window: &mut Window) {
         }
     });
     let hover = jumps.hover.clone();
+    // A press on a tick belongs to it even while the scrollbar shows over the same edge.
     window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-        if !phase.bubble() || event.button != MouseButton::Left || !hit.is_hovered(window) {
+        if !phase.capture() || event.button != MouseButton::Left || !hit.is_hovered(window) {
             return;
         }
         hover.update(cx, |h, cx| h.begin(event.position.y - h.rail.center().y, false, cx));
