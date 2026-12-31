@@ -1,21 +1,20 @@
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle, SharedString,
+    AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
 };
 use look::{ControlSize, Corner, InRegion as _, Lined as _, Region, Shaped as _, Space, Type, Typeset as _};
 
-/// Keep the label in view as the prompts scroll. `held` says why nothing is sent from the queue by itself, which needs
-/// the whole width.
+/// Keep the label, which says the `count`, in view as the prompts scroll. `held` says why nothing is sent from the
+/// queue by itself, which needs the whole width.
 pub fn queued_prompts(
-    prompts: impl IntoIterator<IntoIter: ExactSizeIterator, Item = AnyElement>,
+    count: usize,
+    prompts: impl IntoIterator<Item = AnyElement>,
     held: Option<SharedString>,
     scroll: &ScrollHandle,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
-    let prompts = prompts.into_iter();
-    let count = prompts.len();
     let rows = div()
         .id("queue-rows")
         .test_support()
@@ -40,10 +39,14 @@ pub fn queued_prompts(
     queue.child(heading).child(rows.px(Space::XSmall).pb(Space::XSmall)).into_any_element()
 }
 
+pub fn queued_prompt_height(window: &Window) -> Pixels {
+    ControlSize::Small.height(window) + Space::Small.size()
+}
+
 pub fn queued_prompt_row(window: &Window) -> Div {
     h_flex()
         .w_full()
-        .h(ControlSize::Small.height(window) + Space::Small.size())
+        .h(queued_prompt_height(window))
         .gap(Space::Small)
         .px(Space::Small)
         .py(Space::XSmall)

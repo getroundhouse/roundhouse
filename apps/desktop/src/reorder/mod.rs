@@ -8,5 +8,5 @@ mod places;
 #[cfg(any(test, feature = "testing"))]
 pub(crate) use hold::HOLDS_FOR;
 pub(crate) use hold::{Hold, hears_the_pointer, hold_while_open, keep_held};
-pub(crate) use list::{Drawn, list};
+pub(crate) use list::{Drawn, rows};
 pub(crate) use places::{Arrangement, Places};

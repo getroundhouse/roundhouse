@@ -156,7 +156,7 @@ impl Sample<'_> {
             row.justify_between().child(model.queued(self.window, self.cx))
         });
         let rows = [first, second, third].map(IntoElement::into_any_element);
-        crate::queued_prompts(rows, None, &gpui_kit::ScrollHandle::new(), self.window, self.cx)
+        crate::queued_prompts(rows.len(), rows, None, &gpui_kit::ScrollHandle::new(), self.window, self.cx)
     }
 }
 

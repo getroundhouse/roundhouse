@@ -65,8 +65,8 @@ pub use approval::Approval;
 pub use command::{CommandHandle, use_command};
 pub use composer::{Composer, PromptLayout};
 pub use composer_tray::{
-    StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, queued_edit_buttons, queued_prompt_row, queued_prompts,
-    steps_tray,
+    StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, queued_edit_buttons, queued_prompt_height, queued_prompt_row,
+    queued_prompts, steps_tray,
 };
 pub use live_chips::{Destination, LinkedProposal, LiveChip};
 pub use message_editor::{MessageEditor, MessageOptions};

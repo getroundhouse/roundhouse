@@ -6,8 +6,8 @@ use client_ui::sidebar::{Folds, HEADING_SIZE, ROW_SIZE, title_inset};
 use fold::{Drawn, Laid};
 use gpui_kit::component::{Icon, IconNamed, v_flex};
 use gpui_kit::{
-    AnyElement, App, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels, Styled,
-    TestSupportExt as _, Window, div, px,
+    AnyElement, App, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels,
+    StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, LineText, Lined as _, Typeset as _};
 use protocol::client::chat_lists::WorkspaceRow;
@@ -308,15 +308,15 @@ pub(crate) fn render(
         };
         div().flex_none().px(LIST_PAD).pt(LIST_PAD).child(content)
     });
-    let list =
-        reorder::list(cx.entity(), "workspaces", &app.sidebar_scroll, places, end, move |app, in_sight, window, cx| {
-            let line_text = LineText::new(window, cx);
-            let drawn = |&ix: &usize| match ix.checked_sub(first_line) {
-                Some(at) => line(app, lines[at], &targets, &line_text, window, cx),
-                None => drag::surface(cx),
-            };
-            in_sight.iter().map(drawn).collect()
-        });
+    let rows = reorder::rows(cx.entity(), places, end, move |app, in_sight, window, cx| {
+        let line_text = LineText::new(window, cx);
+        let drawn = |&ix: &usize| match ix.checked_sub(first_line) {
+            Some(at) => line(app, lines[at], &targets, &line_text, window, cx),
+            None => drag::surface(cx),
+        };
+        in_sight.iter().map(drawn).collect()
+    });
+    let list = div().id("workspaces").overflow_y_scroll().track_scroll(&app.sidebar_scroll).child(rows);
     v_flex()
         .size_full()
         .bg(background)

@@ -1,3 +1,6 @@
+use std::ops::Range;
+use std::rc::Rc;
+
 use client_core::chat_waits;
 use client_transcript::Transcript;
 use client_ui::LiveChip;
@@ -5,16 +8,16 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString,
+    AnyElement, Context, Div, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, div, px,
 };
 use look::{IconSizing as _, Typeset as _};
 use protocol::client::chat_controls::Sending;
 use protocol::client::prompts::PromptRefusal;
 use protocol::client::queue::QueueRow;
-use protocol::model::QueuedCompaction;
 use protocol::prompt::PromptFrom;
 
+use crate::reorder::{self, Drawn};
 use crate::workspace_pane::{PaneEvent, WorkspacePane};
 
 /// Room for a file's usual name, so a long one doesn't crowd out the prompt's text.
@@ -41,28 +44,49 @@ impl WorkspacePane {
             let sent = transcript.log().sent_prompts();
             pending.retain(|row| !sent.iter().any(|prompt| prompt.id == row.client_msg_id));
         }
-        let queued = self.queued();
-        let lasting = transcript.is_some_and(Transcript::wait_lasts);
-        if queued.is_empty() && pending.is_empty() {
+        let queued = self.queued().len();
+        let count = queued + pending.len();
+        if count == 0 {
             return None;
         }
-        let editing = self.queue_edit.as_ref().filter(|edit| edit.chat_id == chat.id);
-        let mut rows = Vec::with_capacity(queued.len() + pending.len());
-        for prompt in queued {
-            if let Some(edit) = editing.filter(|edit| edit.was.client_msg_id == prompt.client_msg_id) {
-                let label = self.queue_label(prompt, window, cx);
-                if edit.field.focused(window, cx) || edit.field.dictation.read(cx).is_dictating() {
-                    self.queue_scroll.scroll_to_item(rows.len());
-                }
-                rows.push(self.editing_row(edit, label, window, cx));
-            } else {
-                rows.push(self.queued_row(prompt, Row::Queued, window, cx));
+        let lasting = transcript.is_some_and(Transcript::wait_lasts);
+        let pending: Rc<[QueueRow]> = pending.into();
+        let editing = self.queue_edit.as_ref().filter(|edit| edit.chat_id == chat.id).and_then(|edit| {
+            let at = self.queued().iter().position(|prompt| prompt.client_msg_id == edit.was.client_msg_id)?;
+            Some((at, edit))
+        });
+        let rows = if let Some((at, edit)) = editing {
+            if edit.field.focused(window, cx) || edit.field.dictation.read(cx).is_dictating() {
+                self.queue_scroll.scroll_to_item(1);
             }
-        }
-        rows.extend(pending.iter().map(|prompt| self.queued_row(prompt, Row::Pending, window, cx)));
+            let label = self.queue_label(&self.queued()[at], window, cx);
+            vec![
+                Self::queue_rows(0..at, pending.clone(), window, cx),
+                self.editing_row(edit, label, window, cx),
+                Self::queue_rows(at + 1..count, pending, window, cx),
+            ]
+        } else {
+            vec![Self::queue_rows(0..count, pending, window, cx)]
+        };
         let agent = self.agent().map_or_else(|| "the agent".to_string(), |agent| agent.name);
         let held = queue.and_then(|queue| chat_waits::of_queue(chat, queue, &agent, lasting)).map(SharedString::from);
-        Some(client_ui::queued_prompts(rows, held, &self.queue_scroll, window, cx))
+        Some(client_ui::queued_prompts(count, rows, held, &self.queue_scroll, window, cx))
+    }
+
+    /// Builds only those in sight, counting on from what the hub has into what's `pending`.
+    fn queue_rows(range: Range<usize>, pending: Rc<[QueueRow]>, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let height = client_ui::queued_prompt_height(window);
+        let drawn = (0..range.len()).map(|at| Drawn { top: height * at, height, above: false }).collect();
+        let first = range.start;
+        reorder::rows(cx.entity(), drawn, height * range.len(), move |pane, in_sight, window, cx| {
+            let queued = pane.queued();
+            let row = |&at: &usize| match queued.get(first + at) {
+                Some(prompt) => pane.queued_row(prompt, Row::Queued, window, cx),
+                None => pane.queued_row(&pending[first + at - queued.len()], Row::Pending, window, cx),
+            };
+            in_sight.iter().map(row).collect()
+        })
+        .into_any_element()
     }
 
     /// A pending prompt is faint and keeps its row once the hub has it. The person can edit prompts
@@ -124,22 +148,21 @@ impl WorkspacePane {
         )
     }
 
-    fn queued_content(
-        &self,
-        prompt: &QueueRow,
-        text: Hsla,
-        muted: Hsla,
-        window: &Window,
-        cx: &Context<Self>,
-    ) -> AnyElement {
+    fn queued_content(&self, prompt: &QueueRow, text: Hsla, muted: Hsla, window: &Window, cx: &Context<Self>) -> Div {
+        let content =
+            h_flex().flex_1().min_w_0().gap(look::Space::Small).items_center().typeset(look::Type::Body, window);
+        let said = |text, line: SharedString| div().min_w_0().truncate().text_color(text).child(line);
+        let line = (!prompt.preview.is_empty()).then(|| said(text, prompt.preview.clone().into()));
         match &prompt.from {
+            // Says who it's from as its bubble in the chat will once it's sent, and the chip gives way to a long title.
             PromptFrom::Chat { chat } if let Some(chip) = LiveChip::of_chat(self.shown.all(), chat) => {
                 let id = ElementId::Name(format!("queued-link/{}", prompt.client_msg_id).into());
                 let pane = cx.weak_entity();
                 let chip = chip.chip(id, move |target, cx| {
                     let _ = pane.update(cx, |_, cx| cx.emit(PaneEvent::GoTo(target)));
                 });
-                sent_line(prompt, chip.gives_way(), text, muted, window).into_any_element()
+                let from = div().flex_none().text_color(muted).child("From");
+                content.child(from).child(chip.gives_way()).children(line).children(carried(prompt, muted, window))
             }
             // The hub sends answers and a follow's news at once, so none of them waits here.
             PromptFrom::Person
@@ -149,8 +172,15 @@ impl WorkspacePane {
             | PromptFrom::Follow { .. }
             | PromptFrom::Chat { .. }
             | PromptFrom::Unknown => match &prompt.compaction {
-                Some(compaction) => compaction_line(compaction, text, muted, window).into_any_element(),
-                None => queued_line(prompt, text, muted, window).into_any_element(),
+                Some(compaction) => {
+                    let icon = Icon::new(client_transcript::COMPACTION_ICON).sized(look::IconSize::Regular, window);
+                    let keeping = compaction.keeping.as_ref();
+                    content
+                        .child(icon.flex_none().text_color(muted))
+                        .child(div().flex_none().text_color(text).child("Compact"))
+                        .children(keeping.map(|kept| said(muted, format!("\u{201C}{kept}\u{201D}").into())))
+                }
+                None => content.children(line).children(carried(prompt, muted, window)),
             },
         }
     }
@@ -207,56 +237,6 @@ fn queued_buttons(
         .overflow_hidden()
         .group_hover(group, |s| s.relative().w_auto())
         .child(buttons)
-}
-
-/// Has the mark the chat's compaction rule has.
-fn compaction_line(compaction: &QueuedCompaction, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
-    let keeping = compaction.keeping.as_ref().map(|keeping| format!("\u{201C}{keeping}\u{201D}"));
-    h_flex()
-        .flex_1()
-        .min_w_0()
-        .gap(look::Space::Small)
-        .items_center()
-        .typeset(look::Type::Body, window)
-        .child(
-            Icon::new(client_transcript::COMPACTION_ICON)
-                .sized(look::IconSize::Regular, window)
-                .flex_none()
-                .text_color(muted),
-        )
-        .child(div().flex_none().text_color(text).child("Compact"))
-        .children(keeping.map(|keeping| div().min_w_0().truncate().text_color(muted).child(keeping)))
-}
-
-/// Says a prompt another chat's agent wrote as its bubble in the chat will once it's sent: From, that chat's `chip`,
-/// which gives way to a long title as in the bubble, then its line. One whose chat this client doesn't hold is said as
-/// the person's.
-fn sent_line(prompt: &QueueRow, chip: look::Chip, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
-    let line = prompt.preview.clone();
-    h_flex()
-        .flex_1()
-        .min_w_0()
-        .gap(look::Space::Small)
-        .items_center()
-        .typeset(look::Type::Body, window)
-        .child(div().flex_none().text_color(muted).child("From"))
-        .child(chip)
-        .when(!line.is_empty(), |row| row.child(div().min_w_0().text_color(text).truncate().child(line)))
-        .children(carried(prompt, muted, window))
-}
-
-/// Edit shows all of it. A prompt of only files has no line.
-fn queued_line(prompt: &QueueRow, text: Hsla, muted: Hsla, window: &Window) -> impl IntoElement {
-    let line = prompt.preview.clone();
-    h_flex()
-        .flex_1()
-        .min_w_0()
-        .gap(look::Space::Small)
-        .items_center()
-        .when(!line.is_empty(), |row| {
-            row.child(div().min_w_0().typeset(look::Type::Body, window).text_color(text).truncate().child(line))
-        })
-        .children(carried(prompt, muted, window))
 }
 
 /// Keep a file-only prompt identifiable even in a narrow queue.
