@@ -47,7 +47,7 @@ pub(crate) use order::{
     worked_in,
 };
 pub(crate) use projects::{project_row, two_projects_hub, with_a_chat};
-pub(crate) use prompts::{ask_in_chat, call_in_chat, finished_reply, queued_prompt};
+pub(crate) use prompts::{ask_in_chat, call_in_chat, finished_reply, last_event, queued_prompt, wait_for_turn_idle};
 pub(crate) use proposing::{a_proposal, proposing};
 pub(crate) use quitting::quits;
 #[cfg(target_os = "macos")]
