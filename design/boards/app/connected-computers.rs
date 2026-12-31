@@ -128,28 +128,24 @@ fn example(id: &'static str, size: u16, review: CommandReview) -> Part {
     stack().id(id).width(size).fill(Color::pane()).ink(Color::text()).pad(Space::Large).of([reuse(id, approve(review))])
 }
 
-fn command_details() -> Part {
+fn review_command() -> Part {
     section("Review a command").id("details").of([
-        says("Deny refuses the request. Run once approves just this command. Allow all in this chat runs it and lets the agent run any command on Mac mini until you revoke access or close the chat."),
-        across().align(Align::Start).gap(Space::XLarge).of([
-            part("All three answers").of([example("request-card", 704, CommandReview::Standard)]),
-            part("With command details open").of([example("info", 704, CommandReview::Details)]),
-        ]),
-        says("The info button shows why the agent asked, which hub sent the request and what chat access covers. The buttons stay in the same order."),
+        says("Show the agent’s reason above the command so you can compare the two before answering. The line below says where the command runs and who receives the output."),
+        example("request-card", 704, CommandReview::Standard),
+        says("Deny refuses the request. Run once approves just this command. Allow all in this chat runs it and lets the agent run any command on Mac mini until you revoke access or close the chat. Hover over the button to see what it allows."),
     ])
 }
 
 fn cards(_: Combination, _: Width) -> Part {
     across().id("mobile-cards").align(Align::Start).gap(Space::XLarge).of([
         part("Review a command").of([example("request-card", 402, CommandReview::Standard)]),
-        part("Command details").of([example("more", 402, CommandReview::Details)]),
         part("Longer command on a narrower phone").of([example("long", 375, CommandReview::LongCommand)]),
     ])
 }
 
 fn small_cards() -> Part {
     section("Review on a phone").id("narrow").of([
-        says("Allow all is the shorter label for Allow all in this chat. The command wraps so you can read it in full."),
+        says("Allow all in chat keeps the scope clear on a phone. On a narrow phone the two approval buttons move together to a second line. The command wraps so you can read it in full."),
         each([Combination::PHONE]).down([Width::Compact]).draws(cards),
     ])
 }
@@ -237,7 +233,7 @@ pub fn connected_computers() -> Board {
         destination(),
         in_context(),
         two_views(),
-        command_details(),
+        review_command(),
         small_cards(),
         managing(),
         outcomes(),

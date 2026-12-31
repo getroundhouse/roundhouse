@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 use desktop::computer_access;
+use gpui_kit::test::ElementSnapshot;
 use gpui_kit::{ElementId, ScrollDelta, TestAppContext, point, px};
 use process::testing::WholeEnvironment;
 use protocol::capability::approvals::Asks;
@@ -257,7 +258,7 @@ fn letting_one_hub_use_this_computer_gives_no_other_hub_any_access(cx: &mut Test
 }
 
 #[gpui_kit::test]
-fn another_client_can_review_the_details_and_approve_the_command(cx: &mut TestAppContext, other: &mut TestAppContext) {
+fn another_client_sees_the_reason_before_approving_the_command(cx: &mut TestAppContext, other: &mut TestAppContext) {
     let desk = Desk::new(cx);
     let (hub, mut receiver) = scripted_workspace(cx);
     allow_the_hub(&mut receiver);
@@ -269,13 +270,8 @@ fn another_client_can_review_the_details_and_approve_the_command(cx: &mut TestAp
     ui.wait("the chat", |ui| ui.transcript().is_some());
     ui.activate_chat(&receiver.active_chat());
     assert_eq!(asked(&mut ui), seq);
-    let height =
-        |ui: &mut Ui<'_>| ui.bounds(button("run", seq)).origin.y - ui.bounds(button("request-info", seq)).origin.y;
-    let closed = height(&mut ui);
-
-    ui.click(button("request-info", seq));
-
-    ui.wait("the details", |ui| height(ui) > closed);
+    assert!(ui.labelled("To check it works").iter().any(ElementSnapshot::visible));
+    assert!(ui.labelled("Command details").is_empty());
     ui.click(button("run", seq));
     receiver.wait_for_the_turn();
 

@@ -38,7 +38,6 @@ impl Computer {
 #[derive(Clone, Copy)]
 pub enum CommandReview {
     Standard,
-    Details,
     LongCommand,
 }
 
@@ -49,36 +48,29 @@ pub enum RequestView {
     Remote,
 }
 
-fn context(details: bool) -> Context {
-    Context {
-        key: 0,
-        agent: "Claude".into(),
-        reason: "Claude wants to check the Xcode version.".into(),
-        hub: "Mac Studio".into(),
-        prompt_from: None,
-        details,
-        answering: false,
-        press: Rc::new(|_, _| {}),
-    }
-}
-
 pub fn computer_request(computer: Computer, view: RequestView, review: CommandReview) -> Undecided {
     Undecided::new(move |window, cx| {
-        let command = match review {
-            CommandReview::LongCommand => {
-                "xcodebuild -project SignalBox.xcodeproj -scheme SignalBox -configuration Debug -showBuildSettings"
-            }
-            CommandReview::Standard | CommandReview::Details => VERSION,
+        let (command, reason) = match review {
+            CommandReview::Standard => (VERSION, "I want to compare this Mac’s Xcode version with the workspace’s."),
+            CommandReview::LongCommand => (
+                "xcodebuild -project SignalBox.xcodeproj -scheme SignalBox -configuration Debug -showBuildSettings",
+                "I want to check which SDK the Debug build uses on this Mac.",
+            ),
         };
-        let context = context(matches!(review, CommandReview::Details));
         let name = computer.name().into();
         let on = match view {
             RequestView::Local => Destination::Here(name),
             RequestView::Remote => Destination::Remote(name),
         };
-        CommandRequest { context, on, command: command.into_any_element(), folder: "/Users/ada".into() }
-            .draw(window, cx)
-            .into_any_element()
+        CommandRequest {
+            context: Context { key: 0, agent: "Claude".into(), answering: false, on_answer: Rc::new(|_, _| {}) },
+            on,
+            reason: Some(reason.into()),
+            command: command.into_any_element(),
+            folder: "/Users/ada".into(),
+        }
+        .draw(window, cx)
+        .into_any_element()
     })
 }
 
