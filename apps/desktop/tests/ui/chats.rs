@@ -100,7 +100,7 @@ fn open_two(hub: &TestHub, ui: &mut Ui<'_>, list_first: bool) {
     } else {
         let list = hub.wire().hold_seven_requests("Chats.list");
         crate::catching_up::connect_again(ui);
-        ui.wait("the tabs to be held back", |_| list.held() == 1);
+        ui.wait("the app to reconnect with tabs held back", |ui| ui.view().is_connected() && list.held() == 1);
         ui.press_at_once(&["secondary-t", "secondary-t"]);
         ui.wait("the last chat, ready before its tab", |ui| {
             asked.count(CREATE) == creates + 2 && ui.active_chat() == newest().id && ui.on("send")
