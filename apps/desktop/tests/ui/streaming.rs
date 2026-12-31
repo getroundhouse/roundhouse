@@ -5,13 +5,13 @@ use std::time::Duration;
 use client_core::transcript_log::Drawn;
 use gpui_kit::{AppContext as _, Modifiers, MouseMoveEvent, TestAppContext, point, px};
 use protocol::client::chat_controls::ChatStatus;
-use protocol::event::{AgentRunState, ContentBlock, EventBody, TurnOutcome};
+use protocol::event::{ContentBlock, EventBody, TurnOutcome};
 use protocol::model::{ChatId, MessageId, Seq};
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
 use test_hub::events::{replied, text, turn_ending_with, user_prompt};
 use test_hub::{AgentTurn, SUBMIT, TestHub, Turn};
 
-use crate::support::{Ui, one_chat, open_on_the_chat, scripted_workspace, wait_until};
+use crate::support::{Ui, last_event, one_chat, open_on_the_chat, scripted_workspace, wait_for_turn_idle, wait_until};
 
 fn stream_chunks(turn: &AgentTurn, msg_id: &MessageId, chunks: impl IntoIterator<Item = String>) -> String {
     turn.stream_block_start(msg_id, 0, BlockKind::Text, None);
@@ -227,22 +227,16 @@ fn a_reply_recorded_while_a_frame_is_drawn_stays_at_the_end_for_that_frame(cx: &
 
 /// Waits for the whole turn without letting the app run. Returns the row with the last of the turn.
 fn wait_for_the_whole_turn(hub: &TestHub, ui: &Ui, chat: &ChatId) -> usize {
-    wait_until("the agent to say it's idle, after the turn's end", || {
-        hub.controls(chat).activity.status == ChatStatus::Idle
-            && matches!(
-                hub.events_from(chat, Seq::default()).last().map(|e| &e.body),
-                Some(EventBody::AgentState { state: AgentRunState::Idle })
-            )
-    });
+    wait_for_turn_idle(hub, chat);
     // Idle is a diagnostic. Wait for its save and the preceding reply without drawing another frame.
+    let newest = last_event(hub, chat);
     let events = hub.events_from(chat, Seq::default());
-    let newest = events.last().unwrap();
     let reply = events.iter().rfind(|e| matches!(e.body, EventBody::Assistant { .. })).unwrap();
     let transcript = ui.transcript().unwrap();
     wait_until("the turn to reach the app", || {
         ui.cx.read_entity(&transcript, |t, _| t.has_saved(reply.seq, newest.seq))
     });
-    ui.row_of(newest)
+    ui.row_of(&newest)
 }
 
 fn says(body: &EventBody, text: &str) -> bool {

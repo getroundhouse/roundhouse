@@ -3,15 +3,15 @@
 use client_transcript::Transcript;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Bounds, Entity, Pixels, TestAppContext};
-use protocol::event::{AgentRunState, ContentBlock, EventBody};
-use protocol::model::{ChatId, MessageId, Seq};
+use protocol::event::{ContentBlock, EventBody};
+use protocol::model::{ChatId, MessageId};
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
 use test_hub::{TestHub, Turn};
 
 use super::super::wait_for_the_list_to_settle;
 use super::kinds::thought;
 use super::{LAST, click, copy, everything, on_the_end_of_the_chat, on_the_reply_saying, shift_click, tail};
-use crate::support::{Ui, open_on_the_chat, wait_until};
+use crate::support::{Ui, last_event, open_on_the_chat, wait_for_turn_idle};
 
 /// One chat, in two steps: a reply being written, and then a prompt sent while the agent thinks, which waits at the
 /// end of the chat until the agent takes it.
@@ -166,19 +166,8 @@ fn queue_thought_then_sidings(hub: &TestHub) -> test_hub::AgentGate {
     thought_done
 }
 
-fn wait_for_turn_idle(hub: &TestHub, chat: &ChatId) {
-    wait_until("the agent to say it's idle, after the turn's end", || {
-        hub.controls(chat).activity.status == protocol::client::chat_controls::ChatStatus::Idle
-            && matches!(
-                hub.events_from(chat, Seq::default()).last().map(|e| &e.body),
-                Some(EventBody::AgentState { state: AgentRunState::Idle })
-            )
-    });
-}
-
 fn settled_on(ui: &mut Ui<'_>, hub: &TestHub, chat: &ChatId) -> Bounds<Pixels> {
-    let newest = hub.events_from(chat, Seq::default()).pop().unwrap();
-    let last = ui.row_of(&newest);
+    let last = ui.row_of(&last_event(hub, chat));
     wait_for_the_list_to_settle(ui, last);
     ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap()
 }

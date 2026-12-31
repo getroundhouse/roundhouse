@@ -2,13 +2,15 @@
 
 use protocol::capability::approvals::Asks;
 use protocol::client::ApiError;
+use protocol::client::chat_controls::ChatStatus;
+use protocol::event::{AgentRunState, ChatEvent, EventBody};
 use protocol::model::{ChatId, ClientMessageId, PromptLine, QueuedPrompt, Seq};
 use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::Value;
 use test_hub::events::{mcp, mcp_said};
 use test_hub::{AgentTurn, TestHub};
 
-use super::Ui;
+use super::{Ui, wait_until};
 
 impl Ui<'_> {
     /// The preview folds whitespace, so check the saved text at the revision the queue shows.
@@ -66,4 +68,17 @@ pub(crate) async fn call_in_chat(turn: &AgentTurn, tool: &str, args: Value) -> R
     let text = result.as_ref().map_or_else(|error| error.message.clone(), Value::to_string);
     turn.event(mcp_said(&id, &text, result.is_err()));
     result
+}
+
+/// The last event other than a title check. The hub saves a check whenever it finishes, even after the turn is over.
+pub(crate) fn last_event(hub: &TestHub, chat: &ChatId) -> ChatEvent {
+    let events = hub.events_from(chat, Seq::default());
+    events.into_iter().rfind(|event| !matches!(event.body, EventBody::ChatTitleChecked(_))).unwrap()
+}
+
+pub(crate) fn wait_for_turn_idle(hub: &TestHub, chat: &ChatId) {
+    wait_until("the agent to say it's idle, after the turn's end", || {
+        hub.controls(chat).activity.status == ChatStatus::Idle
+            && matches!(last_event(hub, chat).body, EventBody::AgentState { state: AgentRunState::Idle })
+    });
 }
