@@ -67,7 +67,7 @@ fn a_workspace_link_opens_its_chat_and_a_chat_link_picks_the_named_tab(cx: &mut 
         let chip = gpui_kit::SharedString::from(format!("chip/{link}/0"));
         ui.wait("the link", |ui| ui.has(chip.clone()));
         ui.click(chip);
-        ui.wait("the destination chat", |ui| ui.active_chat() == expected);
+        ui.wait("the destination chat", |ui| ui.transcript().is_some() && ui.active_chat() == expected);
         assert_eq!(ui.cx.opened_url(), None);
     }
 }

@@ -45,6 +45,7 @@ fn a_recording_is_kept_whole_with_what_it_was_heard_with_and_what_was_written(cx
     let source = ui.source().clone();
     let engine = ready_with(&mut ui, FakeEngine::new(SCRIPT));
     choose(&mut ui);
+    ui.wait_for_editable_draft();
     ui.input("Ask WombatService to ");
 
     ui.click("dictate");
