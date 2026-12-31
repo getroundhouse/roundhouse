@@ -94,7 +94,7 @@ pub(super) struct Service {
     #[cfg(test)]
     pub(super) hold_reply: Option<Arc<tokio::sync::Notify>>,
     github: Arc<OnceLock<GithubCredentials>>,
-    stop: Arc<Shutdown>,
+    pub(super) stop: Arc<Shutdown>,
 }
 
 impl Control for Service {
@@ -239,13 +239,14 @@ async fn serve(
     }
     session.end(rpc.closed().await);
     drop(metrics);
+    owner.state.tools.catalog.send_replace(None);
     owner.connected.send_replace(None);
     Ok(if stopping { ControlFlow::Break(()) } else { ControlFlow::Continue(()) })
 }
 
 fn link_on(hub: rrpc::Client, stop: &Arc<Shutdown>) -> HubLinkV8 {
     let shutdown = stop.clone();
-    let link = HubLinkV8::new(hub, move || !shutdown.requested() && shutdown.wire.close_reason().is_none());
+    let link = HubLinkV8::new(hub, move || shutdown.connected());
     #[cfg(any(test, feature = "testing"))]
     let link = link.dialed_with(stop.clone());
     link

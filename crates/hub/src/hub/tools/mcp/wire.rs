@@ -1,12 +1,16 @@
+use std::sync::LazyLock;
+
 use protocol::mcp::{Answer, Headers, Reply, Request, Server, task_in};
 use protocol::worker::TOOLS_SERVER;
+use protocol::worker::catalog::{ToolCatalog, fingerprint};
 use serde_json::{Map, Value, json};
 
 use super::roundhouse::Tool;
 use super::{Caller, Code, RpcError, instructions, pull_request, pull_requests, review, roundhouse, wait};
+use crate::hub::Hub;
 
 pub(in crate::hub) async fn answer(
-    hub: &std::sync::Arc<crate::hub::Hub>,
+    hub: &std::sync::Arc<Hub>,
     chat: crate::hub::ChatKey,
     from: crate::scheduling::RunCaller,
     request: protocol::worker::ForwardMcp,
@@ -25,6 +29,7 @@ pub(super) async fn serve(
     body: &[u8],
     question_run: Option<protocol::model::RunId>,
 ) -> Reply {
+    // Goes when the hub stops accepting Worker 8. Its first builds launched Codex on MCP 2025.
     let Request { id, method, mut params, legacy } = match Request::read(headers, body) {
         Ok(request) => request,
         Err(reply) => return *reply,
@@ -90,8 +95,36 @@ async fn request(
     }
 }
 
+#[cfg(any(test, feature = "testing"))]
+static OMIT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+#[cfg(any(test, feature = "testing"))]
+impl Hub {
+    /// Called once by the test daemon before it starts serving, to emulate a previous release.
+    pub fn omit_tool_before_start(name: String) {
+        let _ = OMIT.set(name);
+    }
+}
+
 fn definitions(legacy: bool, can_ask: bool) -> Vec<Value> {
-    roundhouse::listed(if legacy { pull_request::definition() } else { pull_requests::definition() }, can_ask)
+    let tools =
+        roundhouse::listed(if legacy { pull_request::definition() } else { pull_requests::definition() }, can_ask);
+    #[cfg(any(test, feature = "testing"))]
+    if let Some(omit) = OMIT.get() {
+        return tools.into_iter().filter(|tool| tool["name"] != omit.as_str()).collect();
+    }
+    tools
+}
+
+static CATALOG: LazyLock<ToolCatalog> = LazyLock::new(|| {
+    let list = |questions| fingerprint(&Value::Array(definitions(false, questions)));
+    ToolCatalog { tools: list(false), with_questions: list(true) }
+});
+
+impl Hub {
+    pub(crate) fn tool_catalog() -> ToolCatalog {
+        *CATALOG
+    }
 }
 
 fn named(name: Option<&str>, legacy: bool) -> Result<Tool, RpcError> {

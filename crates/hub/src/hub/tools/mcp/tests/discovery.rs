@@ -139,3 +139,27 @@ fn names(answer: &Answer) -> Vec<String> {
     let tools = tools.as_array().cloned().unwrap_or_default();
     tools.iter().map(|tool| tool["name"].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>()
 }
+
+#[tokio::test]
+async fn the_worker_can_recognize_both_lists_for_live_discovery() {
+    use protocol::worker::catalog::fingerprint;
+
+    use crate::hub::Hub;
+
+    let server = Server::new();
+    let caller = server.caller(&"s".into(), "list");
+    let catalog = Hub::tool_catalog();
+    assert_ne!(catalog.tools, catalog.with_questions);
+    let head = headers("tools/list", None);
+    let bytes = request("tools/list", &json!({}));
+    for questions in [true, false] {
+        let run = questions.then_some(caller.from.run);
+        let Reply::Answer(answer) = wire::serve(&caller, &head, &bytes, run).await else { panic!() };
+        let tools = &answer.outcome.unwrap()["tools"];
+        let expected = catalog.for_run(questions);
+        assert_eq!(fingerprint(tools), expected);
+        let mut edited = tools.clone();
+        edited[0]["inputSchema"]["description"] = json!("New instructions");
+        assert_ne!(fingerprint(&edited), expected);
+    }
+}

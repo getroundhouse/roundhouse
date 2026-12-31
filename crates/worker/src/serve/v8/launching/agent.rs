@@ -133,6 +133,7 @@ impl Start {
         };
         let caller = Caller {
             turn: self.turn.clone(),
+            last_list: watch::Sender::new(None),
             questions,
             listings: self.listings.clone(),
             chat_id: spec.chat_id.clone(),

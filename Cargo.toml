@@ -379,6 +379,7 @@ cua-driver-contract = { path = "third_party/cua/vendor/libs/cua-driver/rust/crat
 cua-driver-sdk = { path = "third_party/cua/vendor/libs/cua-driver/rust/crates/cua-driver-sdk" }
 flume = "0.12.0"
 flate2 = "1.1.11"
+futures-util = "0.3.34"
 # Our copy, as `third_party/README.md` says. It pins exact GPUI releases, so `tools/third-party-sync` moves this
 # version with the copy.
 gpui-kit = { path = "third_party/gpui-kit/vendor/crates/kit", version = "=1.2.0", features = [
@@ -501,6 +502,7 @@ raw-window-handle = "0.6.2"
 rayon = "1.12.0"
 realfft = "3.5.1"
 ring = "0.17.14"
+rmcp = { version = "3.13.0", default-features = false }
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache", "fallible_uint"] }
 safetensors = { version = "0.8.0", default-features = false, features = ["alloc"] }
 # Whether two handles are the same file, on every platform.
@@ -509,6 +511,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "raw_value"] }
 sha1_smol = "1.0.1"
 similar = "3.3.0"
+sse-stream = "0.3.0"
 # The names nearest a misspelt one, which a board's check suggests.
 strsim = "0.11.1"
 # Reads a board's Rust, to refuse what would make it code rather than the board's parts.

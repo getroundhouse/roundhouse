@@ -19,17 +19,22 @@ fn update(daemon: &mut TestDaemon) {
 
 #[test]
 fn a_worker_from_another_build_is_replaced_once_nothing_in_its_workspace_is_at_work() {
-    let mut daemon = TestDaemon::start_with(vec![(protocol::testing::ENV_TEST_BUILD, "older".to_string())]);
+    let mut daemon = TestDaemon::start_with(vec![
+        (protocol::testing::ENV_TEST_BUILD, "older".to_string()),
+        (protocol::testing::ENV_TEST_OMIT_TOOL, "get_project".to_string()),
+    ]);
     let client = daemon.client();
     let (made, chat) = daemon.workspace(&client);
     let done = daemon.path("done");
     client.chat_prompt(&chat.id, &format!("background:{}", done.display()), None).unwrap();
     wait_for_background(&client, &chat.id);
     let older = parent_of(started_pid(&daemon.events(&chat.id)).unwrap());
-    assert_eq!(crate::tools::roundhouse_version(&daemon), "older");
+    let changes = crate::tool_discovery::Subscription::before_update(&daemon);
+    daemon.env.remove(protocol::testing::ENV_TEST_OMIT_TOOL);
     drop(client);
 
     update(&mut daemon);
+    changes.check_update();
     // Its agent has work in the background, so the next hub carries on with the worker the agent is on, over the two
     // looks that would have stopped it with nothing at work. The hub says each time a look keeps the worker, at debug,
     // which every test daemon's hub logs its own code at.
@@ -41,11 +46,6 @@ fn a_worker_from_another_build_is_replaced_once_nothing_in_its_workspace_is_at_w
         support::known(&test_hub::workspace_detail(client, &made.id).build).and_then(|build| build.said.clone())
     };
     assert_eq!(build(&client).as_deref(), Some("older"), "the workspace doesn't say its worker is the older build");
-    assert_eq!(
-        crate::tools::roundhouse_version(&daemon),
-        protocol::Build::UNSTAMPED.version(),
-        "the same worker now serves the new hub's definitions"
-    );
     std::fs::write(&done, "").unwrap();
     daemon.wait_for_turn_end(&client, &chat.id, 2);
     wait_until("the worker from the older build to stop", || !is_alive(older));

@@ -28,9 +28,9 @@ const MAX_BODY_BYTES: usize = 1024 * 1024;
 /// a message too large is nearly always its server's to refuse.
 const MAX_PROXIED_BODY_BYTES: usize = 16 * 1024 * 1024;
 
-/// An agent on this machine sends a request's headers at once, so a connection that hasn't is closed, rather than
-/// holding a descriptor the worker's agents, git and scripts need too.
-const HEADERS_TIMEOUT: Duration = Duration::from_secs(30);
+/// Local agents send headers and bodies promptly. Limit each read so a stalled request can't
+/// hold a connection the worker's other agents need. A response can stream indefinitely.
+pub(super) const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(super) const VERSION_HEADER: HeaderName = HeaderName::from_static("mcp-protocol-version");
 pub(super) const METHOD_HEADER: HeaderName = HeaderName::from_static("mcp-method");
@@ -45,7 +45,7 @@ pub(in super::super) async fn serve_connection(stream: TcpStream, tools: Arc<Too
         }
     });
     let mut http = http1::Builder::new();
-    http.timer(TokioTimer::new()).header_read_timeout(HEADERS_TIMEOUT);
+    http.timer(TokioTimer::new()).header_read_timeout(READ_TIMEOUT);
     if let Err(e) = http.serve_connection(TokioIo::new(stream), service).await {
         debug!(name: "tools.connection_ended", error = %e, "A connection to the worker's tools ended");
     }
@@ -113,7 +113,9 @@ where
     let turn = *caller.turn.borrow();
     let limited = Limited::new(body, route.max_body_bytes());
     let read = async {
-        match limited.collect().await {
+        let body =
+            tokio::time::timeout(READ_TIMEOUT, limited.collect()).await.map_err(|_| StatusCode::REQUEST_TIMEOUT)?;
+        match body {
             Ok(body) => Ok(body.to_bytes()),
             Err(e) if e.is::<LengthLimitError>() => Err(StatusCode::PAYLOAD_TOO_LARGE),
             Err(_) => Err(StatusCode::BAD_REQUEST),
@@ -121,10 +123,7 @@ where
     };
     async {
         Ok(match route {
-            Route::Roundhouse => {
-                let reply = mcp::forward(&tools.hub, &caller, turn, headers_of(headers), &read.await?).await;
-                built_in(&caller, protocol::worker::TOOLS_SERVER, reply)
-            }
+            Route::Roundhouse => super::discovery::respond(tools, &caller, turn, headers, &read.await?).await,
             Route::Local(served) => {
                 let reply = mcp::local(served, tools, link, &caller, &headers_of(headers), &read.await?).await;
                 built_in(&caller, served.name(), reply.into())
@@ -141,7 +140,7 @@ where
     .unwrap_or_else(empty)
 }
 
-fn built_in(caller: &Caller, server: &str, response: protocol::mcp::Response) -> Response<AnswerBody> {
+pub(super) fn built_in(caller: &Caller, server: &str, response: protocol::mcp::Response) -> Response<AnswerBody> {
     let status = StatusCode::from_u16(response.status).unwrap_or(StatusCode::BAD_GATEWAY);
     let Some(body) = response.body else { return empty(status) };
     if let Some(result) = body.get("result") {
@@ -176,7 +175,7 @@ fn caller_for(tools: &Tools, route: &Route, headers: &HeaderMap) -> Option<Arc<C
     }
 }
 
-fn headers_of(headers: &HeaderMap) -> Headers {
+pub(super) fn headers_of(headers: &HeaderMap) -> Headers {
     Headers {
         version: plain(headers, &VERSION_HEADER),
         method: plain(headers, &METHOD_HEADER),

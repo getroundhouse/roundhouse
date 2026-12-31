@@ -11,6 +11,7 @@ use tracing::{error, warn};
 use super::as_sent::Change;
 use super::secret::{ToolServerSecret, as_sent};
 use super::{ServersAsSent, ToolServers};
+use crate::hub::Hub;
 use crate::login_files::{Locked, LoginFile, Stored};
 use crate::store::{InProjects, StoreError};
 
@@ -37,13 +38,16 @@ impl SentToolServers {
         let theirs = self.sent.iter().filter(|sent| sent.projects.has(project));
         let servers: Vec<ProxiedServer> = theirs.map(|sent| sent.server.clone()).collect();
         let as_sent = self.as_sent.of_only(servers.iter().map(|server| &server.id));
-        (ToolServersSet { servers }, as_sent)
+        (ToolServersSet { servers, roundhouse: Some(Hub::tool_catalog()) }, as_sent)
     }
 
     /// Every project's servers, as a worker would be sent them.
     #[cfg(test)]
     pub(crate) fn set(&self) -> ToolServersSet {
-        ToolServersSet { servers: self.sent.iter().map(|sent| sent.server.clone()).collect() }
+        ToolServersSet {
+            roundhouse: Some(Hub::tool_catalog()),
+            servers: self.sent.iter().map(|sent| sent.server.clone()).collect(),
+        }
     }
 
     #[cfg(test)]

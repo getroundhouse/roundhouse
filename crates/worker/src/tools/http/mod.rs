@@ -11,6 +11,8 @@ mod tests;
 
 mod answer;
 mod connection;
+mod discovery;
+mod events;
 use answer::empty;
 pub(super) use answer::{AnswerBody, whole};
 pub(super) use connection::serve_connection;

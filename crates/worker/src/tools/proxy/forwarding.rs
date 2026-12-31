@@ -168,7 +168,7 @@ async fn access_to(wants: AskForToolAccess, asked: &Asked<'_>) -> ToolAccess {
 
 fn passed_on(response: Response<Incoming>, body_of: impl FnOnce(Incoming) -> PassedOn) -> Response<AnswerBody> {
     let (parts, body) = response.into_parts();
-    let mut answer = Response::new(Either::Right(body_of(body)));
+    let mut answer = Response::new(Either::Right(Either::Left(body_of(body))));
     *answer.status_mut() = parts.status;
     *answer.headers_mut() = headers::to_agent(&parts.headers);
     answer

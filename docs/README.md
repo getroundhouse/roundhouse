@@ -63,6 +63,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/reference/commands.md` | Every command for building, testing, running and packaging from a checkout |
 | `docs/reference/claude-cli.md` | How the Claude CLI behaves, and how the worker drives it |
 | `docs/reference/codex-cli.md` | How Codex's app-server behaves on the wire, and how to probe it |
+| `docs/reference/rmcp.md` | Rust MCP SDK behavior |
 | `docs/reference/antigravity-cli.md` | How Antigravity's ACP server behaves on the wire, and how the worker drives it |
 | `docs/reference/boards.md` | How a design board is written in Rust, and the commands an agent reads its picture with |
 | `docs/reference/git.md` | How git handles worktrees, diffs, configuration and credentials |

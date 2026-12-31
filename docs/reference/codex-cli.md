@@ -348,6 +348,12 @@ Observed on 0.171.0 on macOS, with a real model, of a 2025 server that gives ses
 
 `mcpServer/oauth/login` asked a stand-in for its OAuth metadata and tried to register there, and failed, and left the connection as it was. No sign-in that works was tried.
 
+**Codex 0.180.0 refreshed tools over MCP 2025-06-18 only in these trials.** On macOS with a scripted Responses API, two threads in separate app servers listed the tools and opened GET streams. Between turns a test build of the hub restarted with one more tool. Both streams carried `notifications/tools/list_changed`. With `features.mcp_tool_list_changed=true` in the `config` of either `thread/start` or `thread/resume`, Codex sent `tools/list` and included the new definition in the next turn's model request. With defaults, the definition was absent for both subsequent turns.
+
+**On MCP 2026-07-28, Codex never opened a [subscription](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions).** With both `features.mcp_2026_07_28` and `features.mcp_tool_list_changed` enabled, it sent `server/discover`, received `tools.listChanged: true` and listed once. It sent no `subscriptions/listen` request, and the new tool stayed absent through two more turns. Across the same restart Claude Code on 2026-07-28 subscribed and listed again immediately. Codex on 2025-06-18 refreshed at the next turn.
+
+**The same thread can use both protocols.** With both flags enabled, Codex tried `server/discover` on two local servers. One answered “Method not found”, so Codex used `initialize` and opened a GET stream there. The other accepted 2026-07-28. Both advertised tool changes and gained a tool between turns. Codex listed only the first server again. The next two model requests included its new tool and only the original tool from the second server.
+
 ### What it says of them
 
 Observed on 0.171.0, with a `HOME` and a `CODEX_HOME` made for the trial and stand-in servers.

@@ -66,6 +66,7 @@ async fn a_thread_is_started_with_each_tool_server_under_its_name_and_the_enviro
 
     let headers = json!({ "Authorization": "Bearer token-s" });
     let config = &started["params"]["config"];
+    assert_eq!(config["features.mcp_tool_list_changed"], true);
     let tools = json!({ "url": "http://127.0.0.1:50123/mcp", "http_headers": headers });
     assert_eq!(config["mcp_servers.roundhouse"], tools);
     let browser = json!({ "url": "http://127.0.0.1:50123/browser", "http_headers": headers });

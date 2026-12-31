@@ -1,7 +1,9 @@
 use std::sync::Arc;
+use std::time::Duration;
 
-use http_body_util::{BodyExt, Full};
-use hyper::body::Bytes;
+use futures_util::{FutureExt, stream};
+use http_body_util::{BodyExt, Full, StreamBody};
+use hyper::body::{Bytes, Frame};
 use hyper::header::{AUTHORIZATION, HOST, HeaderMap, HeaderValue, ORIGIN};
 use hyper::{Method, StatusCode, Uri};
 use protocol::model::RunId;
@@ -11,10 +13,11 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::*;
+use crate::tools::http::connection::READ_TIMEOUT;
 use crate::tools::stand_in_hub::{Answered, Asked, Hub};
 use crate::tools::{Caller, Lease, Listing, Source};
 
-const PORT: u16 = 50_123;
+pub(super) const PORT: u16 = 50_123;
 
 fn tools() -> Tools {
     with_listings().0
@@ -25,7 +28,7 @@ fn with_listings() -> (Tools, mpsc::Receiver<Listing>) {
     (tools, received)
 }
 
-fn connected() -> (Tools, mpsc::Receiver<Listing>, Hub) {
+pub(super) fn connected() -> (Tools, mpsc::Receiver<Listing>, Hub) {
     let (listings, received) = mpsc::channel(1);
     let (calls, hub) = Hub::connected();
     let tools = Tools::for_a_test(calls);
@@ -34,7 +37,7 @@ fn connected() -> (Tools, mpsc::Receiver<Listing>, Hub) {
     (tools, received, hub)
 }
 
-fn sent_headers() -> HeaderMap {
+pub(super) fn sent_headers() -> HeaderMap {
     let mut headers = HeaderMap::new();
     headers.insert(HOST, HeaderValue::from_static("127.0.0.1:50123"));
     headers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer token-s"));
@@ -52,7 +55,7 @@ fn computer(tools: &Tools) -> (Lease, HeaderMap) {
     (lease, headers)
 }
 
-fn list() -> Bytes {
+pub(super) fn list() -> Bytes {
     let meta = json!({ "io.modelcontextprotocol/protocolVersion": "2026-07-28" });
     let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": { "_meta": meta } });
     Bytes::from(body.to_string())
@@ -311,7 +314,7 @@ async fn a_request_from_a_web_page_or_by_another_name_is_forbidden() {
 }
 
 #[tokio::test]
-async fn only_posts_to_its_paths_are_taken() {
+async fn built_in_servers_only_accept_posts() {
     let tools = tools();
 
     let elsewhere = send(&tools, &Method::POST, "/other", &sent_headers(), list()).await.0;
@@ -332,6 +335,23 @@ async fn a_body_too_large_is_refused() {
         post(&tools, &sent_headers(), Bytes::from(vec![b' '; Route::Roundhouse.max_body_bytes() + 1])).await;
 
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_body_that_never_finishes_times_out_before_forwarding() {
+    let (tools, _run, mut hub) = connected();
+    let uri = "/mcp".parse().unwrap();
+    let headers = sent_headers();
+    let body = StreamBody::new(stream::pending::<Result<Frame<Bytes>, std::io::Error>>());
+    let mut reply = std::pin::pin!(respond(&tools, PORT, &Method::POST, &uri, &headers, body));
+    assert!(reply.as_mut().now_or_never().is_none());
+
+    let tick = Duration::from_millis(1);
+    tokio::time::advance(READ_TIMEOUT.checked_sub(tick).unwrap()).await;
+    assert!(reply.as_mut().now_or_never().is_none());
+    tokio::time::advance(tick).await;
+    assert_eq!(reply.now_or_never().unwrap().status(), StatusCode::REQUEST_TIMEOUT);
+    assert!(hub.heard_nothing_more());
 }
 
 #[tokio::test]

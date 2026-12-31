@@ -7,6 +7,7 @@ pub mod archiving;
 mod ask;
 pub mod aws;
 pub mod base_images;
+pub mod catalog;
 pub mod connection;
 pub mod executions;
 mod git_credential;

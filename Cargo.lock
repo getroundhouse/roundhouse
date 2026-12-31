@@ -13861,6 +13861,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "rmcp"
+version = "3.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c873a454021a27fbfcb2f04c63f8d1fae9998d3f0b3eff277795ed78794ffcf"
+dependencies = [
+ "futures",
+ "indexmap",
+ "jiff 1.1.1",
+ "libc",
+ "percent-encoding",
+ "pin-project-lite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "unicode-general-category",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "ropey"
 version = "2.0.0-beta.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -15668,6 +15690,22 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "sse-stream"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d385160fc0fba84f7b9cc8ef3263e410d0e3ca7ab4927f1356df33145ace69a4"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "http-body",
+ "http-body-util",
+ "memchr",
+ "pin-project-lite",
+ "simdutf8",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -19306,6 +19344,7 @@ dependencies = [
  "computer-helper-standin",
  "connection-iroh",
  "credential-command",
+ "futures-util",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -19321,6 +19360,7 @@ dependencies = [
  "process",
  "proptest",
  "protocol",
+ "rmcp",
  "rrpc",
  "rrpc-iroh",
  "rrpc-jobs",
@@ -19329,6 +19369,7 @@ dependencies = [
  "serde",
  "serde_json",
  "session-starter",
+ "sse-stream",
  "telemetry-sdk",
  "tempfile",
  "terminal-state",

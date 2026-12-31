@@ -11,6 +11,9 @@ use crate::model::{ToolServerHeader, ToolServerId, ToolServerName, ToolServerUrl
 pub struct ToolServersSet {
     #[n(1)]
     pub servers: Vec<ProxiedServer>,
+    /// The built-in server has no URL or credentials to send. An older hub omits its catalog.
+    #[n(2)]
+    pub roundhouse: Option<super::catalog::ToolCatalog>,
 }
 
 #[rrpc::message]
@@ -116,7 +119,7 @@ mod tests {
         let works = Some(ServerSignIn::Works { token: TokenNumber::FIRST });
         let signed_in = ProxiedServer { sign_in: works, signed_in_by: Some("first".into()), ..server.clone() };
         let needs = ProxiedServer { header: None, sign_in: Some(ServerSignIn::NeedsSignIn), ..server.clone() };
-        let set = ToolServersSet { servers: vec![server, keyless, signed_in, needs] };
+        let set = ToolServersSet { roundhouse: None, servers: vec![server, keyless, signed_in, needs] };
         assert_eq!(rrpc::decode(&rrpc::encode(set.clone()).unwrap()), Ok(set));
     }
 }

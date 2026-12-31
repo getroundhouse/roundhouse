@@ -261,6 +261,7 @@ async fn a_set_resumes_the_idle_thread_with_the_hubs_servers_and_one_left_out_is
     let resume = &sent.iter().find(|request| request["method"] == "thread/resume").unwrap()["params"];
     assert_eq!((&resume["threadId"], &resume["excludeTurns"]), (&json!("thread"), &json!(true)));
     let config = resume["config"].as_object().unwrap();
+    assert_eq!(config["features.mcp_tool_list_changed"], true);
     let servers = config.iter().filter(|(key, _)| key.starts_with("mcp_servers."));
     let server = |url: &str| json!({"url":url,"http_headers":{"Authorization":"Bearer the-token"}});
     let given = [
