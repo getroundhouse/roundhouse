@@ -71,21 +71,10 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// It goes before anything typed or attached since. With no chat, it goes to the one showing, or if none is yet, to
-    /// the first that shows.
-    pub(crate) fn give_back(&mut self, chat: Option<&ChatId>, prompt: Prompt<FileToSend>, cx: &mut Context<Self>) {
+    /// It goes before anything typed or attached since.
+    pub(super) fn give_back(&mut self, chat: &ChatId, prompt: Prompt<FileToSend>, cx: &mut Context<Self>) {
         let Prompt { text, files, .. } = prompt;
-        let Some(chat) = chat.or(self.active.as_ref()).cloned() else {
-            let waiting = self.waiting.get_or_insert_default();
-            let problems = waiting.files.put_back(files);
-            if !text.is_empty() {
-                waiting.text = joined(text, &waiting.text);
-            }
-            for problem in problems {
-                cx.emit(PaneEvent::Error(problem));
-            }
-            return;
-        };
+        let chat = chat.clone();
         for problem in self.files_for(Some(&chat)).put_back(files) {
             cx.emit(PaneEvent::Error(problem));
         }

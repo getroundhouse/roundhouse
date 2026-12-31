@@ -133,13 +133,6 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    pub(super) fn keep_subagent_tab_valid(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.subagents.tab_chat() else { return };
-        if !self.open_chats().any(|s| &s.id == id) {
-            self.close_subagent_tab(cx);
-        }
-    }
-
     /// A tab opened before its record came names it by the call that started it, and the hub follows it by the ID
     /// its agent gives it once it starts.
     pub(super) fn name_the_tab_s_subagent(&mut self) {

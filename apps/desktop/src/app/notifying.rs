@@ -26,21 +26,12 @@ pub(super) struct Telling {
 
 impl AppView {
     pub(super) fn follow_needs(hub: &client_core::Hub, cx: &mut Context<Self>) -> Task<()> {
-        let watch = hub.chat_needs();
-        cx.spawn(async move |this, cx| {
-            loop {
-                let current = watch.fresh();
-                let updated = this.update(cx, |app, cx| {
-                    if current.is_err() {
-                        app.telling.watch = Watch::default();
-                    }
-                    app.telling.needs = current.ok().flatten();
-                    app.tell_of_needs(cx);
-                });
-                if updated.is_err() || watch.changed().recv_async().await.is_err() {
-                    break;
-                }
+        client_ui::follow_list(hub.chat_needs(), cx, |app: &mut Self, needs, cx| {
+            if needs.is_err() {
+                app.telling.watch = Watch::default();
             }
+            app.telling.needs = needs.ok().flatten();
+            app.tell_of_needs(cx);
         })
     }
 

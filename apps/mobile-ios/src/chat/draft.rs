@@ -40,8 +40,11 @@ impl Kept {
 }
 
 impl ChatView {
+    /// A reconnect leaves the message editable. A failed read or a switch to another chat doesn't.
     pub(super) fn draft_ready(&self) -> bool {
-        self.shown.as_ref().is_some_and(|shown| shown.draft.is_some())
+        self.shown.as_ref().zip(self.reads.selected.as_ref()).is_some_and(|(shown, reads)| {
+            shown.draft.is_some() && *reads.id() == shown.chat.id && reads.composer(&shown.chat).is_ok()
+        })
     }
 
     pub(super) fn paste(&mut self, item: &ClipboardItem, cx: &mut Context<Self>) -> bool {
@@ -147,7 +150,7 @@ impl ChatView {
 
     pub(super) fn take_draft_from_elsewhere(&mut self, reconnected: bool, cx: &mut Context<Self>) {
         let Some(shown) = &self.shown else { return };
-        let Some((editor, _)) = &self.reads.selected else { return };
+        let Some(editor) = &self.reads.selected else { return };
         let Ok(Some(draft)) = editor.composer(&shown.chat) else { return };
         if !shown.draft.as_ref().is_some_and(|saved| Arc::ptr_eq(saved, &draft)) {
             return;

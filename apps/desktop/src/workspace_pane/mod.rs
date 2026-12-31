@@ -20,7 +20,6 @@ mod band;
 mod changes_sidebar;
 mod chat_keys;
 mod chat_reads;
-mod chat_selection;
 mod chats;
 mod closed;
 mod composer;
@@ -59,5 +58,5 @@ mod view;
 mod workspace_card;
 
 mod pane;
-use pane::{Chat, Next};
+use pane::Chat;
 pub use pane::{Diff, Showing, WorkspacePane};

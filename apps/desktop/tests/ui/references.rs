@@ -1,13 +1,16 @@
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, TestAppContext};
+use protocol::client::chat_lists::ChatList;
+use protocol::client::chats::{ChatRefusal, ChatsClient};
+use protocol::fixtures::chat_row;
 use protocol::model::{Level, Reference, WorkspaceStatus};
 use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
-use test_hub::Turn;
 use test_hub::events::{first_turn, replied, text, user_prompt};
+use test_hub::{TestHub, Turn};
 
 use crate::support::{
-    MORE_THAN_FIT, archive_elsewhere, one_chat, open_on_the_chat, project_row, sidebar_row, with_a_chat,
+    MORE_THAN_FIT, Ui, archive_elsewhere, one_chat, open_on_the_chat, project_row, sidebar_row, with_a_chat,
 };
 
 #[gpui_kit::test]
@@ -75,7 +78,7 @@ fn a_workspace_link_opens_its_chat_and_a_chat_link_picks_the_named_tab(cx: &mut 
 #[gpui_kit::test]
 fn links_to_archived_chats_and_workspaces_open_their_history_without_restoring_them(cx: &mut TestAppContext) {
     use protocol::link::Link;
-    let hub = test_hub::TestHub::new();
+    let hub = TestHub::new();
     let project = hub.project("signals");
     let old = hub.workspace(&project, "maple");
     let active = hub.workspace(&project, "oak");
@@ -325,4 +328,56 @@ fn a_reference_in_a_streaming_reply_is_drawn_as_a_chip_while_a_thought_stays_a_l
 
     ui.click(chip);
     assert_eq!(ui.cx.opened_url().as_deref(), Some(link));
+}
+
+const REOPEN: &str = "Chats.reopen";
+
+#[gpui_kit::test]
+fn a_link_opens_or_reopens_its_chat_before_the_tabs_and_gives_way_once_its_deleted(cx: &mut TestAppContext) {
+    let (hub, linked) = one_chat(Turn::Idle, Vec::new());
+    let workspace = hub.meta(&linked).workspace_id;
+    hub.close(&linked, 1);
+    let listed = hub.chat(&workspace, Turn::Idle, Vec::new());
+    // The first list lacks the linked chat, and nothing follows until a chat changes.
+    let first = ChatList { workspace_id: workspace, chats: vec![chat_row(listed.as_str())] };
+    let list = hub.wire().hold_seven_replies("Chats.list", first);
+    let mut ui = Ui::open_on(cx, &hub);
+    ui.wait("the workspace", |ui| ui.pane().is_some());
+    let pane = ui.pane().unwrap();
+    let go_to_it = |ui: &mut Ui<'_>| ui.cx.update_entity(&pane, |p, cx| p.go_to_chat(linked.clone(), None, cx));
+    let says = |ui: &mut Ui<'_>, what: &str| {
+        ui.wait(what, |ui| ui.view().latest_error().is_some_and(|error| error.starts_with(what)));
+    };
+    hub.wire().omit_next_seven(REOPEN);
+    go_to_it(&mut ui);
+    says(&mut ui, "Couldn't reopen the chat");
+    go_to_it(&mut ui);
+    ui.wait("the linked chat", |ui| ui.active_chat() == linked && ui.on("send"));
+    list.let_go();
+    ui.wait("the first tab", |ui| ui.open_chats() == std::slice::from_ref(&listed));
+    assert_eq!(ui.active_chat(), linked);
+
+    let other = hub.connect("phone").unwrap();
+    other.send(|api: ChatsClient| api.close(linked.clone())).wait().unwrap().unwrap();
+    ui.wait("the chat that's left", |ui| ui.active_chat() == listed);
+    go_to_it(&mut ui);
+    says(&mut ui, "Couldn't open the chat");
+    ui.wait("the chat that's left", |ui| ui.active_chat() == listed && ui.on("send"));
+}
+
+#[gpui_kit::test]
+fn a_reopened_chat_waits_for_the_news_and_gives_way_if_it_has_closed_again(cx: &mut TestAppContext) {
+    let (hub, chat) = one_chat(Turn::Idle, Vec::new());
+    let closed = hub.chat(&hub.workspaces()[0].id, Turn::Idle, Vec::new());
+    hub.close(&closed, 1);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let reply = hub.wire().hold_seven_replies(REOPEN, Ok::<(), ChatRefusal>(()));
+    ui.pick("closed-chats", 0);
+    ui.wait("the request", |_| reply.held() == 1);
+    reply.let_go();
+    ui.wait_for_hub_work();
+    ui.wait("the chat asked for", |ui| ui.active_chat() == closed);
+    hub.close(&closed, 0);
+    ui.wait("the chat that's left", |ui| ui.active_chat() == chat && ui.on("send"));
+    assert_eq!(hub.asked().count(REOPEN), 1);
 }

@@ -1,6 +1,7 @@
 //! The hub keeps what's typed and not sent, so it's there after the app restarts and in every client. Quitting loses
 //! only what the hub hasn't had yet.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -123,7 +124,7 @@ impl WorkspacePane {
     }
 
     fn saved_draft(&self) -> Option<Arc<protocol::client::chat_drafts::KeptDraft>> {
-        let (editor, _) = self.reads.selected.as_ref()?;
+        let editor = self.reads.selected.as_ref()?;
         editor.composer(self.reads.open.as_ref()?).ok()?
     }
 
@@ -146,21 +147,10 @@ impl WorkspacePane {
         let approval = panel.read(cx).approval_id().clone();
         let client = self.linked.client::<protocol::client::chat_drafts::ChatDraftsClient>();
         let watch = client_core::ListWatch::new(client.decision(chat.clone(), approval));
-        let changed = watch.changed().clone();
-        let task = cx.spawn(async move |this, cx| {
-            let mut first = true;
-            loop {
-                if this
-                    .update(cx, |pane, cx| {
-                        if pane.take_answer(first, cx) {
-                            first = false;
-                        }
-                    })
-                    .is_err()
-                    || changed.recv_async().await.is_err()
-                {
-                    break;
-                }
+        let first = Cell::new(true);
+        let task = client_ui::follow_list(watch.clone(), cx, move |pane: &mut Self, _, cx| {
+            if pane.take_answer(first.get(), cx) {
+                first.set(false);
             }
         });
         self.reads.decision = Some((watch, task));
@@ -178,7 +168,7 @@ impl WorkspacePane {
             if !Arc::ptr_eq(&current, &saved) || pane.active.as_ref() != Some(&saved.id) {
                 return;
             }
-            let Some((editor, _)) = &pane.reads.selected else { return };
+            let Some(editor) = &pane.reads.selected else { return };
             let Ok(Some(chat)) = editor.selected() else { return };
             if !saved.open || chat.id != saved.id || !chat.is_open() {
                 return;
@@ -377,11 +367,6 @@ impl WorkspacePane {
             (chat.draft.is_some() || chat.transcript.is_some()) && self.active.as_ref() != Some(*id)
         });
         let others = others.map(drafted);
-        // Handed back before there was a chat to keep it in.
-        let waiting = std::iter::once_with(|| Unsent {
-            only_here: self.waiting.as_ref().is_some_and(Composed::has_anything),
-            ..Unsent::default()
-        });
-        showing.chain(others).chain(waiting)
+        showing.chain(others)
     }
 }

@@ -78,7 +78,7 @@ pub use question_review::{FrontReminder, QuestionReview};
 pub use signal::{chat_signal, mark_row, recorded_work, sign, work, work_not_known, workspace_signal};
 pub use stations::Station;
 pub use status_box::{Action, StatusBox, Tone};
-pub use subscription::{SubscriptionHandle, use_subscription};
+pub use subscription::{SubscriptionHandle, follow_list, use_subscription};
 pub use tool_server_icon::ToolServerIcon;
 pub use transcript_card::{CardLocation, CardReview, CardVisibility, Response, TranscriptCard};
 pub use workspace_menu::{Choose, WorkspaceMenu, marking_and_renaming};

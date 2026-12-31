@@ -1,7 +1,7 @@
 use std::rc::Rc;
-use std::sync::Arc;
 
 use client_core::{ListWatch, RecordsFeed, TranscriptBookmark, TranscriptReader};
+use client_ui::follow_list;
 use gpui_kit::{App, Context, Task, WeakEntity};
 use protocol::client::chats::ChatsClient;
 use protocol::client::reader::Document;
@@ -53,7 +53,7 @@ impl Transcript {
     }
 
     pub(super) fn show_work(&mut self, cx: &mut Context<Self>) {
-        let Reading::Live { reader, background, .. } = &mut self.reader else { return };
+        let Reading::Live { background, .. } = &mut self.reader else { return };
         if !self.demand.shown {
             *background = None;
             self.model.borrow_mut().chips = None;
@@ -65,9 +65,11 @@ impl Transcript {
         self.model.borrow().follow_chips();
         self.outline.resume(feed.chips().view());
         let work = ListWatch::new(self.hub.client::<ChatsClient>().background(self.chat_id.clone()));
-        *background = Some(observe(reader, work, cx, |t, work, cx| {
-            t.background = work;
-            t.work_changed(cx);
+        *background = Some(follow_list(work, cx, |t, work, cx| {
+            if let Ok(Some(work)) = work {
+                t.background = work;
+                t.work_changed(cx);
+            }
         }));
     }
 }
@@ -81,27 +83,6 @@ pub(super) enum Reading {
         background: Option<Task<()>>,
     },
     Paused(TranscriptBookmark),
-}
-
-fn observe<S: 'static>(
-    reader: &Rc<TranscriptReader>,
-    watch: ListWatch<S>,
-    cx: &mut Context<Transcript>,
-    apply: impl Fn(&mut Transcript, Arc<S>, &mut Context<Transcript>) + 'static,
-) -> Task<()> {
-    let source = Rc::downgrade(reader);
-    cx.spawn(async move |this, cx| {
-        while source.upgrade().is_some() {
-            if let Ok(Some(value)) = watch.fresh()
-                && this.update(cx, |t, cx| apply(t, value, cx)).is_err()
-            {
-                break;
-            }
-            if watch.changed().recv_async().await.is_err() {
-                break;
-            }
-        }
-    })
 }
 
 impl Reading {
@@ -118,7 +99,8 @@ impl Reading {
 
         let doc = reader.document();
         let records = feed.clone();
-        let controls = observe(&reader, reader.hub().open_chat(&doc.chat), cx, move |t, chat, cx| {
+        let controls = follow_list(reader.hub().open_chat(&doc.chat), cx, move |t: &mut Transcript, chat, cx| {
+            let Ok(Some(chat)) = chat else { return };
             if t.chat_id != chat.id || t.workspace_id != chat.workspace_id {
                 return;
             }
@@ -131,8 +113,11 @@ impl Reading {
         });
         let meta = doc.child.is_none().then(|| {
             let records = feed.clone();
-            observe(&reader, reader.hub().chat_meta(&doc.chat), cx, move |t, meta, cx| {
-                if t.chat_id == meta.id && t.workspace_id == meta.workspace_id {
+            follow_list(reader.hub().chat_meta(&doc.chat), cx, move |t: &mut Transcript, meta, cx| {
+                if let Ok(Some(meta)) = meta
+                    && t.chat_id == meta.id
+                    && t.workspace_id == meta.workspace_id
+                {
                     t.meta = Some(meta);
                     t.records_changed(&records.snapshot(), cx);
                 }
