@@ -3,14 +3,13 @@
 use desktop::file_diff::FileDiff;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::WorkspaceId;
 use test_hub::WorktreeTexts;
 
 use super::editing::{Editing, PATH, at, blocked_says, editing, numbered, says, where_it_is};
 use crate::all_files::{browsing_on_a_hub_with, rendered, show_all_files, shown_text, viewer};
 use crate::file_lines::{lines, wait_for_the_keyboard_in_the_lines};
 use crate::menus::{choose, enabled};
-use crate::support::Ui;
+use crate::support::{Ui, sidebar_row};
 
 #[gpui_kit::test]
 fn what_s_typed_shows_and_cmd_s_saves_only_the_lines_typed(cx: &mut TestAppContext) {
@@ -67,8 +66,6 @@ fn nothing_is_sent_when_nothing_changed(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_keyboard_leaving_the_lines_saves(cx: &mut TestAppContext) {
     let mut e = editing(cx, &numbered(5));
-    let showing = e.ui.view().selected().cloned().unwrap();
-    let workspace = |id: &WorkspaceId| SharedString::from(format!("workspace-{id}"));
     let mut text = numbered(5);
     let mut typed = |e: &mut Editing<'_>, line: usize, how: &str| {
         e.type_at_the_end_of(line, how);
@@ -82,10 +79,14 @@ fn the_keyboard_leaving_the_lines_saves(cx: &mut TestAppContext) {
     e.ui.bring_to_front();
 
     let saved = typed(&mut e, 2, "workspace");
-    let other = e.other.clone();
-    e.ui.click(workspace(&other));
-    e.wait_for_the_save("a save as another workspace shows", &saved);
-    e.ui.click(workspace(&showing));
+    let file = viewer(&e.ui);
+    e.ui.click(sidebar_row(&e.other));
+    e.ui.wait("a save as another workspace shows", |ui| {
+        ui.view().selected() == Some(&e.other) && !ui.cx.read_entity(&file, |file, _| file.has_unsaved())
+    });
+    assert_eq!(e.saved(), saved);
+    assert!(!e.ui.has("file-saving"));
+    e.ui.click(sidebar_row(&e.showing));
     e.ui.wait("the file", |ui| shown_text(ui).as_deref() == Some(saved.as_str()));
     wait_for_the_keyboard_in_the_lines(&mut e.ui);
 
