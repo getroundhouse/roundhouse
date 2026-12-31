@@ -171,7 +171,7 @@ impl Tab {
     ) -> Result<Acted, CommandError> {
         if load == Load::SamePage {
             let read_by = until.checked_sub(TO_READ).unwrap_or(until).max(Instant::now());
-            network_quiet(&mut self.page(), before.at.network, before.when, read_by).await;
+            network_quiet(&mut self.page(), before.at, before.when, read_by).await;
             self.as_it_is(before, reading, until).await
         } else {
             self.arrived(before, load, reading, until).await
