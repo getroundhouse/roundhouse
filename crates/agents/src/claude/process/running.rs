@@ -37,6 +37,7 @@ const CONTROL_REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub(super) struct Shared {
     pub(super) questions: crate::ChatQuestions,
+    pub(super) server_forms: bool,
     /// Held while a prompt is noted and written, and while a relaunch swaps this and replays, so either a prompt is on
     /// the list before the swap or it's written after, never both.
     pub(super) stdin: tokio::sync::Mutex<Option<ChildStdin>>,
@@ -323,7 +324,11 @@ impl AgentProcess for ClaudeProcess {
     }
 
     fn capabilities(&self) -> protocol::capability::Capabilities {
-        self.shared.questions.claims(super::super::claims::claims())
+        let mut claims = self.shared.questions.claims(super::super::claims::claims());
+        if !self.shared.server_forms {
+            claims.asking.server_requests = None;
+        }
+        claims
     }
 
     async fn control(&self, control: &protocol::capability::Control) -> Result<(), AgentError> {

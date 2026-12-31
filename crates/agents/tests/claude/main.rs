@@ -8,6 +8,7 @@ mod conformance;
 mod contract;
 mod controls;
 mod covering;
+mod elicitation;
 #[cfg(unix)]
 mod held_output;
 mod process;

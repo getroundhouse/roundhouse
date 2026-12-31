@@ -38,6 +38,7 @@ pub(super) async fn begin(
     let record = files.take_record();
     let shared = Arc::new(Shared {
         questions: options.questions.clone(),
+        server_forms: spec.server_forms,
         stdin: tokio::sync::Mutex::new(Some(launched.stdin)),
         run: Run::new(launched.record, record, output.clone(), options.gone.clone()),
         confirmed: AtomicBool::new(false),

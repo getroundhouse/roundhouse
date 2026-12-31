@@ -2,8 +2,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use protocol::capability::Report;
+use protocol::capability::approvals::Asks;
 use protocol::capability::output::TodoList;
-use protocol::event::{ApprovalChange, EventBody};
+use protocol::event::{ApprovalChange, EventBody, NoticeLevel};
 use protocol::model::ToolUseId;
 use serde_json::json;
 use tokio::sync::mpsc;
@@ -69,10 +70,9 @@ pub(super) async fn read_stdout(
                 answer_question_check(&shared, &request_id, main_call).await;
                 continue;
             }
+            Parsed::RefusedForm { request_id, reason } => refuse_form(&shared, &request_id, reason).await,
             Parsed::UnsupportedControl { request_id, subtype } => {
-                refuse_control(&shared, &request_id, &subtype).await;
-                let kind = format!("control_request/{subtype}");
-                AgentOutput::event(EventBody::AgentOther { kind, subagent: None }, Some(line))
+                refuse_control(&shared, &request_id, &subtype, line).await
             }
             Parsed::Event(body) => match event_item(&shared, &output, &mut answering, body, line, recovered).await {
                 Some(item) => item,
@@ -93,6 +93,13 @@ async fn event_item(
     line: String,
     recovering: bool,
 ) -> Option<AgentOutput> {
+    if !shared.server_forms
+        && let EventBody::ApprovalRequested { approval_id, request, .. } = &body
+        && matches!(request.asks, Asks::Server(_))
+    {
+        control_error(shared, approval_id.as_str(), "This hub cannot show server forms.").await;
+        return None;
+    }
     if !plan::passed_on(shared, output, &body).await {
         return None;
     }
@@ -279,14 +286,25 @@ async fn answer_question_check(shared: &Arc<Shared>, request_id: &str, main_call
     send_control_reply(shared, reply).await;
 }
 
-async fn refuse_control(shared: &Arc<Shared>, request_id: &str, subtype: &str) {
+async fn refuse_control(shared: &Arc<Shared>, request_id: &str, subtype: &str, line: String) -> AgentOutput {
     warn!(
         name: "claude.control_request_unsupported",
         subtype,
         "Answering an unsupported control request with an error"
     );
+    control_error(shared, request_id, &format!("{subtype} is not supported by this host")).await;
+    let kind = format!("control_request/{subtype}");
+    AgentOutput::event(EventBody::AgentOther { kind, subagent: None }, Some(line))
+}
+
+async fn refuse_form(shared: &Arc<Shared>, request_id: &str, reason: &str) -> AgentOutput {
+    control_error(shared, request_id, reason).await;
+    AgentOutput::event(EventBody::Notice { level: NoticeLevel::Warning, message: reason.into(), subagent: None }, None)
+}
+
+async fn control_error(shared: &Arc<Shared>, request_id: &str, reason: &str) {
     let reply = json!({"type":"control_response","response":{
-        "subtype":"error","request_id":request_id,"error":format!("{subtype} is not supported by this host"),
+        "subtype":"error","request_id":request_id,"error":reason,
     }});
     send_control_reply(shared, reply).await;
 }

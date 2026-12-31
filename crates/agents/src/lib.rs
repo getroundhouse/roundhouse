@@ -22,6 +22,7 @@ mod file_change;
 mod held_output;
 mod jsonrpc;
 mod limits;
+mod mcp_forms;
 mod options;
 mod recovery;
 mod registry;

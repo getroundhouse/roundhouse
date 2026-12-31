@@ -19,7 +19,7 @@ Settings and the chat use the same icon. When a chat in the project reports an i
 
 Open [the plug beside Send](../reference/chats.md#the-chats-mcp-servers) to check which tools a chat can use. It also lists built-in servers and any servers the agent's CLI provides separately.
 
-In a new Codex chat, a tool can [ask for details in a form](../reference/chats/questions-and-approvals.md#requests-from-mcp-servers). In full access, Codex accepts confirmations with no fields automatically.
+In a Claude Code chat or a new Codex chat, a tool can [ask for details in a form](../reference/chats/questions-and-approvals.md#requests-from-mcp-servers). In full access, Codex accepts confirmations with no fields automatically.
 
 ## Common server URLs
 

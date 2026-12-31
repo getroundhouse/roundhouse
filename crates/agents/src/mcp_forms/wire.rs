@@ -1,12 +1,11 @@
-//! Translate MCP form elicitation at the app-server boundary, preserving property order and wire values.
-
 use std::collections::HashSet;
 
 use protocol::capability::asking::{
-    Choose, Field, FieldError, FieldKind, FieldOption, MAX_FORM_BYTES, Required, ServerRequest, ServerWants, TextFormat,
+    Choose, Field, FieldError, FieldKind, FieldOption, MAX_FORM_BYTES, Required, ServerAnswer, ServerRequest,
+    ServerWants, TextFormat,
 };
 use serde::de::DeserializeOwned;
-use serde_json::{Number, Value};
+use serde_json::{Number, Value, json};
 
 const MAX_FIELDS: usize = 64;
 const MAX_CHOICES: usize = 256;
@@ -15,34 +14,52 @@ const UNSUPPORTED: &str = "This form asks for a field Roundhouse can’t show.";
 const TOO_LARGE: &str = "This form is too large for Roundhouse to show.";
 type Parsed<T> = Result<T, &'static str>;
 
-pub(super) fn request(params: &Value, raw_bytes: usize) -> Parsed<ServerRequest> {
-    if params.get("mode").is_some_and(|mode| mode != "form") {
-        return Err("Roundhouse can only show MCP forms.");
+pub(crate) fn answer(answer: &ServerAnswer) -> Option<Value> {
+    match answer {
+        ServerAnswer::Accept { values } => Some(json!({"action":"accept","content":values})),
+        ServerAnswer::Decline => Some(json!({"action":"decline"})),
+        ServerAnswer::Cancel => Some(json!({"action":"cancel"})),
+        ServerAnswer::Unknown => None,
     }
-    // The raw request also carries the thread ID and reason recorded alongside the form.
-    if raw_bytes > MAX_FORM_BYTES {
-        return Err(TOO_LARGE);
+}
+
+pub(crate) struct Elicitation<'a> {
+    pub(crate) mode: Option<&'a Value>,
+    pub(crate) server: Option<&'a str>,
+    pub(crate) message: Option<&'a str>,
+    pub(crate) schema: &'a Value,
+    pub(crate) raw_bytes: usize,
+}
+
+impl Elicitation<'_> {
+    pub(crate) fn parse(self) -> Parsed<ServerRequest> {
+        let Self { mode, server, message, schema, raw_bytes } = self;
+        if mode.is_some_and(|mode| mode != "form") {
+            return Err("Roundhouse can only show MCP forms.");
+        }
+        if raw_bytes > MAX_FORM_BYTES {
+            return Err(TOO_LARGE);
+        }
+        let server = server.filter(|s| !s.trim().is_empty()).ok_or(INVALID)?;
+        let message = message.ok_or(INVALID)?.to_owned();
+        let properties = schema["properties"].as_object().ok_or(INVALID)?;
+        if properties.len() > MAX_FIELDS {
+            return Err(TOO_LARGE);
+        }
+        if schema["type"] != "object" {
+            return Err(UNSUPPORTED);
+        }
+        let required = read::<Vec<String>>(schema, "required")?.unwrap_or_default();
+        if required.iter().any(|key| !properties.contains_key(key)) {
+            return Err(INVALID);
+        }
+        let mut fields = Vec::new();
+        for (key, property) in properties {
+            fields.push(field(key, property, required.contains(key))?);
+        }
+        let request = ServerRequest { server: server.into(), message, wants: ServerWants::Form { fields } };
+        request.fits().then_some(request).ok_or(TOO_LARGE)
     }
-    let server = params["serverName"].as_str().filter(|s| !s.trim().is_empty()).ok_or(INVALID)?;
-    let message = params["message"].as_str().ok_or(INVALID)?.to_owned();
-    let schema = &params["requestedSchema"];
-    let properties = schema["properties"].as_object().ok_or(INVALID)?;
-    if properties.len() > MAX_FIELDS {
-        return Err(TOO_LARGE);
-    }
-    if schema["type"] != "object" {
-        return Err(UNSUPPORTED);
-    }
-    let required = read::<Vec<String>>(schema, "required")?.unwrap_or_default();
-    if required.iter().any(|key| !properties.contains_key(key)) {
-        return Err(INVALID);
-    }
-    let mut fields = Vec::new();
-    for (key, property) in properties {
-        fields.push(field(key, property, required.contains(key))?);
-    }
-    let request = ServerRequest { server: server.into(), message, wants: ServerWants::Form { fields } };
-    request.fits().then_some(request).ok_or(TOO_LARGE)
 }
 
 fn read<T: DeserializeOwned>(value: &Value, key: &str) -> Parsed<Option<T>> {

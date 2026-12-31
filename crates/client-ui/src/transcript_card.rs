@@ -1,12 +1,14 @@
 //! A summary stands on its own. A request adds actions below it and a failure offers a retry beside its heading.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AvailableSpace, Bounds, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, canvas,
-    div, point, size,
+    AnyElement, App, Bounds, Div, Element, ElementId, GlobalElementId, InspectorElementId, InteractiveElement as _,
+    IntoElement, LayoutId, ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, TestSupportExt as _, Window, canvas, div, fill, point, px,
 };
 use look::{ButtonKind, ControlSize, IconSize, IconSizing as _, Reach, Space, Type, Typeset as _};
 
@@ -76,7 +78,7 @@ impl TranscriptCard {
         match response {
             Response::Summary => card.child(heading).child(body),
             Response::Waiting(actions) => card.child(heading).child(body).rule().child(actions),
-            Response::Pinned(actions, report) => pinned(card.child(heading).child(body), actions, report, window),
+            Response::Pinned(actions, report) => pinned(card.child(heading).child(body), actions, report),
             Response::Retry(button) => card.child(heading.child(button)).child(body),
         }
     }
@@ -101,51 +103,102 @@ pub enum CardLocation {
     Below,
 }
 
-// Leave the full height in the list so that pinning the actions never changes the scroll position.
-fn footer_height(window: &Window) -> Pixels {
-    look::EDGE + Space::Medium.size() + ControlSize::Regular.height(window)
+// Lay out the footer in the card so wrapping the question beside the buttons reserves its full height.
+// Only move it during prepaint, so scrolling never changes the height of a transcript row.
+fn pinned(card: look::Card, actions: Div, report: Box<dyn FnOnce(CardVisibility)>) -> look::Card {
+    let bounds = Rc::new(Cell::default());
+    let inside = bounds.clone();
+    let measure = canvas(move |area, _, _| inside.set(area), |_, (), _, _| {});
+    let row = v_flex().flex_none().gap(Space::Medium).child(look::line()).child(actions);
+    card.child(measure.absolute().inset_0()).child(Footer {
+        card: bounds,
+        report: Some(report),
+        row: row.into_any_element(),
+    })
 }
 
-fn pinned(card: look::Card, actions: Div, report: Box<dyn FnOnce(CardVisibility)>, window: &Window) -> look::Card {
-    let height = footer_height(window);
-    let footer = canvas(
-        move |bounds, window, cx| {
-            let view = window.content_mask().bounds;
-            let showing = bounds.intersect(&view);
-            let inset = Space::Medium.size();
-            let actions_away = if showing.size.height >= height + inset * 2.0 {
-                None
-            } else if bounds.center().y < view.center().y {
-                Some(CardLocation::Above)
-            } else {
-                Some(CardLocation::Below)
-            };
-            // The absolute footer fills the space inside the card's border.
-            report(CardVisibility { card: bounds.dilate(look::EDGE), view, actions_away });
-            if actions_away.is_some() {
-                return None;
+struct Footer {
+    card: Rc<Cell<Bounds<Pixels>>>,
+    report: Option<Box<dyn FnOnce(CardVisibility)>>,
+    row: AnyElement,
+}
+
+impl Element for Footer {
+    type PrepaintState = Option<Bounds<Pixels>>;
+    type RequestLayoutState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.row.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        (): &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let card = self.card.get();
+        let view = window.content_mask().bounds;
+        let showing = card.intersect(&view);
+        let inset = Space::Medium.size();
+        let height = bounds.size.height + inset;
+        let fits = height + inset <= view.size.height;
+        let actions_away = if showing.size.height >= height + inset || !fits {
+            None
+        } else if card.center().y < view.center().y {
+            Some(CardLocation::Above)
+        } else {
+            Some(CardLocation::Below)
+        };
+        if let Some(report) = self.report.take() {
+            report(CardVisibility { card: card.dilate(look::EDGE), view, actions_away });
+        }
+        if actions_away.is_some() {
+            return None;
+        }
+        // A footer taller than the viewport has to scroll with the rest of the card.
+        let offset = if fits { showing.bottom() - card.bottom() } else { px(0.0) };
+        window.with_element_offset(point(px(0.0), offset), |window| self.row.prepaint(window, cx));
+        let mut surface = card;
+        surface.origin.y = bounds.top() + offset;
+        surface.size.height = height;
+        Some(surface)
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        (): &mut (),
+        surface: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(surface) = *surface {
+            if surface.top() < bounds.top() {
+                window.paint_quad(fill(surface, look::colors(cx).inset));
             }
-            let top = showing.bottom() - height - inset;
-            let mut row = v_flex()
-                .w_full()
-                .when(showing.bottom() < bounds.bottom(), |row| row.bg(look::colors(cx).inset))
-                .px(Space::Large)
-                .pb(inset)
-                .gap(Space::Medium)
-                .child(look::line())
-                .child(actions)
-                .into_any_element();
-            let available = size(AvailableSpace::Definite(bounds.size.width), AvailableSpace::MaxContent);
-            row.prepaint_as_root(point(bounds.left(), top), available, window, cx);
-            Some(row)
-        },
-        |_, row, window, cx| {
-            if let Some(mut row) = row {
-                row.paint(window, cx);
-            }
-        },
-    );
-    card.child(div().flex_none().h(height)).child(footer.absolute().left_0().right_0().top_0().bottom_0())
+            self.row.paint(window, cx);
+        }
+    }
 }
 
 impl CardLocation {

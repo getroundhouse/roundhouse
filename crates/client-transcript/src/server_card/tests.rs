@@ -72,13 +72,73 @@ fn accepted(values: Value) -> ServerAnswer {
 }
 
 #[gpui_kit::test]
-fn a_single_choice_sends_its_wire_value_only_after_submission(cx: &mut TestAppContext) {
+fn a_required_choice_sends_the_selected_wire_value_immediately(cx: &mut TestAppContext) {
     let mut form = Form::open(vec![delivery()], cx);
+    form.press("answer");
+    form.press("answer");
+    assert_eq!(*form.sent.borrow(), [accepted(json!({"delivery":"send"}))]);
+    form.retry();
+    form.press("choices");
+    assert_eq!(form.sent.borrow().len(), 1);
     form.choose("Keep the draft");
-    form.choose("Send now");
+    assert_eq!(form.sent.borrow()[1], accepted(json!({"delivery":"save"})));
+    form.retry();
+    form.press("decline");
+    form.retry();
+    form.press("cancel");
+    assert_eq!(form.sent.borrow()[2..], [ServerAnswer::Decline, ServerAnswer::Cancel]);
+}
+
+#[gpui_kit::test]
+fn choose_offers_even_the_first_answer_when_it_cannot_fit(cx: &mut TestAppContext) {
+    let mut field = delivery();
+    let FieldKind::Choice { options, .. } = &mut field.kind else { panic!() };
+    options[0].label = "Only people already working on this project ".repeat(10);
+    let mut form = Form::open(vec![field], cx);
+    form.press("choose");
+    assert!(form.sent.borrow().is_empty());
+    form.press(("server-answer", 0usize));
+    assert_eq!(*form.sent.borrow(), [accepted(json!({"delivery":"send"}))]);
+}
+
+#[gpui_kit::test]
+fn the_menu_waits_for_an_explicit_selection(cx: &mut TestAppContext) {
+    let mut form = Form::open(vec![delivery()], cx);
+    form.press("choices");
+    form.cx.update(|window, cx| window.press("escape", cx));
+    form.cx.run_until_parked();
+    assert!(form.sent.borrow().is_empty());
+    form.cx.update(|window, _| assert!(window.try_find(("server-answer", 1usize)).is_none()));
+    form.press("choices");
+    form.cx.update(|window, cx| window.press("down", cx));
+    form.cx.update(|window, cx| window.press("enter", cx));
+    form.cx.run_until_parked();
+    assert_eq!(*form.sent.borrow(), [accepted(json!({"delivery":"save"}))]);
+}
+
+#[gpui_kit::test]
+fn navigating_a_long_menu_scrolls_the_last_answer_into_view(cx: &mut TestAppContext) {
+    let mut field = delivery();
+    let FieldKind::Choice { options, .. } = &mut field.kind else { panic!() };
+    for i in 2..60 {
+        options.push(option(&format!("team-{i}"), &format!("Share with team {i}"), false));
+    }
+    let mut form = Form::open(vec![field], cx);
+    form.press("choices");
+    form.cx.update(|window, cx| window.press("up", cx));
+    form.cx.run_until_parked();
+    form.choose("Share with team 59");
+    assert_eq!(*form.sent.borrow(), [accepted(json!({"delivery":"team-59"}))]);
+}
+
+#[gpui_kit::test]
+fn an_optional_choice_can_still_be_cleared_and_submitted(cx: &mut TestAppContext) {
+    let mut form = Form::open(vec![Field { required: Required::No, ..delivery() }], cx);
+    form.choose("Keep the draft");
+    form.choose("Keep the draft");
     assert!(form.sent.borrow().is_empty());
     form.press("submit");
-    assert_eq!(*form.sent.borrow(), [accepted(json!({"delivery":"send"}))]);
+    assert_eq!(*form.sent.borrow(), [accepted(json!({}))]);
 }
 
 #[gpui_kit::test]

@@ -28,6 +28,7 @@ pub(super) fn claims() -> Capabilities {
     claims.approvals.suggested_rules = Some(Claimed {});
     claims.approvals.always_asks = Some(Claimed {});
     claims.approvals.denials = Some(Claimed {});
+    claims.asking.server_requests = Some(Claimed {});
     claims.asking.questions = Some(Claimed {});
     claims.asking.plan_approval = Some(Claimed {});
     claims.settings.effort = Some(Claimed {});
