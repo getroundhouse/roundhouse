@@ -1,6 +1,5 @@
 use protocol::client::terminals::{TerminalClose, TerminalOpen};
-use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::RecordKey;
+use protocol::client::{ApiError, ErrorCode};
 use protocol::terminal::TerminalExit;
 use protocol::worker::terminals::{TerminalStart, TerminalStop};
 use test_worker::{TerminalShows, WorkerAnswer};
@@ -8,12 +7,7 @@ use tokio::sync::{mpsc, oneshot};
 use waiting::task::for_signal;
 
 use super::worker::TerminalWorker;
-use crate::hub::Notices;
 use crate::hub::tests::terminal_in_w as open;
-
-async fn next(feed: &mut Notices) -> HubNotice {
-    std::sync::Arc::unwrap_or_clone(for_signal("a notice", feed.recv()).await.unwrap())
-}
 
 fn no_pty() -> ApiError {
     ApiError::new(ErrorCode::Worker, "no PTY")
@@ -24,7 +18,6 @@ fn no_pty() -> ApiError {
 async fn a_terminal_opens_in_the_worktree_with_the_workspaces_environment() {
     let dir = tempfile::tempdir().unwrap();
     let TerminalWorker { hub, worker } = TerminalWorker::running(dir.path()).await;
-    let mut feed = hub.subscribe_feed();
 
     let opened = hub.terminal_open(open("t")).await.unwrap();
     let again = hub.terminal_open(open("t")).await.unwrap();
@@ -35,7 +28,6 @@ async fn a_terminal_opens_in_the_worktree_with_the_workspaces_environment() {
     assert_eq!((starts[0].terminal.as_str(), starts[0].cwd.as_str(), starts[0].size), ("t", "/w", open("t").size));
     assert_eq!(starts[0].opened_at_ms, opened.opened_at_ms, "the worker isn't told when the hub opened it");
     assert!(starts[0].env.iter().any(|(name, value)| name == "CONDUCTOR_WORKSPACE_ID" && value == "w"));
-    assert_eq!(next(&mut feed).await, HubNotice::Terminal(opened.clone()));
     let records = hub.records_list().await.unwrap();
     assert_eq!(records.rev, opened.rev, "the terminal's revision isn't from the records' counter");
     assert_eq!(hub.workspace_terminals(&"w".into()), [opened]);
@@ -126,14 +118,11 @@ async fn closing_a_terminal_ends_its_shell_which_removes_it() {
 
     let closed = close().await;
     let meanwhile = hub.workspace_terminals(&"w".into());
-    let mut feed = hub.subscribe_feed();
     worker.end_terminal(&"t".into(), TerminalExit { code: None });
 
     assert_eq!(closed.unwrap(), opened);
     assert_eq!(meanwhile, std::slice::from_ref(&opened), "listed until its shell has ended");
-    let HubNotice::Removed { record, rev } = next(&mut feed).await else { panic!("the terminal wasn't removed") };
-    assert_eq!(record, RecordKey::Terminal { id: "t".into() });
-    assert!(rev > opened.rev);
+    waiting::task::wait("the terminal to go", || hub.terminals.count() == 0).await;
     assert!(hub.workspace_terminals(&"w".into()).is_empty());
     assert_eq!(close().await.map_err(|e| e.code), Err(ErrorCode::NotFound));
 }

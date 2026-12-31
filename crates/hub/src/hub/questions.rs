@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
+use protocol::client::ApiError;
 use protocol::client::drafts::{ChatQuestionAnswers, ChatQuestionDraft};
-use protocol::client::{ApiError, HubNotice};
 use protocol::link::Link;
 use protocol::model::{ChatId, OpenQuestion, QuestionReply};
 use serde_json::{Value, json};
@@ -13,10 +13,7 @@ use super::{Hub, new_id};
 impl Hub {
     pub(crate) async fn draft_question(&self, draft: ChatQuestionDraft) -> Result<OpenQuestion, ApiError> {
         let ChatQuestionAnswers { id, question_id, answers } = draft.change;
-        let open =
-            self.committing(move |store| store.draft_question(&id, &question_id, &answers, draft.typed_at_ms)).await?;
-        self.notify(HubNotice::OpenQuestion(open.clone()));
-        Ok(open)
+        self.committing(move |store| store.draft_question(&id, &question_id, &answers, draft.typed_at_ms)).await
     }
 
     pub(crate) async fn answer_question(

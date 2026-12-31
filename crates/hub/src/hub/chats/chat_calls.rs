@@ -45,8 +45,7 @@ impl Hub {
         let Some((chat, _rev, told)) = deleted else {
             let chat = self.scheduler(&id).await?;
             let closed = if force { chat.close_anyway().await } else { chat.close().await };
-            closed?;
-            return self.announce_questions(id).await;
+            return Ok(closed?);
         };
         self.schedulers.lock().forget(&id);
         self.after_judging(told).await;

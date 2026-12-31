@@ -1,19 +1,20 @@
 use protocol::capability::asking::QuestionAnswer;
 use protocol::event::{ChatEvent, EventBody};
 use protocol::model::{
-    ApprovalId, ChatId, ChatQuestion, ClientMessageId, OpenQuestion, QuestionReply, Rev, RunId, SentQuestionReply, Seq,
+    ApprovalId, ChatId, ChatQuestion, ClientMessageId, OpenQuestion, QuestionReply, RunId, SentQuestionReply, Seq,
     SettledAt, Settlement,
 };
 use protocol::prompt::{Prompt, PromptFrom};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 
+use super::super::chats::workspace_of;
 use super::super::events::insert_scheduled;
 use super::super::follows::asked_on;
 use super::super::queue::check_prompt_target;
 use super::super::scheduling::{Commit, Schedule, submit_in};
 use super::super::{
-    Columns, OneValue, Saved, Store, StoreError, columns, current_rev, json_at, lock, place_of, required_json_at,
-    rev_of, seq_column, seq_of, text_at,
+    Columns, Fact, OneValue, Saved, Store, StoreError, columns, json_at, lock, place_of, required_json_at, rev_of,
+    seq_column, seq_of, text_at,
 };
 use crate::scheduling::{SavedSchedule, Submission, Timing};
 
@@ -59,12 +60,8 @@ fn group(conn: &Connection, id: &ChatId, question: &ApprovalId) -> Result<OpenQu
         .ok_or_else(|| StoreError::NotFound { kind: "open question", id: question.to_string() })
 }
 
-pub(crate) enum QuestionChange {
-    Opened(Box<OpenQuestion>),
-    Closed { question_id: ApprovalId, rev: Rev },
-}
-
-pub(in super::super) fn record(tx: &Connection, event: &ChatEvent) -> Result<Option<QuestionChange>, StoreError> {
+/// Whether the event opened or closed a question.
+pub(in super::super) fn record(tx: &Connection, event: &ChatEvent) -> Result<bool, StoreError> {
     let id = &event.chat_id;
     if let EventBody::QuestionAsked { question_id, questions, .. } = &event.body {
         check_prompt_target(tx, id)?;
@@ -73,7 +70,7 @@ pub(in super::super) fn record(tx: &Connection, event: &ChatEvent) -> Result<Opt
             "INSERT INTO chat_questions (session_id, question_id, asked) VALUES (?, ?, ?)",
             params![id.as_str(), question_id.as_str(), seq_column(event.seq)],
         )?;
-        return Ok(Some(QuestionChange::Opened(Box::new(group(tx, id, question_id)?))));
+        return Ok(true);
     }
     if let EventBody::QuestionWithdrawn { question_id, .. } = &event.body {
         accepting(tx, id, question_id)?;
@@ -90,9 +87,9 @@ pub(in super::super) fn record(tx: &Connection, event: &ChatEvent) -> Result<Opt
         if changed == 0 {
             return Err(StoreError::NotFound { kind: "open question", id: question_id.to_string() });
         }
-        return Ok(Some(QuestionChange::Closed { question_id: question_id.clone(), rev: current_rev(tx)? }));
+        return Ok(true);
     }
-    let Some((prompt, at)) = SettledAt::of(event) else { return Ok(None) };
+    let Some((prompt, at)) = SettledAt::of(event) else { return Ok(false) };
     let dropped = at.how == Some(Settlement::Dropped);
     // Late intake can reverse a drop until another answer is queued. A second drop mustn't undo edits.
     let changed = tx
@@ -104,17 +101,10 @@ pub(in super::super) fn record(tx: &Connection, event: &ChatEvent) -> Result<Opt
                     WHERE e.session_id = ?1 AND e.seq = ?2 AND s.closed_at_ms IS NULL
                 ) END
              WHERE session_id = ?1 AND replied = ?2 AND dropped <> ?3
-             AND EXISTS (SELECT 1 FROM events WHERE session_id = ?1 AND seq = ?2 AND kind = 'user_prompt')
-             RETURNING question_id",
+             AND EXISTS (SELECT 1 FROM events WHERE session_id = ?1 AND seq = ?2 AND kind = 'user_prompt')",
         )?
-        .query_row(params![id.as_str(), seq_column(prompt), dropped, event.ts_ms], OneValue::read::<String>)
-        .optional()?;
-    let Some(question_id) = changed.map(ApprovalId::from) else { return Ok(None) };
-    if dropped {
-        Ok(Some(QuestionChange::Opened(Box::new(group(tx, id, &question_id)?))))
-    } else {
-        Ok(Some(QuestionChange::Closed { question_id, rev: current_rev(tx)? }))
-    }
+        .execute(params![id.as_str(), seq_column(prompt), dropped, event.ts_ms])?;
+    Ok(changed > 0)
 }
 
 pub(in super::super) fn show_replies(
@@ -187,7 +177,9 @@ impl Store {
             return Err(StoreError::TypedEarlier);
         }
         let changed = group(&tx, id, question)?;
+        let workspace = workspace_of(&tx, id)?;
         self.commit_rpc(tx, || Saved::Question(question.clone()))?;
+        self.chat_changed(id, &workspace, &[Fact::Answers]);
         Ok(changed)
     }
 

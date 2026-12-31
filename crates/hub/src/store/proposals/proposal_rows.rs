@@ -2,7 +2,7 @@ use protocol::client::listed::ProposalListing;
 use protocol::event::LinkedImage;
 use protocol::model::{
     AnswerProblem, AskKey, ChatId, ChatNews, ClientMessageId, ClientRequestId, Proposal, ProposalId, Proposed,
-    Response, RevisionNumber, RevisionStanding, ToolUseId, Withdrawal,
+    Response, Rev, RevisionNumber, RevisionStanding, ToolUseId, Withdrawal,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use super::super::follows::chats::{inform_on, preview};
 use super::super::made::Made;
 use super::super::scheduling::{Schedule, submit_in};
-use super::super::{Columns, Judged, OneValue, Saved, Store, StoreError, lock};
+use super::super::{Columns, Fact, Judged, OneValue, Saved, Store, StoreError, lock};
 use super::proposal_reads::{PROPOSAL_WITH_NEWEST, proposal_columns, proposal_from_row, proposal_on, with_summaries};
 use crate::scheduling::{Submission, Timing};
 
@@ -258,6 +258,7 @@ impl Store {
         )?;
         let withdrawn = proposal_on(&tx, id)?;
         tx.commit()?;
+        self.chat_changed(&withdrawn.chat_id, &withdrawn.workspace_id, &[Fact::Proposals]);
         Ok(Withdrawing::Withdrew(withdrawn))
     }
 
@@ -277,15 +278,19 @@ impl Store {
     }
 }
 
-/// Oldest first, each with its newest revision.
-pub(in crate::store) fn proposals_of(conn: &Connection, chat_id: &ChatId) -> Result<Vec<Proposal>, StoreError> {
+/// Oldest first, each with its newest revision. Only those changed since `after`, if it's given.
+pub(in crate::store) fn proposals_of(
+    conn: &Connection,
+    chat_id: &ChatId,
+    after: Option<Rev>,
+) -> Result<Vec<Proposal>, StoreError> {
     let proposals = conn
         .prepare_cached(&format!(
             "SELECT {} FROM {PROPOSAL_WITH_NEWEST}
-                 WHERE p.session_id = ? ORDER BY p.created_at_ms, p.rowid",
+                 WHERE p.session_id = ?1 AND (?2 IS NULL OR p.rev > ?2) ORDER BY p.created_at_ms, p.rowid",
             proposal_columns()
         ))?
-        .query_map([chat_id.as_str()], proposal_from_row)?
+        .query_map(params![chat_id.as_str(), after.map(|rev| rev.get().cast_signed())], proposal_from_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     proposals.into_iter().map(|proposal| with_summaries(conn, proposal)).collect()
 }

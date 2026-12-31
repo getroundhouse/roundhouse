@@ -1,32 +1,31 @@
-use std::sync::Arc;
+use std::collections::{HashSet, VecDeque};
 
-use protocol::client::related_records::{Change, Snapshot, Update};
+use protocol::client::related_records::{Change, Reading, Removed, Snapshot, Start, Update};
 use protocol::client_to_hub::INITIAL_READ;
-use protocol::model::{ChatId, Level, Rev};
+use protocol::model::{ChatId, OpenQuestion, Rev};
 use rrpc::{Context, Error, Feed};
-use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::watch;
 
 use super::chats::gone;
 use super::rpc::Service;
-use crate::hub::{Followed, Following, Hub, Notices};
-use crate::store::View;
+use crate::hub::{Followed, Following, Hub};
+use crate::store::{RelatedSince, View};
 
 impl Service {
     pub(super) async fn related_records(&self, cx: Context, id: ChatId) -> rrpc::Result<Feed<Snapshot, Update>> {
         self.scan_until(cx.open_deadline(), |_| async {
-            let watching = cx.watching().then(|| (self.hub.subscribe_feed(), self.hub.watch(View::Starts(id.clone()))));
-            let initial = list(&self.hub, &id).await?;
-            let listed = initial.rev;
-            let feed = Feed::new(initial, listed.get());
-            let Some((notices, starts)) = watching else { return Ok(feed) };
+            let changed = cx.watching().then(|| self.hub.watch(View::Related(id.clone())));
+            let current = list(&self.hub, &id).await?;
+            let (read, through) = (Read::of(&current), current.rev.get());
+            let feed = Feed::new(current, through);
+            let Some(changed) = changed else { return Ok(feed) };
             Ok(feed.follow(RecordsWatch {
                 _following: self.hub.follow([Followed::Chat(id.clone())]),
                 service: self.clone(),
-                id: id.clone(),
-                notices,
-                starts,
-                listed,
-                through: listed,
+                chat: id,
+                changed,
+                read,
+                pending: VecDeque::new(),
             }))
         })
         .await
@@ -37,83 +36,103 @@ async fn list(hub: &Hub, chat: &ChatId) -> rrpc::Result<Snapshot> {
     hub.related_records(chat.clone()).await.map_err(|e| gone(&e))
 }
 
+/// Unlike [`watch_rows`](Service::watch_rows), its list and updates carry the records' own revisions, which a list
+/// covers only if no observation changes as it's read.
 struct RecordsWatch {
     _following: Following,
     service: Service,
-    id: ChatId,
-    notices: Notices,
-    starts: tokio::sync::watch::Receiver<()>,
-    listed: Rev,
-    through: Rev,
+    chat: ChatId,
+    changed: watch::Receiver<()>,
+    read: Read,
+    /// Up to `read`, still to be sent.
+    pending: VecDeque<Update>,
+}
+
+/// What tells the next read's changes from the last's.
+struct Read {
+    rev: Rev,
+    starts: Vec<Start>,
+    /// The records that can go before the chat does.
+    removable: HashSet<Removed>,
+}
+
+impl Read {
+    fn of(list: &Snapshot) -> Self {
+        let removable = removable(&list.open_questions, &list.observations);
+        Self { rev: list.rev, starts: list.starts.clone(), removable }
+    }
+
+    /// Oldest first.
+    fn catch_up(&mut self, chat: &ChatId, next: RelatedSince) -> Vec<Update> {
+        let after = std::mem::replace(&mut self.rev, next.rev);
+        let left = removable(&next.open_questions, &next.observations);
+        let mut changes = next.changed;
+        let current = next.open_questions.into_iter().map(Change::OpenQuestion);
+        let current = current.chain(next.observations.into_iter().map(Change::Observation));
+        changes.extend(current.filter(|change| change.rev() > after));
+        changes.sort_by_key(Change::rev);
+        let before = std::mem::replace(&mut self.removable, left);
+        let gone = before.into_iter().filter(|key| !self.removable.contains(key));
+        changes.extend(gone.map(|key| Change::Removed { chat_id: chat.clone(), key, rev: self.rev }));
+        changes.into_iter().map(Update::Changed).collect()
+    }
+}
+
+fn removable(questions: &[OpenQuestion], readings: &[Reading]) -> HashSet<Removed> {
+    let questions = questions.iter().map(|v| Removed::OpenQuestion(v.question_id.clone()));
+    questions.chain(readings.iter().map(Reading::key)).collect()
+}
+
+impl RecordsWatch {
+    async fn reread(&mut self) -> rrpc::Result<()> {
+        let hub = &self.service.hub;
+        let next = hub.related_since(self.chat.clone(), self.read.rev).await.map_err(|e| gone(&e))?;
+        if next.starts == self.read.starts {
+            self.pending.extend(self.read.catch_up(&self.chat, next));
+        } else {
+            // A start has no revision to send it under.
+            let list = list(hub, &self.chat).await?;
+            self.read = Read::of(&list);
+            self.pending.push_back(Update::Replace(list));
+        }
+        Ok(())
+    }
 }
 
 impl rrpc::FeedSource<Update> for RecordsWatch {
     async fn next(&mut self) -> rrpc::Result<rrpc::Change<Update>> {
         let mut revoked = self.service.access.revoked().clone();
-        let value = tokio::select! {
-            biased;
-            ended = revoked.wait_for(|value| *value) => return Err(if ended.is_ok() { Error::Unauthorized } else { Error::Unavailable }),
-            value = self.receive() => value?,
-        };
-        self.service.access.registered()?;
-        Ok(rrpc::Change::Value { value, through: self.through.get() })
-    }
-}
-
-impl RecordsWatch {
-    async fn receive(&mut self) -> rrpc::Result<Update> {
-        let level = Level::Chat { id: self.id.clone() };
         loop {
-            let received = tokio::select! {
-                result = self.starts.changed() => {
-                    result.map_err(|_| Error::Disconnected)?;
-                    break;
+            tokio::select! {
+                biased;
+                ended = revoked.wait_for(|value| *value) => return Err(if ended.is_ok() { Error::Unauthorized } else { Error::Unavailable }),
+                Some(value) = std::future::ready(self.pending.pop_front()) => {
+                    let through = value.rev().get();
+                    return Ok(rrpc::Change::Value { value, through });
                 }
-                received = self.notices.recv() => received,
-            };
-            let notice = match received {
-                Ok(notice) if notice.level().as_ref() == Some(&level) => Arc::unwrap_or_clone(notice),
-                Ok(_) => continue,
-                Err(RecvError::Closed) => return Err(Error::Disconnected),
-                Err(RecvError::Lagged(_)) => break,
-            };
-            let change = Change::try_from(notice)?;
-            if change.rev() <= self.listed {
-                continue;
+                changed = self.changed.changed() => changed.map_err(|_| Error::Disconnected)?,
             }
-            // Different records can be announced out of commit order. Only a list covers
-            // every record through its revision, so a late notice can't simply be dropped.
-            if change.rev() < self.through {
-                break;
-            }
-            self.through = change.rev();
-            return Ok(Update::Changed(change));
+            let until = std::time::Instant::now() + INITIAL_READ;
+            let service = self.service.clone();
+            service.scan_until(until, |_| self.reread()).await?;
         }
-
-        self.notices = self.service.hub.subscribe_feed();
-        self.starts.borrow_and_update();
-        let until = tokio::time::Instant::now().into_std() + INITIAL_READ;
-        let snapshot = self.service.scan_until(until, |_| list(&self.service.hub, &self.id)).await?;
-        self.listed = snapshot.rev;
-        self.through = snapshot.rev;
-        Ok(Update::Replace(snapshot))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use std::time::Instant;
 
+    use protocol::capability::asking::QuestionAnswer;
     use protocol::capability::output::TodoList;
     use protocol::capability::setup::{ServerState, ServerTool, ToolServerState};
-    use protocol::client::HubNotice;
-    use protocol::client::related_records::Removed;
     use protocol::client::transcripts::{Transcripts, TranscriptsClient};
     use protocol::client::v7::ClientToHub;
     use protocol::event::EventBody;
     use protocol::fixtures::{self, observed};
     use protocol::model::{
-        CacheTtl, ChatQuestion, ContextUsage, ConversationCache, Ending, ObservationKey, PromptCache, SettledBy,
+        CacheTtl, ChatQuestion, ContextUsage, ConversationCache, Ending, ObservationKey, PromptCache, Seq, SettledBy,
         Subagent,
     };
     use rrpc::{Apply, Delivery, Watch};
@@ -136,6 +155,12 @@ mod tests {
         change
     }
 
+    fn ask(hub: &Hub, id: &str) -> Seq {
+        let questions = vec![ChatQuestion { question: fixtures::question("Where?", &[], false), context: None }];
+        let ask = EventBody::QuestionAsked { question_id: id.into(), questions, reply: None, withdrawn: None };
+        hub.store().append(&"s".into(), None, &ask).unwrap().event.seq
+    }
+
     #[tokio::test]
     async fn a_chat_gets_only_its_changes_and_a_fresh_list_when_it_reopens() {
         let dir = tempfile::tempdir().unwrap();
@@ -145,14 +170,7 @@ mod tests {
         let client_session = application_session(service, None);
         let client = TranscriptsClient::new(client_session.client());
         let id = ChatId::from("s");
-        let question = ChatQuestion { question: fixtures::question("Where?", &[], false), context: None };
-        let ask = EventBody::QuestionAsked {
-            question_id: "q".into(),
-            questions: vec![question],
-            reply: None,
-            withdrawn: None,
-        };
-        hub.store().append(&id, None, &ask).unwrap();
+        ask(&hub, "q");
         hub.seed_reply_heard(&id, &"answer".into(), Ending::ToTheEnd, SettledBy::Device).await.unwrap();
         let other = new_chat("elsewhere", "w");
         hub.store().create_chat(&other, Creation::Seed).unwrap().unwrap();
@@ -274,42 +292,57 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_late_notice_and_a_gap_each_relist_before_sending_more_changes() {
+    async fn changes_since_the_last_read_go_oldest_first_and_settle_on_a_fresh_list() {
         let dir = tempfile::tempdir().unwrap();
         let hub = hub_in(dir.path());
         let connection = hub.updates.clients.connection();
         let (service, _revoke) = revocable_service(hub.clone(), &connection);
+        let asked = ask(&hub, "withdrawn");
+        ask(&hub, "typed");
+        for id in ["same", "changed"] {
+            hub.seed_subagent(&fixtures::subagent(id)).await.unwrap();
+        }
+        hub.seed_proposal(&fixtures::proposal("same"), &[]).unwrap();
+        hub.seed_reply_heard(&"s".into(), &"same".into(), Ending::ToTheEnd, SettledBy::Device).await.unwrap();
+        hub.seed_observation(observed::context(
+            "s",
+            ContextUsage { used_tokens: 1, max_tokens: 2, model_tokens: None, max_set_by: None, parts: vec![] },
+        ))
+        .await
+        .unwrap();
+        hub.seed_observation(observed::goal("s", None)).await.unwrap();
         let method = ClientToHub::spec().method("Transcripts.related").unwrap();
         let cx = Context::incoming(method, Instant::now() + WAIT, None, true).unwrap();
         let feed = service.related(cx, "s".into()).await.unwrap();
-        let rrpc::Response::Feed { next: Some(mut source), .. } = feed.response().unwrap() else { panic!() };
+        let rrpc::Response::Feed { initial, next: Some(mut source), .. } = feed.response().unwrap() else { panic!() };
+        let mut local: Snapshot = rrpc::decode(&initial).unwrap();
 
-        let late = hub.store().seed_subagent(&fixtures::subagent("late")).unwrap();
-        let newer = hub.seed_proposal(&fixtures::proposal("newer"), &[]).unwrap();
-        hub.notify(HubNotice::Subagent(late));
-        let Delivery::Value(_, through) = timeout(WAIT, source.next()).await.unwrap().unwrap() else { panic!() };
-        assert_eq!(through, newer.rev.get());
+        let withdrawn =
+            EventBody::QuestionWithdrawn { question_id: "withdrawn".into(), asked, why: "Found it.".into() };
+        hub.store().append(&"s".into(), None, &withdrawn).unwrap();
+        hub.seed_observation_removed(ObservationKey::ChatGoal { chat_id: "s".into() }).await.unwrap();
+        let proposal = hub.seed_proposal(&fixtures::proposal("new"), &[]).unwrap();
+        let answers = [QuestionAnswer { typed: Some("On main".into()), picked: vec![] }];
+        let typed = hub.store().draft_question(&"s".into(), &"typed".into(), &answers, 1).unwrap();
+        let changed = Subagent { report: Some("Done.".into()), ..fixtures::subagent("changed") };
+        let changed = hub.seed_subagent(&changed).await.unwrap();
+        let heard =
+            hub.store().keep_reply_heard(&"s".into(), &"new".into(), Ending::ToTheEnd, SettledBy::Device).unwrap();
+        hub.seed_observation(observed::todos("s", TodoList::default())).await.unwrap();
+        let fresh = hub.related_records("s".into()).await.unwrap();
 
-        for gap in [false, true] {
-            if gap {
-                hub.seed_observation(observed::goal("s", None)).await.unwrap();
-                for _ in 0..1024 {
-                    hub.notify(HubNotice::Unknown);
-                }
-            }
+        // Whatever hasn't changed isn't read or sent again.
+        let mut order = Vec::new();
+        for _ in 0..7 {
             let Delivery::Value(bytes, through) = timeout(WAIT, source.next()).await.unwrap().unwrap() else {
                 panic!()
             };
-            let Update::Replace(snapshot) = rrpc::decode(&bytes).unwrap() else { panic!() };
-            assert_eq!(through, snapshot.rev.get());
-            assert_eq!(snapshot, hub.related_records("s".into()).await.unwrap());
+            local.apply(rrpc::decode(&bytes).unwrap(), through).unwrap();
+            order.push(through);
         }
-
-        let child = hub.seed_subagent(&fixtures::subagent("after")).await.unwrap();
-        let Delivery::Value(bytes, through) = timeout(WAIT, source.next()).await.unwrap().unwrap() else { panic!() };
-        let Update::Changed(change) = rrpc::decode(&bytes).unwrap() else { panic!() };
-        assert_eq!(through, child.rev.get());
-        assert_eq!(change, Change::Subagent(child));
+        let revs = [proposal.rev, typed.rev, changed.rev, heard.unwrap().rev, fresh.rev, fresh.rev, fresh.rev];
+        assert_eq!(order, revs.map(Rev::get));
+        assert_eq!(local, fresh);
     }
 
     #[tokio::test]

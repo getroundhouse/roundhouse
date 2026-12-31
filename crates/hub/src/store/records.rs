@@ -1,5 +1,5 @@
-use protocol::client::related_records::Snapshot;
-use protocol::model::{Account, AgentKind, ChatId, ProviderName, Records, Rev};
+use protocol::client::related_records::{Change, Reading, Snapshot, Start};
+use protocol::model::{Account, AgentKind, ChatId, OpenQuestion, ProviderName, Records, Rev, WorkspaceId};
 use protocol::model_scale::ModelPreferences;
 use rusqlite::{Row, Transaction};
 
@@ -23,6 +23,18 @@ pub(crate) struct CatalogSnapshot {
     pub(crate) preferences: ModelPreferences,
     pub(crate) ambient_logins: AmbientLogins,
     pub(crate) usage_credit_models: bool,
+}
+
+/// What a chat's records list needs to catch up from an earlier revision.
+pub(crate) struct RelatedSince {
+    pub(crate) rev: Rev,
+    /// Subagents, proposals and replies heard changed since. They last as long as the chat, so none is ever missing.
+    pub(crate) changed: Vec<Change>,
+    /// All there are, as are those below.
+    pub(crate) open_questions: Vec<OpenQuestion>,
+    /// The hub keeps these, and adds them.
+    pub(crate) observations: Vec<Reading>,
+    pub(crate) starts: Vec<Start>,
 }
 
 impl Store {
@@ -99,26 +111,46 @@ impl Store {
     }
 
     /// The hub keys chat observations by both IDs. Read them with the records in one transaction.
-    pub(crate) fn related_in_workspace(
-        &self,
-        chat_id: &ChatId,
-    ) -> Result<(protocol::model::WorkspaceId, Snapshot), StoreError> {
+    pub(crate) fn related_in_workspace(&self, chat_id: &ChatId) -> Result<(WorkspaceId, Snapshot), StoreError> {
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;
         let workspace = super::chats::workspace_of(&tx, chat_id)?;
         let records = Snapshot {
             chat_id: chat_id.clone(),
             starts: super::started_by::starts_by(&tx, chat_id)?,
-            subagents: subagents_of(&tx, chat_id)?,
-            proposals: proposals_of(&tx, chat_id)?,
+            subagents: subagents_of(&tx, chat_id, None)?,
+            proposals: proposals_of(&tx, chat_id, None)?,
             open_questions: super::questions::open_questions(&tx, chat_id)?,
-            replies_heard: replies_heard_of(&tx, chat_id)?,
+            replies_heard: replies_heard_of(&tx, chat_id, None)?,
             // Observations, which the hub keeps, and lists with these.
             observations: Vec::new(),
             rev: current_rev(&tx)?,
         };
         tx.commit()?;
         Ok((workspace, records))
+    }
+
+    /// As [`Self::related_in_workspace`], without reading the history that hasn't changed.
+    pub(crate) fn related_since(
+        &self,
+        chat_id: &ChatId,
+        after: Rev,
+    ) -> Result<(WorkspaceId, RelatedSince), StoreError> {
+        let mut conn = lock(&self.reader);
+        let tx = conn.transaction()?;
+        let workspace = super::chats::workspace_of(&tx, chat_id)?;
+        let subagents = subagents_of(&tx, chat_id, Some(after))?.into_iter().map(Change::Subagent);
+        let proposals = proposals_of(&tx, chat_id, Some(after))?.into_iter().map(|v| Change::Proposal(Box::new(v)));
+        let heard = replies_heard_of(&tx, chat_id, Some(after))?.into_iter().map(Change::ReplyHeard);
+        let since = RelatedSince {
+            rev: current_rev(&tx)?,
+            changed: subagents.chain(proposals).chain(heard).collect(),
+            open_questions: super::questions::open_questions(&tx, chat_id)?,
+            observations: Vec::new(),
+            starts: super::started_by::starts_by(&tx, chat_id)?,
+        };
+        tx.commit()?;
+        Ok((workspace, since))
     }
 }
 

@@ -1,14 +1,18 @@
-use protocol::client::HubNotice;
 use protocol::client::chat_lists::WorkspaceChange;
 use protocol::client::comments::CommentAdd;
-use protocol::client::workspaces::{DetailChange, RunningSetup, SkipSetupRefusal, WorkspacesClient};
-use protocol::model::{CommentDraft, DiffSide, Observed, OtherBuild, RecordKey, SetupStatus, WorkspaceId};
-use rrpc::{Apply, Error, Update};
+use protocol::client::workspaces::{DetailChange, RunningSetup, SkipSetupRefusal, WorkspaceDetail, WorkspacesClient};
+use protocol::fixtures::observed::{branches, current, worker_build};
+use protocol::model::{
+    Branches, ChangeSummary, CommentDraft, DiffSide, Head, Observation, ObservationKey, Observed, OwnPullRequestDetail,
+    OwnPullRequestSaid, Rev, SetupStatus, WorkspaceId,
+};
+use protocol::terminal::TerminalExit;
+use rrpc::{Apply, Error, Update, Watch};
 use waiting::task::{for_signal, wait};
 
 use super::{Pause, application_session, revocable_service};
-use crate::hub::tests::hub_in;
-use crate::hub::{Followed, WorkspaceWorkerBuild};
+use crate::hub::tests::{hub_in, terminal_in_w};
+use crate::hub::{Followed, TerminalWorker};
 use crate::lifecycle::Input;
 
 fn draft() -> CommentDraft {
@@ -37,14 +41,30 @@ async fn only_watching_detail_keeps_the_workspace_current_and_revocation_release
     drop(detail);
     wait("release after dropping detail while the terminal list stays open", || !follows()).await;
     let mut detail = api.detail(id.clone()).watch().await.unwrap();
-    let other = OtherBuild { said: Some("another".into()) };
-    hub.observation_read::<WorkspaceWorkerBuild>(id.clone(), other, 42).await.result().unwrap();
-    let Update::Value(DetailChange::Build(build)) = for_signal("the build", detail.next()).await.unwrap() else {
-        panic!()
-    };
-    assert_eq!(build, hub.observation::<WorkspaceWorkerBuild>(&id));
-    assert_ne!(build, Observed::NotKnown);
-    hub.observation_gone::<WorkspaceWorkerBuild>(id.clone()).await.result().unwrap();
+    let (workspace_id, rev) = (|| id.clone(), Rev::default());
+    let pull_request = current(OwnPullRequestSaid { pull_request: None });
+    for (through, observation) in (1..).zip([
+        Observation::WorkspaceChanges {
+            workspace_id: workspace_id(),
+            changes: current(ChangeSummary::new("base".into(), Vec::new())),
+            rev,
+        },
+        branches("w", Branches { head: Head::Detached { commit: "base".into() }, had: Vec::new() }),
+        Observation::WorkspacePullRequest { workspace_id: workspace_id(), pull_request, rev },
+        Observation::WorkspacePullRequestDetail {
+            workspace_id: workspace_id(),
+            detail: current(OwnPullRequestDetail { pull_request: None }),
+            rev,
+        },
+        Observation::WorkspaceRepositoryUnseen { workspace_id: workspace_id(), unseen: current(None), rev },
+        worker_build("w", Some("another")),
+    ]) {
+        hub.seed_observation(observation).await.unwrap();
+        let Update::Value(change) = for_signal("the observation", detail.next()).await.unwrap() else { panic!() };
+        detail.initial.apply(change, through).unwrap();
+        assert_eq!(detail.initial, api.detail(id.clone()).snapshot().await.unwrap());
+    }
+    hub.seed_observation_removed(ObservationKey::WorkspaceWorkerBuild { workspace_id: workspace_id() }).await.unwrap();
     assert!(matches!(
         for_signal("forgotten build", detail.next()).await,
         Ok(Update::Value(DetailChange::Build(Observed::NotKnown)))
@@ -56,6 +76,13 @@ async fn only_watching_detail_keeps_the_workspace_current_and_revocation_release
     assert!(matches!(for_signal("terminals revoked", terminals.next()).await, Err(Error::Unauthorized)));
     assert!(matches!(for_signal("directory revoked", list.next()).await, Err(Error::Unauthorized)));
     wait("the last workspace watch to leave", || !follows()).await;
+}
+
+async fn setup_becomes(detail: &mut Watch<WorkspaceDetail, DetailChange>, expected: Option<RunningSetup>) {
+    while detail.initial.running_setup != expected {
+        let Update::Value(change) = for_signal("setup to change", detail.next()).await.unwrap() else { panic!() };
+        detail.initial.apply(change, detail.through()).unwrap();
+    }
 }
 
 #[tokio::test]
@@ -76,9 +103,7 @@ async fn detail_shows_a_saved_attempt_and_its_skip_before_the_script_ends() {
     let before = hub.workspace(&id).await.unwrap();
 
     assert_eq!(api.skip_setup(id.clone(), attempt).await.unwrap(), Ok(()));
-    let Update::Value(skip) = for_signal("skipping", detail.next()).await.unwrap() else { panic!() };
-    detail.initial.apply(skip, 1).unwrap();
-    assert_eq!(detail.initial.running_setup, Some(RunningSetup { attempt, skipping: true }));
+    setup_becomes(&mut detail, Some(RunningSetup { attempt, skipping: true })).await;
     assert_eq!(api.detail(id.clone()).snapshot().await.unwrap(), detail.initial);
     assert_eq!(hub.workspace(&id).await.unwrap(), before);
     assert_eq!(before.setup, SetupStatus::Running);
@@ -87,18 +112,15 @@ async fn detail_shows_a_saved_attempt_and_its_skip_before_the_script_ends() {
     let owner = hub.workspace_lifecycle(&id).await.unwrap();
     let ended = owner.apply(Input::SetupEnded(attempt, Some(0))).await.unwrap().unwrap();
     assert_eq!(ended.view.setup, SetupStatus::Failed { code: None });
-    let Update::Value(end) = for_signal("the script to stop", detail.next()).await.unwrap() else { panic!() };
-    detail.initial.apply(end, 2).unwrap();
-    assert_eq!(detail.initial.running_setup, None);
+    setup_becomes(&mut detail, None).await;
     assert_eq!(hub.status().running_setups, 0);
 
     let next = owner.apply(Input::StartSetup).await.unwrap().unwrap().view.setup_attempt().unwrap();
-    let Update::Value(start) = for_signal("the next attempt", detail.next()).await.unwrap() else { panic!() };
-    detail.initial.apply(start, 3).unwrap();
     assert_ne!(next, attempt);
     assert_eq!(api.skip_setup(id.clone(), attempt).await.unwrap(), Ok(()));
     let running = Some(RunningSetup { attempt: next, skipping: false });
-    assert_eq!(detail.initial.running_setup, running);
+    setup_becomes(&mut detail, running).await;
+    assert_eq!(api.detail(id.clone()).snapshot().await.unwrap(), detail.initial);
     drop(detail);
     wait("detail to close during setup", || !hub.followed(&Followed::Workspace(id.clone()))).await;
     assert_eq!(hub.status().running_setups, 1);
@@ -119,11 +141,10 @@ async fn a_draft_saved_during_delivery_reaches_only_its_pane_and_the_directory_r
     let pause = std::sync::Arc::new(Pause::default());
     let slow = application_session(service, Some(pause.clone()));
     let first = CommentDraft { text: "long enough to pause after the first hundred bytes".repeat(4), ..draft() };
-    let before = hub.workspace_comment_draft(id.clone(), Some(first.clone())).await.unwrap();
+    hub.workspace_comment_draft(id.clone(), Some(first.clone())).await.unwrap();
     let opening = tokio::spawn(WorkspacesClient::new(slow.client()).detail(id.clone()).watch());
     for_signal("the detail to start", pause.started.notified()).await;
     let saved = hub.workspace_comment_draft(id.clone(), Some(draft())).await.unwrap();
-    hub.notify(HubNotice::Workspace(before));
     pause.resume.notify_one();
     let mut watch = opening.await.unwrap().unwrap();
     assert_eq!(watch.initial.comment_draft, Some(first));
@@ -165,6 +186,32 @@ async fn a_draft_saved_during_delivery_reaches_only_its_pane_and_the_directory_r
 }
 
 #[tokio::test]
+async fn an_open_terminal_list_follows_a_shell_and_agrees_with_a_list_opened_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let TerminalWorker { hub, worker } = TerminalWorker::running(dir.path()).await;
+    let client = hub.updates.clients.connection();
+    let (service, _revoke) = revocable_service(hub.clone(), &client);
+    let connection = application_session(service, None);
+    let api = WorkspacesClient::new(connection.client());
+    let id = WorkspaceId::from("w");
+    let mut watch = api.terminals(id.clone()).watch().await.unwrap();
+    assert!(watch.initial.terminals.is_empty());
+
+    let opened = hub.terminal_open(terminal_in_w("t")).await.unwrap();
+    let Update::Value(shown) = for_signal("the terminal", watch.next()).await.unwrap() else { panic!() };
+    assert_eq!(shown.terminals, [opened]);
+    let mut later = api.terminals(id.clone()).watch().await.unwrap();
+    assert_eq!(later.initial, shown);
+
+    worker.end_terminal(&"t".into(), TerminalExit { code: Some(0) });
+    for watch in [&mut watch, &mut later] {
+        let Update::Value(ended) = for_signal("the shell to end", watch.next()).await.unwrap() else { panic!() };
+        assert_eq!(ended, api.terminals(id.clone()).snapshot().await.unwrap());
+        assert!(ended.terminals.is_empty());
+    }
+}
+
+#[tokio::test]
 async fn deletion_expires_both_open_reads_and_later_opens() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
@@ -176,8 +223,7 @@ async fn deletion_expires_both_open_reads_and_later_opens() {
     crate::store::tests::another_workspace(hub.store(), id.as_str());
     let mut detail = api.detail(id.clone()).watch().await.unwrap();
     let mut terminals = api.terminals(id.clone()).watch().await.unwrap();
-    let rev = hub.store().discard_workspace(&id, "failed to start").unwrap().0.unwrap();
-    hub.notify(HubNotice::Removed { record: RecordKey::Workspace { id: id.clone() }, rev });
+    hub.store().discard_workspace(&id, "failed to start").unwrap().0.unwrap();
     assert!(matches!(for_signal("deleted workspace", detail.next()).await, Err(Error::Expired)));
     assert!(matches!(for_signal("deleted workspace terminals", terminals.next()).await, Err(Error::Expired)));
     assert_eq!(api.detail(id.clone()).snapshot().await, Err(Error::Expired));
@@ -186,7 +232,7 @@ async fn deletion_expires_both_open_reads_and_later_opens() {
 
 #[tokio::test]
 async fn changing_a_pull_requests_body_only_updates_its_open_pane() {
-    use protocol::model::{Local, OwnPullRequestSaid, OwnSummary, PullRequestSaid};
+    use protocol::model::{Local, OwnSummary, PullRequestSaid};
 
     use crate::hub::WorkspacePullRequest;
 

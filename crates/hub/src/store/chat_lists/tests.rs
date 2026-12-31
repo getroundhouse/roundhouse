@@ -5,6 +5,7 @@ use std::time::Instant;
 use protocol::client::chat_controls::ChatControlState;
 use protocol::client::chat_lists::{Work, WorkspaceActivity, WorkspaceChange, WorkspaceRow};
 use protocol::client::chat_references::Reference;
+use protocol::client::related_records::Snapshot;
 use protocol::event::{TaskKind, TurnOutcome};
 use protocol::model::{ChatId, DraftToKeep, Rev, StartedBy};
 use protocol::worker::executions::{Foreground, WorkerEvent};
@@ -20,7 +21,8 @@ impl Store {
     /// of date. Only the revision that dates a whole reading can move unseen.
     pub(in crate::store) fn watches(&self, chat: &str) -> impl FnOnce() -> Vec<&'static str> {
         let id = || ChatId::from(chat);
-        let tabs = self.watch(View::Chats(self.chat(&id()).unwrap().workspace_id));
+        let workspace = self.chat(&id()).unwrap().workspace_id;
+        let tabs = self.watch(View::Chats(workspace.clone()));
         let index = self.watch_index();
         let on = |view| self.watch(view);
         let checks = [
@@ -38,6 +40,12 @@ impl Store {
             }),
             self.agrees("decision", on(View::Decision(id())), id(), |s, scan, id| {
                 s.decision_for(scan, id, &"ask".into()).map(|kept| (kept.open, kept.draft))
+            }),
+            self.agrees("related", on(View::Related(id())), id(), |s, _, id| {
+                Ok(Snapshot { rev: Rev::default(), ..s.list_related_records(id)? })
+            }),
+            self.agrees("detail", on(View::Detail(workspace)), id(), |s, _, id| {
+                s.workspace_detail(&s.chat(id)?.workspace_id)
             }),
             self.agrees("tabs", tabs, id(), |s, scan, id| s.chat_list(scan, s.chat(id)?.workspace_id, |_| None)),
             self.agrees("sidebar", index.waiting(), id(), |s, scan, _| {
@@ -93,7 +101,7 @@ fn an_archive_takes_its_chats_out_of_every_view_including_the_callers() {
         store.watch(View::Meta(target.id.clone())),
         store.watch(View::Background(target.id.clone())),
         store.watch(View::Queue(target.id.clone())),
-        store.watch(View::Starts(caller.clone())),
+        store.watch(View::Related(caller.clone())),
         store.watch(View::Chats(id.clone())),
     ];
     store.delete_archive(&id, before.rev).unwrap();
@@ -179,7 +187,7 @@ fn a_batch_refresh_keeps_observations_and_reads_only_chats_in_changed_workspaces
     let observe = |row: &mut WorkspaceRow| row.lines = lines.clone();
     let id = protocol::model::WorkspaceId::from("a");
     let picker = store.watch(View::Chats(id.clone()));
-    store.workspace_changed(&id, WorkspaceFact::Observed);
+    store.workspace_changed(&id, &[WorkspaceFact::Lines]);
     assert!(!picker.has_changed().unwrap());
     index.refresh_changed(&store, &scan, |_, _| panic!("read a chat for a line count"), observe).unwrap();
     let WorkspaceChange::Put(row) = updates.try_recv().unwrap() else { panic!() };
@@ -188,7 +196,7 @@ fn a_batch_refresh_keeps_observations_and_reads_only_chats_in_changed_workspaces
 
     let title = Title::typed("New title").unwrap();
     store.rename_title(*deadline, &TitleTarget::Workspace(id.clone()), &title, || Ok(())).unwrap().unwrap();
-    store.workspace_changed(&"z".into(), WorkspaceFact::Row);
+    store.workspace_changed(&"z".into(), &[WorkspaceFact::Row]);
     store.set_draft(&"z".into(), &DraftToKeep::new("draft"), None).unwrap();
     let reads = std::cell::Cell::new(0);
     let (after, _) = index

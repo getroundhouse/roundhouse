@@ -67,8 +67,8 @@ mod tests {
         chat.by = StartedBy::Chat { chat_id: caller.clone(), call: Some(call.clone()) };
         store.create_chat(&chat, Creation::Seed).unwrap().unwrap();
         let mut workspace = store.get_workspace(&chat.workspace).unwrap();
-        let mut changes = store.watch(crate::store::View::Starts(caller.clone()));
-        let other = store.watch(crate::store::View::Starts(chat.id.clone()));
+        let mut changes = store.watch(crate::store::View::Related(caller.clone()));
+        let other = store.watch(crate::store::View::Related(chat.id.clone()));
         let starts = || store.list_related_records(&caller).unwrap().starts;
         let first = Start { call: call.clone(), target: Target::Chat(chat.id.clone()) };
         assert_eq!(starts(), std::slice::from_ref(&first));

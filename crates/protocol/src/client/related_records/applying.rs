@@ -1,6 +1,6 @@
 use rrpc::{Apply, Error, Result};
 
-use super::records::{Change, Removed, Snapshot, Update, Value};
+use super::records::{Change, Reading, Removed, Snapshot, Update, Value};
 
 impl Apply<Update> for Snapshot {
     fn validate(&self, through: u64) -> Result<()> {
@@ -47,7 +47,7 @@ impl Apply<Update> for Snapshot {
                     Change::Proposal(v) => put(&mut self.proposals, *v, |a, b| a.id == b.id),
                     Change::OpenQuestion(v) => put(&mut self.open_questions, v, |a, b| a.question_id == b.question_id),
                     Change::ReplyHeard(v) => put(&mut self.replies_heard, v, |a, b| a.message == b.message),
-                    Change::Observation(v) => put(&mut self.observations, v, |a, b| a.value.key() == b.value.key()),
+                    Change::Observation(v) => put(&mut self.observations, v, |a, b| a.key() == b.key()),
                     Change::Removed { key, .. } => match key {
                         Removed::Subagent(id) => self.subagents.retain(|v| v.id != id),
                         Removed::OpenQuestion(id) => self.open_questions.retain(|v| v.question_id != id),
@@ -58,13 +58,20 @@ impl Apply<Update> for Snapshot {
                         | Removed::ToolServers
                         | Removed::Wait(_)
                         | Removed::Cache => {
-                            self.observations.retain(|v| v.value.key() != key);
+                            self.observations.retain(|v| v.key() != key);
                         }
                     },
                 }
             }
         }
         Ok(())
+    }
+}
+
+impl Reading {
+    /// Names it once it's removed.
+    pub fn key(&self) -> Removed {
+        self.value.key()
     }
 }
 

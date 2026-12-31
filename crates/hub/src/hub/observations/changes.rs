@@ -10,7 +10,7 @@ use super::kept::{Change, Changed, Said, Step, Table};
 use super::kinds::{ChatKey, GoesWith, Kind};
 use super::tables::Gone;
 use crate::hub::Hub;
-use crate::store::{Fact, Record, Store, WorkspaceFact};
+use crate::store::{Fact, Record, Store};
 
 /// Hold across a related record change so readers see both at the same boundary.
 pub(crate) struct Changing<'a> {
@@ -364,15 +364,6 @@ impl Hub {
         if let Some(notice) = notice {
             self.tell_of_observation(notice);
         }
-    }
-
-    pub(super) fn tell_of_observation(&self, notice: ObservationNotice) {
-        use protocol::model::ObservationKey::{WorkspaceLines, WorkspacePullRequest};
-
-        if let WorkspaceLines { workspace_id } | WorkspacePullRequest { workspace_id } = notice.key() {
-            self.store.workspace_changed(&workspace_id, WorkspaceFact::Observed);
-        }
-        self.notify(notice.into());
     }
 }
 

@@ -9,7 +9,9 @@ use super::super::follows::Judged;
 use super::super::instances::{InstanceStage, record_instance};
 use super::super::started_by::{started_by_at, started_by_column};
 use super::super::starts::archived_on;
-use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of};
+use super::super::{
+    ByColumn, Columns, OneValue, Store, StoreError, WorkspaceFact, columns, json_at, lock, rev_of, text_at, text_of,
+};
 
 const FIRST_PORT_BASE: u16 = 55_000;
 
@@ -218,6 +220,7 @@ impl Store {
             self.starts_changed(&previous);
             self.starts_changed(&workspace.started_by);
         }
+        self.workspace_changed(&workspace.id, &[WorkspaceFact::Row]);
         workspace_on(&conn, &workspace.id)
     }
 
@@ -238,6 +241,7 @@ impl Store {
         if changed == 0 {
             return Ok(None);
         }
+        self.workspace_changed(id, &[WorkspaceFact::Row]);
         self.get_workspace(id).map(Some)
     }
 
@@ -289,6 +293,7 @@ impl Store {
         if changed == 0 {
             return Ok(None);
         }
+        self.workspace_changed(id, &[WorkspaceFact::Row]);
         self.get_workspace(id).map(Some)
     }
 
@@ -305,7 +310,11 @@ impl Store {
     /// Returns whether it was on another.
     pub fn set_workspace_branch(&self, id: &WorkspaceId, branch: &BranchName) -> Result<bool, StoreError> {
         let update = "UPDATE workspaces SET branch = ?1 WHERE id = ?2 AND branch IS NOT ?1";
-        Ok(lock(&self.writer).execute(update, params![branch.as_str(), id.as_str()])? > 0)
+        let changed = lock(&self.writer).execute(update, params![branch.as_str(), id.as_str()])? > 0;
+        if changed {
+            self.workspace_changed(id, &[WorkspaceFact::Row]);
+        }
+        Ok(changed)
     }
 
     pub fn get_workspace(&self, id: &WorkspaceId) -> Result<Workspace, StoreError> {

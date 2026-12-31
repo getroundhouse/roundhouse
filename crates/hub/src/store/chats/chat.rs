@@ -154,7 +154,7 @@ impl Store {
         let following = follower.map(|caller| super::workspace_of(&tx, caller)).transpose()?;
         self.commit_rpc(tx, || saved.clone())?;
         self.starts_changed(&chat.by);
-        self.chat_changed(&chat.id, &chat.workspace, &[Fact::Record]);
+        self.chat_changed(&chat.id, &chat.workspace, &[Fact::Record, Fact::Workspace]);
         if let (Some(caller), Some(workspace)) = (follower, following) {
             self.chat_changed(caller, &workspace, &[Fact::Follows]);
         }
@@ -241,7 +241,7 @@ impl Store {
         )?;
         self.commit_rpc(tx, || Saved::Chat(chat.id.clone()))?;
         self.starts_changed(&chat.by);
-        self.chat_changed(&chat.id, &chat.workspace, &[Fact::Record]);
+        self.chat_changed(&chat.id, &chat.workspace, &[Fact::Record, Fact::Workspace]);
         Ok(Made::New(chat.id.clone()))
     }
 }

@@ -108,7 +108,7 @@ impl Store {
                 self.starts_changed(caller);
             }
             for workspace in &gone.workspaces {
-                self.workspace_changed(workspace, WorkspaceFact::Deleted);
+                self.workspace_changed(workspace, &[WorkspaceFact::Deleted]);
             }
         }
         drop(writer);
@@ -159,9 +159,6 @@ impl Deleted {
         let workspace = workspace_on(conn, id)?;
         self.callers.push(workspace.started_by);
         self.retire(conn, workspace.instance_id.as_str())?;
-        for comment in ids(conn, "SELECT id FROM diff_comments WHERE workspace_id = ?", key)? {
-            self.records.push(RecordKey::Comment { id: comment.into() });
-        }
         conn.execute("DELETE FROM diff_comments WHERE workspace_id = ?", [key])?;
         conn.execute("DELETE FROM child_worktrees WHERE workspace_id = ?", [key])?;
         let starts = "SELECT DISTINCT started_by FROM chats WHERE workspace_id = ? AND started_by IS NOT NULL";
@@ -180,18 +177,6 @@ impl Deleted {
 
     fn remove_chat(&mut self, conn: &Connection, id: ChatId, workspace: &WorkspaceId) -> Result<(), StoreError> {
         let key = id.as_str();
-        for proposal in ids(conn, "SELECT id FROM proposals WHERE session_id = ?", key)? {
-            self.records.push(RecordKey::Proposal { id: proposal.into() });
-        }
-        for subagent in ids(conn, "SELECT call FROM subagents WHERE session_id = ?", key)? {
-            self.records.push(RecordKey::Subagent { chat_id: id.clone(), subagent: subagent.into() });
-        }
-        for message in ids(conn, "SELECT message FROM replies_heard WHERE session_id = ?", key)? {
-            self.records.push(RecordKey::ReplyHeard { chat_id: id.clone(), message: message.into() });
-        }
-        for question in ids(conn, "SELECT question_id FROM chat_questions WHERE session_id = ?", key)? {
-            self.records.push(RecordKey::OpenQuestion { chat_id: id.clone(), question_id: question.into() });
-        }
         conn.execute("DELETE FROM attachments WHERE session_id = ?", [key])?;
         conn.execute("DELETE FROM events WHERE session_id = ?", [key])?;
         conn.execute("DELETE FROM subagents WHERE session_id = ?", [key])?;

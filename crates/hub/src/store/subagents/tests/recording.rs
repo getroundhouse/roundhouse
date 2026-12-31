@@ -53,8 +53,12 @@ pub(super) fn exited() -> EventBody {
 }
 
 pub(super) fn record(store: &Store, body: &EventBody) -> (ChatEvent, Vec<String>) {
+    let before = store.current_rev().unwrap();
     let appended = store.append(&"s".into(), None, body).unwrap();
-    (appended.event, appended.subagents.iter().map(|call| call.as_str().to_owned()).collect())
+    let listed = store.list_related_records(&"s".into()).unwrap().subagents;
+    let changed: Vec<_> = listed.into_iter().filter(|v| v.rev > before).map(|v| v.id.as_str().to_owned()).collect();
+    assert_eq!(appended.subagent, !changed.is_empty());
+    (appended.event, changed)
 }
 
 pub(super) fn subagent(store: &Store, call: &str) -> Subagent {

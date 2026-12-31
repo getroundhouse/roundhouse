@@ -1,7 +1,9 @@
-use protocol::model::{ChatId, Ending, MessageId, ReplyHeard, SettledBy};
+use protocol::model::{ChatId, Ending, MessageId, ReplyHeard, Rev, SettledBy};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock, maybe_text_at, rev_of, text_of};
+#[cfg(any(test, feature = "testing"))]
+use super::super::{Fact, chats::workspace_of};
 
 columns! {
     struct ReplyHeardColumns { session_id, message, ending, rev, settled_by }
@@ -20,7 +22,11 @@ impl Store {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
         let heard = keep_reply_heard_on(&tx, chat_id, message, ending, by)?;
+        let workspace = workspace_of(&tx, chat_id)?;
         tx.commit()?;
+        if heard.is_some() {
+            self.chat_changed(chat_id, &workspace, &[Fact::Heard]);
+        }
         Ok(heard)
     }
 
@@ -102,9 +108,18 @@ fn reply_heard_from_row(row: &Row<'_>) -> rusqlite::Result<ReplyHeard> {
     })
 }
 
-pub(in crate::store) fn replies_heard_of(conn: &Connection, chat_id: &ChatId) -> Result<Vec<ReplyHeard>, StoreError> {
-    let sql = format!("SELECT {} FROM replies_heard WHERE session_id = ? ORDER BY rev", ReplyHeardColumns::LIST);
+/// Only those changed since `after`, if it's given.
+pub(in crate::store) fn replies_heard_of(
+    conn: &Connection,
+    chat_id: &ChatId,
+    after: Option<Rev>,
+) -> Result<Vec<ReplyHeard>, StoreError> {
+    let sql = format!(
+        "SELECT {} FROM replies_heard WHERE session_id = ?1 AND (?2 IS NULL OR rev > ?2) ORDER BY rev",
+        ReplyHeardColumns::LIST
+    );
     let mut statement = conn.prepare_cached(&sql)?;
-    let heard = statement.query_map([chat_id.as_str()], reply_heard_from_row)?;
+    let heard = statement
+        .query_map(params![chat_id.as_str(), after.map(|rev| rev.get().cast_signed())], reply_heard_from_row)?;
     Ok(heard.collect::<rusqlite::Result<Vec<_>>>()?)
 }

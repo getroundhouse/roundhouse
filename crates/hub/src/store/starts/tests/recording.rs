@@ -1,10 +1,11 @@
+use protocol::client::chat_lists::WorkspaceChange;
 use protocol::client::related_records::{Start, Target};
 use protocol::fixtures::start_follow;
 use protocol::model::{Workspace, WorkspaceStatus};
 
 use super::super::StartRecorded;
 use super::started::{key, lisbon, lisbon_id, pending, record, start};
-use crate::store::tests::store_with_chat;
+use crate::store::tests::{store_with_chat, with_scan};
 use crate::store::{StoreError, View};
 
 #[test]
@@ -12,13 +13,18 @@ fn a_start_is_recorded_being_made_with_its_follow_in_one_commit_once() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_chat(dir.path());
     let caller = protocol::model::ChatId::from("s");
-    let mut starts = store.watch(View::Starts(caller.clone()));
-    let unrelated = store.watch(View::Starts("other".into()));
+    let mut starts = store.watch(View::Related(caller.clone()));
+    let unrelated = store.watch(View::Related("other".into()));
+    let index = store.watch_index();
+    let (_, mut rows) = with_scan(|scan| index.snapshot(&store, scan, |_, _| None, |_| {})).unwrap();
 
     let Some(StartRecorded::Started { workspace, follow }) = record(&store, &lisbon(), "toolu_f") else {
         panic!("not started")
     };
 
+    with_scan(|scan| index.refresh_changed(&store, scan, |_, _| None, |_| {})).unwrap();
+    let listed = std::iter::from_fn(|| rows.try_recv().ok());
+    assert!(listed.into_iter().any(|change| matches!(change, WorkspaceChange::Put(row) if row.id == lisbon_id())));
     assert!(starts.has_changed().unwrap());
     starts.borrow_and_update();
     assert!(!unrelated.has_changed().unwrap());

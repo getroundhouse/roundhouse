@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod commit_tests;
 mod conversations;
 mod index;
 mod needs;

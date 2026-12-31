@@ -58,7 +58,7 @@ mod questions;
 mod queue;
 mod reading;
 mod records;
-pub(crate) use records::CatalogSnapshot;
+pub(crate) use records::{CatalogSnapshot, RelatedSince};
 mod replies_heard;
 mod repos;
 pub(crate) use repos::Deleted;
@@ -139,6 +139,5 @@ use database::{
 };
 #[cfg(any(test, feature = "testing"))]
 pub use migrated::{give_a_migrated_database, migrated_for_memory};
-pub(crate) use questions::QuestionChange;
 
 mod devices;

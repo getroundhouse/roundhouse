@@ -128,6 +128,36 @@ impl From<Workspace> for WorkspaceDetail {
     }
 }
 
+impl WorkspaceDetail {
+    /// What to [`apply`](rrpc::Apply::apply) to make this `next`. A comment goes before the draft it was saved from.
+    pub fn changes(&self, next: &Self) -> Vec<DetailChange> {
+        fn changed<T: Clone + PartialEq>(before: &T, next: &T, of: fn(T) -> DetailChange) -> Option<DetailChange> {
+            (before != next).then(|| of(next.clone()))
+        }
+
+        [
+            changed(&self.comments, &next.comments, DetailChange::Comments),
+            (self.rev != next.rev).then(|| DetailChange::Saved {
+                path: next.path.clone(),
+                base_ref: next.base_ref.clone(),
+                port_base: next.port_base,
+                comment_draft: next.comment_draft.clone(),
+                rev: next.rev,
+            }),
+            changed(&self.running_setup, &next.running_setup, DetailChange::Setup),
+            changed(&self.changes, &next.changes, DetailChange::Changes),
+            changed(&self.branches, &next.branches, DetailChange::Branches),
+            changed(&self.summary, &next.summary, |summary| DetailChange::Summary(Box::new(summary))),
+            changed(&self.pull_request, &next.pull_request, |detail| DetailChange::PullRequest(Box::new(detail))),
+            changed(&self.unseen, &next.unseen, DetailChange::Unseen),
+            changed(&self.build, &next.build, DetailChange::Build),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
 impl rrpc::Apply<DetailChange> for WorkspaceDetail {
     fn validate(&self, _: u64) -> rrpc::Result<()> {
         if self.comments.iter().any(|v| v.workspace_id != self.id) {

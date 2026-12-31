@@ -26,7 +26,7 @@ impl Store {
         let rev = current_rev(&tx)?;
         tx.commit()?;
         self.starts_changed(&workspace.started_by);
-        self.workspace_changed(id, WorkspaceFact::Deleted);
+        self.workspace_changed(id, &[WorkspaceFact::Deleted]);
         self.sidebar_changes.send_replace(());
         Ok((Some(rev), told))
     }

@@ -1,10 +1,9 @@
 use crate::capability::output::TodoList;
 use crate::capability::setup::ToolServerState;
 use crate::capability::turns::Goal;
-use crate::client::HubNotice;
 use crate::model::{
-    ApprovalId, ChatId, ContextUsage, ConversationCache, FollowId, MessageId, Observation, ObservationKey, Observed,
-    OpenQuestion, Proposal, RecordKey, ReplyHeard, Rev, Subagent, SubagentId, ToolUseId, WaitRead, WorkspaceId,
+    ApprovalId, ChatId, ContextUsage, ConversationCache, FollowId, MessageId, Observation, Observed, OpenQuestion,
+    Proposal, ReplyHeard, Rev, Subagent, SubagentId, ToolUseId, WaitRead, WorkspaceId,
 };
 
 #[rrpc::message]
@@ -81,7 +80,7 @@ pub enum Change {
 }
 
 #[rrpc::message]
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 pub enum Removed {
     #[n(1)]
     Subagent(#[n(1)] SubagentId),
@@ -163,6 +162,16 @@ impl From<Reading> for Observation {
     }
 }
 
+impl Update {
+    /// What a reader has seen through once it applies this.
+    pub fn rev(&self) -> Rev {
+        match self {
+            Self::Replace(list) => list.rev,
+            Self::Changed(change) => change.rev(),
+        }
+    }
+}
+
 impl Change {
     pub fn rev(&self) -> Rev {
         match self {
@@ -173,42 +182,5 @@ impl Change {
             Self::Observation(record) => record.rev,
             Self::Removed { rev, .. } => *rev,
         }
-    }
-}
-
-impl TryFrom<HubNotice> for Change {
-    type Error = rrpc::Error;
-
-    #[expect(clippy::wildcard_enum_match_arm, reason = "reject notices outside the chat level")]
-    fn try_from(notice: HubNotice) -> rrpc::Result<Self> {
-        Ok(match notice {
-            HubNotice::Subagent(record) => Self::Subagent(record),
-            HubNotice::Proposal(record) => Self::Proposal(Box::new(record)),
-            HubNotice::OpenQuestion(record) => Self::OpenQuestion(record),
-            HubNotice::ReplyHeard(record) => Self::ReplyHeard(record),
-            HubNotice::Observation(record) => Self::Observation(record.try_into()?),
-            HubNotice::Removed { record, rev } => {
-                let (chat_id, key) = match record {
-                    RecordKey::OpenQuestion { chat_id, question_id } => (chat_id, Removed::OpenQuestion(question_id)),
-                    RecordKey::Subagent { chat_id, subagent } => (chat_id, Removed::Subagent(subagent)),
-                    RecordKey::ReplyHeard { chat_id, message } => (chat_id, Removed::ReplyHeard(message)),
-                    _ => return Err(rrpc::Error::Internal),
-                };
-                Self::Removed { chat_id, key, rev }
-            }
-            HubNotice::ObservationRemoved { observation, rev } => {
-                let (chat_id, key) = match observation {
-                    ObservationKey::ChatContext { chat_id } => (chat_id, Removed::Context),
-                    ObservationKey::ChatCache { chat_id } => (chat_id, Removed::Cache),
-                    ObservationKey::ChatGoal { chat_id } => (chat_id, Removed::Goal),
-                    ObservationKey::ChatTodos { chat_id } => (chat_id, Removed::Todos),
-                    ObservationKey::ChatToolServers { chat_id } => (chat_id, Removed::ToolServers),
-                    ObservationKey::WaitRead { chat_id, wait } => (chat_id, Removed::Wait(wait)),
-                    _ => return Err(rrpc::Error::Internal),
-                };
-                Self::Removed { chat_id, key, rev }
-            }
-            _ => return Err(rrpc::Error::Internal),
-        })
     }
 }

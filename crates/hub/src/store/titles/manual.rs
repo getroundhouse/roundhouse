@@ -22,7 +22,7 @@ impl Store {
         if result.changed {
             match &result.record {
                 Renamed::Chat(chat) => self.chat_changed(&chat.id, &chat.workspace_id, &[Fact::Title]),
-                Renamed::Workspace(workspace) => self.workspace_changed(&workspace.id, WorkspaceFact::Label),
+                Renamed::Workspace(workspace) => self.workspace_changed(&workspace.id, &[WorkspaceFact::Label]),
             }
         }
         Ok(Some(result))

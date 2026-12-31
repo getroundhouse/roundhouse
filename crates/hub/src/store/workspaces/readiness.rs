@@ -1,7 +1,7 @@
 use protocol::model::{BranchName, Workspace, WorkspaceId, WorkspaceStatus};
 use rusqlite::{Connection, params};
 
-use super::super::{Saved, Store, StoreError, lock, text_of};
+use super::super::{Saved, Store, StoreError, WorkspaceFact, lock, text_of};
 use super::{Move, workspace_on};
 
 /// Check and claim the move in the same transaction as whatever asked for it.
@@ -46,6 +46,7 @@ impl Store {
             super::super::local_storage::clone_ready(&tx, &workspace.instance_id)?;
         }
         self.commit_rpc(tx, || Saved::Workspace(id.clone()))?;
+        self.workspace_changed(id, &[WorkspaceFact::Row]);
         Ok(workspace)
     }
 }

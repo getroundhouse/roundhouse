@@ -3,7 +3,7 @@ use rusqlite::params;
 
 use super::{WorkspacePlacement, insert_workspace_on};
 use crate::store::made::{Made, inserted, made_by};
-use crate::store::{Store, StoreError, lock};
+use crate::store::{Store, StoreError, WorkspaceFact, lock};
 
 impl Store {
     /// `None` if its name is taken in its repository. Its instance is recorded with it, so it's recorded before its
@@ -44,6 +44,7 @@ impl Store {
         let made = inserted(&tx, workspace.id.as_str())?;
         tx.commit()?;
         self.starts_changed(&workspace.started_by);
+        self.workspace_changed(&workspace.id, &[WorkspaceFact::Row]);
         if placed {
             self.sidebar_changes.send_replace(());
         }

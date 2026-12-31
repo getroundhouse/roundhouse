@@ -14,7 +14,7 @@ fn its_chat_is_kept_as_the_starts_and_as_started_by_whoever_started_the_workspac
     let store = started(dir.path());
     with_a_chat(&store);
     let caller = protocol::model::ChatId::from("s");
-    let starts = store.watch(View::Starts(caller.clone()));
+    let starts = store.watch(View::Related(caller.clone()));
 
     let kept = store.start_chat_made(&lisbon_id(), &"f".into(), &chat()).unwrap().expect("its start is there");
 
