@@ -34,36 +34,30 @@ impl Mark {
     }
 }
 
-/// A page that stays in place is quiet once its requests have ended and none has begun or ended for [`QUIET_FOR`].
-/// Count from the start of the action so time already spent waiting for a load to begin counts too.
+/// Wait for all requests to end and the page to stay quiet for [`QUIET_FOR`]. Chrome can report a fetch after
+/// a same-document load stops, so count from then even if the action itself took longer than the quiet interval.
 pub(super) async fn network_quiet(
     page: &mut watch::Receiver<PageState>,
-    mut seen: u64,
+    mut seen: Mark,
     mut since: Instant,
     read_by: Instant,
 ) {
     let until = (Instant::now() + SETTLING).min(read_by);
     loop {
-        if !waited(page, until, |state| state.dialog.is_some() || state.requests.is_empty()).await {
-            return;
-        }
-        let network = {
-            let state = page.borrow();
+        let check_at = {
+            let state = page.borrow_and_update();
             if state.dialog.is_some() {
                 return;
             }
-            state.network
+            if seen.loading_began(&state) || state.network != seen.network {
+                (seen, since) = (Mark::of(&state), Instant::now());
+            }
+            if state.requests.is_empty() { (since + QUIET_FOR).min(until) } else { until }
         };
-        if network != seen {
-            (seen, since) = (network, Instant::now());
-        }
-        let quiet_at = since + QUIET_FOR;
-        if Instant::now() >= quiet_at
-            || !waited(page, quiet_at.min(until), |state| state.dialog.is_some() || state.network != seen).await
-            || page.borrow().dialog.is_some()
-        {
+        if Instant::now() >= check_at {
             return;
         }
+        let Ok(Ok(())) = tokio::time::timeout_at(check_at, page.changed()).await else { return };
     }
 }
 
@@ -124,6 +118,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_click_with_an_open_request_waits_until_the_read_cutoff() {
+        let at = Mark::of(&PageState::default());
         let mut state = PageState { network: 1, ..PageState::default() };
         state.requests.insert("click".to_owned());
         let (_keep, mut page) = watch::channel(state);
@@ -131,8 +126,33 @@ mod tests {
         for budget in [Duration::from_millis(500), Duration::from_secs(1)] {
             let clicked = Instant::now();
             let read_by = clicked + budget;
-            waits_until(network_quiet(&mut page, 0, clicked, read_by), read_by).await;
+            waits_until(network_quiet(&mut page, at, clicked, read_by), read_by).await;
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_navigation_in_place_waits_for_a_request_reported_after_the_load_stops() {
+        let at = Mark::of(&PageState::default());
+        let started = Instant::now();
+        tokio::time::advance(QUIET_FOR).await;
+        let (events, mut page) = watch::channel(PageState { loads: 1, ..PageState::default() });
+        let read_by = Instant::now() + SETTLING;
+
+        let mut quiet = pin!(network_quiet(&mut page, at, started, read_by));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(quiet.as_mut().poll(&mut cx).is_pending());
+        events.send_modify(|state| {
+            state.requests.insert("results".to_owned());
+            state.network += 1;
+        });
+        tokio::time::advance(QUIET_FOR).await;
+        assert!(quiet.as_mut().poll(&mut cx).is_pending());
+        events.send_modify(|state| {
+            state.requests.clear();
+            state.network += 1;
+        });
+
+        waits_until(quiet, Instant::now() + QUIET_FOR).await;
     }
 
     async fn waits_until<T>(waiting: impl Future<Output = T>, cutoff: Instant) -> T {
