@@ -176,6 +176,12 @@ Observed on 2.1.330 on macOS, with a real model, of a 2025 server that gives ses
 - **A call in the old session that's answered 404 is followed by `initialize` with no session, and the same call again in the new one.** The model got the new server's answer and saw no error, and the CLI listed the new server's tools.
 - **A call that's answered 400 fails with the server's own message,** and the next went in the old session too, and failed. It didn't connect afresh by itself.
 
+**A new tool was callable in the same turn.** On 2.1.358 on macOS, a scripted Messages API held the first request open while the hub restarted with one more tool. The CLI kept its `subscriptions/listen` stream open and sent `tools/list` again. With default settings, `ToolSearch` found the new tool by name and the next model request included its definition. With `ENABLE_TOOL_SEARCH=false`, the next model request after a call to an existing tool included the new definition too. In both runs the CLI called the new tool successfully before the turn ended.
+
+**An already loaded tool kept its old schema.** In a second trial on 2.1.358, a local proxy changed an existing tool's description and one optional input in the new list. The CLI fetched the list and successfully called a newly added tool. For the existing tool it kept sending the old description and input schema to the model for the rest of the turn and the next two turns. Selecting that tool again with `ToolSearch` didn't refresh it. The old schema persisted with tool search disabled too.
+
+**A failed refresh left the subscription open.** On 2.1.358 with tool search disabled, a stand-in server answered the first `tools/list` after a change with JSON-RPC error `-32603`. The next request to the scripted model still had the old list. A second notification on the same stream triggered another `tools/list`, and the new tool appeared in the next model request.
+
 ### What `init` says of them
 
 Observed on 2.1.330 with Roundhouse's streaming flags, a home and a config directory made for the trial, a stand-in for the Messages API, and stand-in servers.

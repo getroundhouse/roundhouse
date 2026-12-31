@@ -16,41 +16,11 @@ const FOLLOW: &str = r#"mcp:follow_pull_requests {"pull_requests":[7],"until":"r
 
 /// Read rather than compared as text, since a hub started again in a run of every package's tests can be a build with
 /// other features, which writes the same file with its keys in another order.
-fn last_told(daemon: &TestDaemon) -> (String, String) {
+pub(crate) fn last_told(daemon: &TestDaemon) -> (String, String) {
     let told: serde_json::Value =
         serde_json::from_slice(&std::fs::read(daemon.agent_state().join("last-mcp-config")).unwrap()).unwrap();
     let server = &told["mcpServers"]["roundhouse"];
     (server["url"].as_str().unwrap().to_string(), server["headers"]["Authorization"].as_str().unwrap().to_string())
-}
-
-/// Discover the server through the HTTP endpoint and token the running agent already has.
-pub(crate) fn roundhouse_version(daemon: &TestDaemon) -> String {
-    use std::io::{Read as _, Write as _};
-    use std::net::TcpStream;
-
-    use crate::support::TIMEOUT;
-
-    let (url, authorization) = last_told(daemon);
-    let (host, path) = url.strip_prefix("http://").unwrap().split_once('/').unwrap();
-    let mut stream = TcpStream::connect_timeout(&host.parse().unwrap(), TIMEOUT).unwrap();
-    stream.set_read_timeout(Some(TIMEOUT)).unwrap();
-    stream.set_write_timeout(Some(TIMEOUT)).unwrap();
-    let body = protocol::fixtures::mcp::request("server/discover", &json!({}));
-    write!(
-        stream,
-        "POST /{path} HTTP/1.1\r\nHost: {host}\r\nAuthorization: {authorization}\r\n\
-        Content-Type: application/json\r\nMcp-Method: server/discover\r\nMcp-Protocol-Version: {}\r\n\
-        Content-Length: {}\r\nConnection: close\r\n\r\n",
-        protocol::mcp::VERSION,
-        body.len()
-    )
-    .unwrap();
-    stream.write_all(&body).unwrap();
-    let mut reply = String::new();
-    stream.read_to_string(&mut reply).unwrap();
-    let (_, body) = reply.split_once("\r\n\r\n").unwrap();
-    let message: Value = serde_json::from_str(body).unwrap();
-    message["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["version"].as_str().unwrap().to_owned()
 }
 
 #[test]

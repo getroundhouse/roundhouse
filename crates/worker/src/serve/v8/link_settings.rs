@@ -18,6 +18,7 @@ impl LinkSettings for Service {
         set: ToolServersSet,
     ) -> impl Future<Output = HandlerResult<Result<(), ApiError>>> {
         self.state.tools.proxy.set(set.servers);
+        self.state.tools.set_catalog(set.roundhouse, || self.stop.connected());
         ready(cx.reply(Ok(())))
     }
 

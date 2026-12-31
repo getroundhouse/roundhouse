@@ -84,6 +84,8 @@ mod support;
 #[cfg(unix)]
 mod terminals;
 mod titles;
+#[cfg(unix)]
+mod tool_discovery;
 mod tool_reloads;
 mod tool_server_changes;
 mod tool_server_checks;

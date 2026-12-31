@@ -11,6 +11,9 @@ fn main() -> anyhow::Result<ExitCode> {
     let build = var(protocol::testing::ENV_TEST_BUILD)
         .and_then(|version| StampedBuild::new(version.leak(), 1))
         .map_or(Build::UNSTAMPED, Build::from);
+    if let Some(name) = var(protocol::testing::ENV_TEST_OMIT_TOOL) {
+        hub::Hub::omit_tool_before_start(name);
+    }
     daemon::run(Config {
         build,
         worker: std::env::var_os(protocol::testing::ENV_TEST_WORKER).map(Into::into),

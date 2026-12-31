@@ -191,7 +191,7 @@ mod tests {
             carrier("GitCredential", &credential),
             carrier("GitCredentialSet", &worker::GitCredentialSet { credential }),
             message("ProxiedServer", &server),
-            message("ToolServersSet", &worker::ToolServersSet { servers: vec![server] }),
+            message("ToolServersSet", &worker::ToolServersSet { roundhouse: None, servers: vec![server] }),
         ]
     }
 

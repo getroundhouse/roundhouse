@@ -44,6 +44,7 @@ pub(crate) type Given = Arc<Mutex<Option<agents::ToolServers>>>;
 #[derive(Debug)]
 pub(crate) struct Caller {
     pub(crate) turn: tokio::sync::watch::Receiver<Option<u64>>,
+    pub(crate) last_list: tokio::sync::watch::Sender<Option<super::changes::Seen>>,
     pub(crate) questions: agents::ChatQuestions,
     pub(crate) chat_id: ChatId,
     pub(crate) run: RunId,
@@ -57,6 +58,7 @@ impl Caller {
     pub(super) fn for_a_test(session: &str) -> Self {
         Self {
             turn: tokio::sync::watch::channel(None).1,
+            last_list: tokio::sync::watch::Sender::new(None),
             questions: agents::ChatQuestions::default(),
             listings: tokio::sync::mpsc::channel(1).0,
             chat_id: session.into(),
@@ -76,6 +78,7 @@ pub(crate) struct Addresses {
 }
 
 pub(crate) struct Tools {
+    pub(crate) catalog: tokio::sync::watch::Sender<Option<protocol::worker::catalog::ToolCatalog>>,
     pub(crate) hub: Arc<HubCalls>,
     pub(crate) build: Build,
     /// Kept while the worker runs, since a session's token doesn't change.
@@ -116,7 +119,16 @@ impl Tools {
     pub(crate) fn new(hub: Arc<HubCalls>, build: Build, computers: Computers) -> Self {
         let (tokens, serving) = (Mutex::new(HashMap::new()), Mutex::new(Serving::NotYet));
         let computers = Arc::new(computers);
-        Self { hub, build, tokens, proxy: Proxy::default(), computers, serving, starting: tokio::sync::Mutex::new(()) }
+        Self {
+            hub,
+            build,
+            tokens,
+            catalog: tokio::sync::watch::Sender::new(None),
+            proxy: Proxy::default(),
+            computers,
+            serving,
+            starting: tokio::sync::Mutex::new(()),
+        }
     }
 
     pub(crate) fn admit(&self, token: ToolsToken, caller: Caller) -> Arc<Caller> {

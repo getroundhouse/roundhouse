@@ -42,6 +42,10 @@ impl Shutdown {
         *self.asked.borrow()
     }
 
+    pub(super) fn connected(&self) -> bool {
+        !self.requested() && self.wire.close_reason().is_none()
+    }
+
     /// Resolves once it has.
     pub(super) async fn asked(&self) {
         let mut asked = self.asked.subscribe();

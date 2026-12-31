@@ -34,7 +34,11 @@ fn proxied(id: &str, name: &str, url: &str) -> ProxiedServer {
 }
 
 async fn set(hub: &Hub, servers: Vec<ProxiedServer>) {
-    LinkSettingsClient::new(hub.client()).set_tool_servers(ToolServersSet { servers }).await.unwrap().unwrap();
+    LinkSettingsClient::new(hub.client())
+        .set_tool_servers(ToolServersSet { servers, roundhouse: None })
+        .await
+        .unwrap()
+        .unwrap();
 }
 
 fn names(servers: &Value) -> BTreeSet<&str> {

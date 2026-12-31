@@ -33,6 +33,7 @@ impl TestToolsV8 {
             session,
             Caller {
                 turn: tokio::sync::watch::channel(None).1,
+                last_list: tokio::sync::watch::Sender::new(None),
                 questions: agents::ChatQuestions::default(),
                 listings: tokio::sync::mpsc::channel(1).0,
                 chat_id,

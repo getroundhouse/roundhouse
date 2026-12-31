@@ -45,3 +45,24 @@ fn a_connected_server_says_when_to_expect_its_tools_only_where_known() {
     let read: ToolServerState = serde_json::from_str(newer).unwrap();
     assert_eq!(read.lists_tools, Some(ListsTools::Unknown));
 }
+
+#[test]
+fn a_worker_or_hub_without_the_builtin_catalog_can_still_exchange_tool_servers() {
+    use protocol::worker::catalog::ToolCatalog;
+    use protocol::worker::{ProxiedServer, ToolServersSet};
+
+    #[rrpc::message]
+    struct Previous {
+        #[n(1)]
+        servers: Vec<ProxiedServer>,
+    }
+
+    let bytes = rrpc::encode(Previous { servers: vec![] }).unwrap();
+    let set: ToolServersSet = rrpc::decode(&bytes).unwrap();
+    assert_eq!(set.roundhouse, None);
+    let catalog = ToolCatalog { tools: [1; 20], with_questions: [2; 20] };
+    let current = ToolServersSet { roundhouse: Some(catalog), ..set };
+    let bytes = rrpc::encode(&current).unwrap();
+    assert_eq!(rrpc::decode(&bytes), Ok(current));
+    assert!(rrpc::decode::<Previous>(&bytes).unwrap().servers.is_empty());
+}
