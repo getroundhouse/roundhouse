@@ -16,7 +16,7 @@ pub(super) const EXAMPLES: &[Screen] = &[
     page(
         "notice-wide",
         worlds::streaming,
-        &[SELECT, Step::MoveAway, HIDE_LEFT, HIDE_RIGHT, Step::WindowWidth(px(1440.0)), DRAFT],
+        &[SELECT, Step::MoveAway, HIDE_LEFT, HIDE_RIGHT, Step::WindowWidth(px(1664.0)), DRAFT],
     ),
     page(
         "notice-narrow",

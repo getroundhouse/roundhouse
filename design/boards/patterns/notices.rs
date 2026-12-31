@@ -83,7 +83,7 @@ fn away() -> Part {
         stack().id("away-window").of([
             scene("notice-workspaces").id("chat").window(),
             stack().at(2, 287).width(289).of([frame("warning", client_ui::on_boards::archive_rows(ArchiveStage::Failed))]),
-            stack().at(1058, 779).width(248).of([frame("result", look::on_boards::archive_toast())]),
+            stack().at(946, 0).width(360).height(846).justify(Justify::End).of([frame("result", look::on_boards::archive_toast())]),
         ]),
     ])
 }

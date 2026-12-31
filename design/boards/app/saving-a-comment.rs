@@ -95,7 +95,7 @@ fn away() -> Part {
         pair().of([
             part("While typing in chat · 928 pt").width(928).of([holder("toast", client_transcript::on_boards::excerpt(224)).of([
                 scene("notice-narrow").cut(0, 636, 928, 224),
-                stack().at(664, 49).width(248).of([frame(
+                stack().at(552, 0).width(360).height(152).justify(Justify::End).of([frame(
                     "notice",
                     look::toast("comment", look::ToastKind::Warning, "Comment save timed out.")
                         .detail("model.rs · Lines 23–27")
