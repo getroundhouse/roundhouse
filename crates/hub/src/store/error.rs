@@ -18,6 +18,8 @@ pub enum StoreError {
     ListExpired,
     #[error("The chat is gone.")]
     ChatGone,
+    #[error("The workspace is gone.")]
+    WorkspaceGone,
     #[error("The prompt changed or left the queue.")]
     QueuedRevisionGone,
     #[error("The chosen provider is no longer available to this project.")]
@@ -149,7 +151,7 @@ impl StoreError {
             | Self::ProviderUnavailable
             | Self::ChatIdTaken
             | Self::WorkspaceIdTaken => Error::Conflict,
-            Self::ChatGone | Self::QueuedRevisionGone => Error::Expired,
+            Self::ChatGone | Self::WorkspaceGone | Self::QueuedRevisionGone => Error::Expired,
             Self::SearchLimit | Self::OutlineLimit | Self::ListExpired => Error::Unavailable,
             Self::TooNew { .. } | Self::TooOld { .. } | Self::Backup { .. } | Self::Database(_) | Self::Encoding(_) => {
                 Error::Internal

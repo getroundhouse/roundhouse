@@ -23,10 +23,10 @@ pub(crate) enum View {
     Background(ChatId),
     Composer(ChatId),
     Decision(ChatId),
-    /// What the chat's agent started.
-    Starts(ChatId),
+    Related(ChatId),
     Chats(WorkspaceId),
-    Setup(WorkspaceId),
+    Detail(WorkspaceId),
+    Terminals(WorkspaceId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,22 +53,32 @@ pub(crate) enum Fact {
     Tasks,
     Follows,
     Questions,
+    /// What's typed in answer to an open question.
+    Answers,
+    Subagents,
+    Proposals,
+    /// How far a reply was read out.
+    Heard,
     Conversation,
     /// When the agent's cache expires.
     Expiration,
-    /// The row of its workspace, as when a person's action moves when it was last used. The announcer reads and
-    /// publishes that.
+    /// The row of its workspace, as when a person's action moves when it was last used.
     Workspace,
     Deleted,
 }
 
-#[derive(Clone, Copy, Debug)]
+/// The database has none of its terminals, nor what a worker or GitHub says of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WorkspaceFact {
     Row,
     /// Its title or status, which notifications read too.
     Label,
     Setup,
-    /// What a worker or GitHub says of it, which isn't in the database.
+    Comments,
+    Terminals,
+    Lines,
+    PullRequest,
+    /// Anything else a worker or GitHub says of it.
     Observed,
     /// With every chat in it.
     Deleted,
@@ -79,8 +89,8 @@ type ReadOf = (fn(&ChatId, &WorkspaceId) -> View, &'static [Fact]);
 /// What each view reads of a chat. Its deletion reaches them all. The workspace index reads what the chat list does.
 const READS: [ReadOf; 11] = {
     use Fact::{
-        Attention, Connection, Conversation, Decision, Draft, Drafted, Expiration, Follows, Questions, Queue, Reading,
-        Record, Settings, Tasks, Title, Work,
+        Answers, Attention, Connection, Conversation, Decision, Draft, Drafted, Expiration, Follows, Heard, Proposals,
+        Questions, Queue, Reading, Record, Settings, Subagents, Tasks, Title, Work,
     };
     [
         (|_, _| View::Needs, &[Title, Reading, Attention]),
@@ -92,7 +102,7 @@ const READS: [ReadOf; 11] = {
         (|id, _| View::Background(id.clone()), &[Tasks, Follows]),
         (|id, _| View::Composer(id.clone()), &[Draft]),
         (|id, _| View::Decision(id.clone()), &[Decision]),
-        (|id, _| View::Starts(id.clone()), &[]),
+        (|id, _| View::Related(id.clone()), &[Questions, Answers, Subagents, Proposals, Heard]),
         (|_, id| View::Chats(id.clone()), &[Record, Title, Reading, Drafted, Work, Follows, Questions, Expiration]),
     ]
 };
@@ -131,25 +141,37 @@ impl Store {
                 }
             }
         }
-    }
-
-    pub(crate) fn workspace_changed(&self, id: &WorkspaceId, fact: WorkspaceFact) {
-        match fact {
-            WorkspaceFact::Row => self.in_index(|index| index.changed(id, false)),
-            WorkspaceFact::Label => {
-                self.wake(&View::Needs);
-                self.in_index(|index| index.changed(id, false));
-            }
-            WorkspaceFact::Setup => self.wake(&View::Setup(id.clone())),
-            WorkspaceFact::Observed => self.in_index(|index| index.observations_changed(id)),
-            WorkspaceFact::Deleted => {
-                self.wake(&View::Chats(id.clone()));
-                self.in_index(|index| index.changed(id, true));
-            }
+        if facts.contains(&Fact::Workspace) {
+            self.workspace_changed(workspace, &[WorkspaceFact::Row]);
         }
     }
 
-    /// What a commit did to follows, and to chats besides the one it was for.
+    /// As [`Self::chat_changed`]. What isn't in the database is reported once it can be read.
+    pub(crate) fn workspace_changed(&self, id: &WorkspaceId, facts: &[WorkspaceFact]) {
+        use WorkspaceFact::{Comments, Deleted, Label, Lines, Observed, PullRequest, Row, Setup, Terminals};
+
+        let any = |reads: &[WorkspaceFact]| facts.iter().any(|fact| reads.contains(fact));
+        if any(&[Label]) {
+            self.wake(&View::Needs);
+        }
+        if any(&[Deleted]) {
+            self.wake(&View::Chats(id.clone()));
+        }
+        if any(&[Terminals, Deleted]) {
+            self.wake(&View::Terminals(id.clone()));
+        }
+        if any(&[Row, Label, Setup, Comments, PullRequest, Observed, Deleted]) {
+            self.wake(&View::Detail(id.clone()));
+        }
+        if any(&[Row, Label, Deleted]) {
+            self.in_index(|index| index.changed(id, any(&[Deleted])));
+        }
+        if any(&[Lines, PullRequest]) {
+            self.in_index(|index| index.observations_changed(id));
+        }
+    }
+
+    /// What a commit did to follows, proposals, and chats besides the one it was for.
     pub(crate) fn judged(&self, judged: &Judged) {
         for (chat, workspace) in &judged.chats {
             self.chat_changed(chat, workspace, &[Fact::Record, Fact::Attention]);
@@ -157,13 +179,21 @@ impl Store {
         for follow in &judged.changed {
             self.chat_changed(&follow.chat_id, &follow.workspace_id, &[Fact::Follows]);
         }
+        for proposal in &judged.proposals {
+            self.chat_changed(&proposal.chat_id, &proposal.workspace_id, &[Fact::Proposals]);
+        }
     }
 
     /// A chat or workspace `by` started was made, changed or deleted.
     pub(in crate::store) fn starts_changed(&self, by: &StartedBy) {
         if let StartedBy::Chat { chat_id, call: Some(_) } = by {
-            self.wake(&View::Starts(chat_id.clone()));
+            self.wake(&View::Related(chat_id.clone()));
         }
+    }
+
+    /// What's observed of the chat, which isn't in the database, can be read.
+    pub(crate) fn chat_observed(&self, id: &ChatId) {
+        self.wake(&View::Related(id.clone()));
     }
 
     pub(crate) fn watch_index(&self) -> Arc<Index> {

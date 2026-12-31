@@ -3,7 +3,6 @@ use protocol::event::EventBody;
 use protocol::model::{OpenQuestion, Place, QuestionReply, RunId, Seq};
 use protocol::worker::executions::{PromptFailure, RunExit, WorkerEvent};
 
-use super::QuestionChange;
 use crate::store::tests::{ask_question, open_in, store_with_chat};
 use crate::store::{Committed, Places, Scan, Schedule, Store, StoreError};
 
@@ -38,14 +37,14 @@ fn first_page(store: &Store, through: Option<Seq>) -> Option<QuestionReply> {
     reply.map(|sent| sent.reply)
 }
 
-fn withdraw(store: &Store, open: &OpenQuestion) -> Result<Option<QuestionChange>, StoreError> {
+fn withdraw(store: &Store, open: &OpenQuestion) -> Result<bool, StoreError> {
     let mut schedule = Schedule::new("s".into());
     store.withdraw_question(&mut schedule, RunId::new(1), open.question_id.clone(), "Found it.".into())?;
-    Ok(changed(schedule.take_committed().unwrap()))
+    Ok(changed(&schedule.take_committed().unwrap()))
 }
 
-fn changed(committed: Committed) -> Option<QuestionChange> {
-    committed.events.into_iter().find_map(|event| event.question)
+fn changed(committed: &Committed) -> bool {
+    committed.events.iter().any(|event| event.question)
 }
 
 /// Answers with the prompt `message`, and returns its place in the log.
@@ -69,12 +68,11 @@ fn withdrawal_closes_one_card_and_keeps_its_reason_on_the_original_page_across_r
     let other = ask_question(&store, "b");
     let draft = store.draft_question(id, key, &response().answers, 2_000).unwrap();
 
-    let Some(QuestionChange::Closed { question_id, rev }) = withdraw(&store, &first).unwrap() else {
-        panic!("no removal")
-    };
+    assert!(withdraw(&store, &first).unwrap());
     let withdrawn = store.end_of_log(id).unwrap();
-    assert_eq!(question_id, *key);
-    assert!(rev > draft.rev);
+    let listed = store.list_related_records(id).unwrap();
+    assert_eq!(listed.open_questions, std::slice::from_ref(&other));
+    assert!(listed.rev > draft.rev);
     assert!(matches!(first_question(&store, Some(other.seq)), EventBody::QuestionAsked { withdrawn: None, .. }));
     drop(store);
 
@@ -181,19 +179,20 @@ fn an_undelivered_answer_comes_back_once_as_a_draft_and_one_its_agent_may_have_d
     let first = send(&store, &open, "first").unwrap();
     let refuse = |store: &Store, prompt: &str| {
         let failure = PromptFailure::Rejected("too long".into());
-        changed(store.hears("s", WorkerEvent::PromptFailed { prompt: prompt.into(), failure }))
+        changed(&store.hears("s", WorkerEvent::PromptFailed { prompt: prompt.into(), failure }))
     };
     let woken = store.watches("s");
-    let Some(QuestionChange::Opened(again)) = refuse(&store, "first") else { panic!("no reminder") };
+    assert!(refuse(&store, "first"));
     woken();
+    let again = store.open_question(id, &open.question_id).unwrap();
     assert_eq!((again.seq, &again.draft), (open.seq, &response().answers));
     assert!(again.rev > open.rev);
     drop(store);
 
     let store = open_in(dir.path());
-    assert_eq!(store.list_related_records(id).unwrap().open_questions, [*again]);
+    assert_eq!(store.list_related_records(id).unwrap().open_questions, [again]);
     store.draft_question(id, &open.question_id, &[], i64::MAX).unwrap();
-    assert!(refuse(&store, "first").is_none());
+    assert!(!refuse(&store, "first"));
     assert!(store.open_question(id, &open.question_id).unwrap().draft.is_empty(), "the person's edit stays");
     let retry = send(&store, &open, "retry").unwrap();
     assert_eq!(answers(&store, &open), [first.get(), retry.get()]);

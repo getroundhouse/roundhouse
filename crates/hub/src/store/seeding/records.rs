@@ -2,7 +2,7 @@ use protocol::event::EventBody;
 use protocol::model::{ChatId, Project, Proposal, ProposalRevision, RepoOrigin, Seq, ToolUseId, WorkspaceId};
 use rusqlite::params;
 
-use super::super::{Store, StoreError, lock, seq_column};
+use super::super::{Fact, Store, StoreError, WorkspaceFact, lock, seq_column};
 
 impl Store {
     /// Inserts or updates a repository with its exact origin, link, and timestamp, with `url_to_read = 0`.
@@ -114,6 +114,7 @@ impl Store {
             }
             tx.execute("UPDATE proposals SET rev = rev WHERE id = ?1", [proposal.id.as_str()])?;
             tx.commit()?;
+            self.chat_changed(&proposal.chat_id, &proposal.workspace_id, &[Fact::Proposals]);
         }
         self.get_proposal(&proposal.id)
     }
@@ -133,6 +134,9 @@ impl Store {
             tx.execute("UPDATE chats SET user_active_at_ms = ?1 WHERE id = ?2", params![at_ms, id.as_str()])?;
         }
         tx.commit()?;
+        for (id, _) in workspaces {
+            self.workspace_changed(id, &[WorkspaceFact::Row]);
+        }
         Ok(())
     }
 }

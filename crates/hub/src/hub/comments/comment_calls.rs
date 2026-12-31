@@ -1,8 +1,6 @@
 use protocol::client::comments::CommentAdd;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
-use protocol::model::{
-    CommentDraft, CommentId, CommentRange, DiffComment, DiffSide, RecordKey, Rev, Workspace, WorkspaceId,
-};
+use protocol::model::{CommentDraft, CommentId, CommentRange, DiffComment, DiffSide, Rev, Workspace, WorkspaceId};
 
 use super::super::{Hub, new_id};
 use crate::store::{Commented, Made};
@@ -71,18 +69,10 @@ impl Hub {
         Ok(self.told_of_comment_added(commented))
     }
 
-    /// Tells clients of a comment just added, and of the comment being written that it saved. One added earlier by the
-    /// same request has been told of.
     pub(in crate::hub) fn told_of_comment_added(&self, added: Commented<Made<DiffComment>>) -> DiffComment {
-        let Commented { made, workspace } = added;
-        match made {
-            Made::New(made) => {
-                self.notify(HubNotice::Comment(made.clone()));
-                self.told_of_writing(workspace);
-                made
-            }
-            Made::Earlier(made) => made,
-        }
+        self.told_of_writing(added.workspace);
+        let (Made::New(comment) | Made::Earlier(comment)) = added.made;
+        comment
     }
 
     pub(crate) async fn comment_list(&self, workspace_id: WorkspaceId) -> Result<Vec<DiffComment>, ApiError> {
@@ -94,18 +84,13 @@ impl Hub {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "a comment can't be empty"));
         }
         let Commented { made, workspace } = self.committing(move |store| store.edit_comment(&id, &text)).await?;
-        self.notify(HubNotice::Comment(made.clone()));
         self.told_of_writing(workspace);
         Ok(made)
     }
 
     pub(crate) async fn comment_delete(&self, id: CommentId) -> Result<(), ApiError> {
-        let deleted = id.clone();
-        let Commented { made, workspace } = self.committing(move |store| store.delete_comment(&deleted)).await?;
-        if let Some(rev) = made {
-            self.notify(HubNotice::Removed { record: RecordKey::Comment { id }, rev });
-        }
-        self.told_of_writing(workspace);
+        let deleted = self.committing(move |store| store.delete_comment(&id)).await?;
+        self.told_of_writing(deleted.workspace);
         Ok(())
     }
 

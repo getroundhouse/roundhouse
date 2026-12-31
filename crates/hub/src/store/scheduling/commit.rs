@@ -4,7 +4,7 @@ use std::ops::Deref;
 use protocol::capability::Report;
 use protocol::event::EventBody;
 use protocol::event::titles::Outcome;
-use protocol::model::{Account, ChatId, ReplyHeard, RunId, SpokenThrough};
+use protocol::model::{Account, ChatId, RunId, SpokenThrough};
 use rusqlite::Transaction;
 
 use super::super::accounts::Named;
@@ -31,7 +31,6 @@ pub(crate) struct Committed {
     pub(crate) told: Judged,
     /// The account they last used by doing it, if that changed.
     pub(crate) account: Option<Account>,
-    pub(crate) replies: Vec<ReplyHeard>,
     /// What its agent said of itself, which the hub keeps outside the log. After every event before it here.
     pub(crate) reports: Vec<(RunId, Report)>,
     /// What came of the archive its agent asked for after the turn, once the turn ended well.
@@ -50,7 +49,6 @@ impl Committed {
         self.events.extend(later.events);
         self.told.extend(later.told);
         self.account = later.account.or(self.account.take());
-        self.replies.extend(later.replies);
         self.reports.extend(later.reports);
         self.archive = later.archive.or(self.archive.take());
     }
@@ -81,8 +79,11 @@ impl<'a> Commit<'a> {
         if body.approval_change().is_some() {
             committed.facts.push(Fact::Decision);
         }
-        if event.question.is_some() {
+        if event.question {
             committed.facts.push(Fact::Questions);
+        }
+        if event.subagent {
+            committed.facts.push(Fact::Subagents);
         }
         committed.events.push(event);
     }
@@ -120,10 +121,6 @@ impl<'a> Commit<'a> {
 
     pub(super) fn turn_ended(&self) {
         self.committed.borrow_mut().turn_ended = true;
-    }
-
-    pub(in crate::store) fn heard(&self, reply: ReplyHeard) {
-        self.committed.borrow_mut().replies.push(reply);
     }
 
     pub(super) fn turn_started(&self) {

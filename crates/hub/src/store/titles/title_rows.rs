@@ -62,7 +62,7 @@ impl Store {
         })?;
         if result.changed {
             match target {
-                TitleTarget::Workspace(id) => self.workspace_changed(&id, WorkspaceFact::Label),
+                TitleTarget::Workspace(id) => self.workspace_changed(&id, &[WorkspaceFact::Label]),
                 TitleTarget::Chat(id) => {
                     if let Some(workspace) = workspace {
                         self.chat_changed(&id, &workspace, &[Fact::Title]);

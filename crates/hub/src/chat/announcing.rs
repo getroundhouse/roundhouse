@@ -4,7 +4,7 @@ use protocol::capability::Report;
 use protocol::client::HubNotice;
 use protocol::event::titles::Outcome;
 use protocol::event::{CompactionOutcome, EventBody, TurnOutcome};
-use protocol::model::{RecordKey, RunId, SubagentId};
+use protocol::model::RunId;
 use tracing::{Instrument as _, error};
 
 use super::cache::{CacheReports, context_changed};
@@ -12,7 +12,7 @@ use super::diagnostics::{log_diagnostic, log_plan_launch};
 use super::limits::{ReportedRun, RunAccount};
 use crate::hub::{ChatContext, ChatGoal, ChatKey, ChatTodos, ChatToolServers, Hub, Keeper, LimitsTold};
 use crate::spans;
-use crate::store::{Appended, Committed, Fact, QuestionChange};
+use crate::store::{Appended, Committed, Fact};
 use crate::worker_link::WorkerLinkId;
 
 /// Tells clients what a chat's task committed. The task waits for it, so everything is told in the order it was
@@ -57,7 +57,7 @@ impl Announcer {
         if committed.forget_cache {
             self.cache(hub).forgotten();
         }
-        let Committed { mut events, facts, told: elsewhere, account, replies, reports, archive, .. } = committed;
+        let Committed { mut events, facts, told: elsewhere, account, reports, archive, .. } = committed;
         for event in &events {
             log_diagnostic(&event.event, self.agent);
         }
@@ -70,13 +70,6 @@ impl Announcer {
         for account in events.iter_mut().filter_map(|event| event.account.take()).chain(account) {
             hub.notify(HubNotice::Account(account));
         }
-        for change in events.iter_mut().filter_map(|event| event.question.take()) {
-            hub.notify(self.question(change));
-        }
-        for reply in replies {
-            hub.notify(HubNotice::ReplyHeard(reply));
-        }
-        self.tell_subagents(hub, events).await;
         for (run, report) in reports {
             self.reported(hub, run, report, link).await;
         }
@@ -146,30 +139,6 @@ impl Announcer {
                 hub.observation_kept_by::<ChatToolServers>(self.chat.clone(), Keeper::Run(run)).await;
                 self.account.started(hub, &self.chat, ReportedRun { id: run, agent: self.agent, link });
             }
-        }
-    }
-
-    fn question(&self, change: QuestionChange) -> HubNotice {
-        match change {
-            QuestionChange::Opened(open) => HubNotice::OpenQuestion(*open),
-            QuestionChange::Closed { question_id, rev } => {
-                let record = RecordKey::OpenQuestion { chat_id: self.chat.chat_id.clone(), question_id };
-                HubNotice::Removed { record, rev }
-            }
-        }
-    }
-
-    async fn tell_subagents(&self, hub: &Hub, events: Vec<Appended>) {
-        let subagents: Vec<SubagentId> = events.into_iter().flat_map(|event| event.subagents).collect();
-        if !subagents.is_empty()
-            && let Err(e) = hub.announce_subagents(self.chat.chat_id.clone(), subagents).await
-        {
-            error!(
-                name: "chat.subagent_untold",
-                chat_id = %self.chat.chat_id,
-                error = %e,
-                "Couldn't announce a change to a subagent"
-            );
         }
     }
 

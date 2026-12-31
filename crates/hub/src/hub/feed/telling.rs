@@ -3,7 +3,6 @@ use protocol::model::HubSettings;
 
 use super::Notices;
 use crate::hub::Hub;
-use crate::store::WorkspaceFact;
 
 impl Hub {
     pub(crate) fn subscribe_feed(&self) -> Notices {
@@ -17,9 +16,6 @@ impl Hub {
         } else {
             notice
         };
-        if let HubNotice::Workspace(workspace) = &notice {
-            self.store.workspace_changed(&workspace.id, WorkspaceFact::Row);
-        }
         self.feed.send(notice);
     }
 

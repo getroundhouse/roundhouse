@@ -4,8 +4,8 @@ use rusqlite::{Connection, OptionalExtension as _, Row, params};
 use super::super::made::{Made, inserted, made_by};
 use super::super::workspaces::workspace_on;
 use super::super::{
-    ByColumn, Columns, OneValue, Saved, Store, StoreError, columns, current_rev, json_from, lock, rev_of, text_at,
-    text_of,
+    ByColumn, Columns, OneValue, Saved, Store, StoreError, WorkspaceFact, columns, current_rev, json_from, lock,
+    rev_of, text_at, text_of,
 };
 
 columns! {
@@ -74,6 +74,7 @@ impl Store {
         };
         let workspace = change_writing(&tx, &comment.workspace_id, |writing| (!saves(&writing)).then_some(writing))?;
         self.commit_rpc(tx, || Saved::Comment(comment.id.clone()))?;
+        self.comments_changed(&comment.workspace_id, workspace.as_ref());
         Ok(Commented { made, workspace })
     }
 
@@ -86,13 +87,7 @@ impl Store {
     }
 
     pub fn list_comments(&self, workspace_id: &WorkspaceId) -> Result<Vec<DiffComment>, StoreError> {
-        let conn = lock(&self.reader);
-        let mut statement = conn.prepare_cached(&format!(
-            "SELECT {} FROM diff_comments WHERE workspace_id = ? ORDER BY created_at_ms, id",
-            CommentColumns::LIST
-        ))?;
-        let rows = statement.query_map([workspace_id.as_str()], comment_from_row)?;
-        rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
+        comments_on(&lock(&self.reader), workspace_id)
     }
 
     /// Sets the comment's text and returns it, which is as it was if it held that text already. The comment being
@@ -108,6 +103,7 @@ impl Store {
         let saves = |writing: &CommentDraft| writing.editing.as_ref() == Some(id) && writing.text == text;
         let workspace = change_writing(&tx, &edited.workspace_id, |writing| (!saves(&writing)).then_some(writing))?;
         self.commit_rpc(tx, || Saved::Comment(id.clone()))?;
+        self.comments_changed(&edited.workspace_id, workspace.as_ref());
         Ok(Commented { made: edited, workspace })
     }
 
@@ -131,8 +127,23 @@ impl Store {
         tx.execute("DELETE FROM diff_comments WHERE id = ?", [id.as_str()])?;
         let rev = current_rev(&tx)?;
         self.commit_rpc(tx, || Saved::Deleted)?;
+        self.comments_changed(&on, workspace.as_ref());
         Ok(Commented { made: Some(rev), workspace })
     }
+
+    fn comments_changed(&self, id: &WorkspaceId, writing: Option<&Workspace>) {
+        let facts = [WorkspaceFact::Comments, WorkspaceFact::Row];
+        self.workspace_changed(id, if writing.is_some() { &facts } else { &facts[..1] });
+    }
+}
+
+pub(in super::super) fn comments_on(conn: &Connection, id: &WorkspaceId) -> Result<Vec<DiffComment>, StoreError> {
+    let mut statement = conn.prepare_cached(&format!(
+        "SELECT {} FROM diff_comments WHERE workspace_id = ? ORDER BY created_at_ms, id",
+        CommentColumns::LIST
+    ))?;
+    let rows = statement.query_map([id.as_str()], comment_from_row)?;
+    rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
 }
 
 /// Inside a change to its comments. `None` if nothing was being written or `change` left it as it was.

@@ -93,7 +93,7 @@ pub(super) fn subagent(store: &Store) -> Rev {
 }
 
 fn recorded(store: &Store, body: &EventBody) -> Said {
-    Said::Changed(!store.append(&"s".into(), None, body).unwrap().subagents.is_empty())
+    Said::Changed(store.append(&"s".into(), None, body).unwrap().subagent)
 }
 
 pub(super) fn started(store: &Store) {

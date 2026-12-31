@@ -1,11 +1,12 @@
 use std::collections::HashSet;
 
-use protocol::client::workspaces::{RunningSetup, WorkspaceDetail};
+use protocol::client::workspaces::WorkspaceDetail;
 use protocol::event::{EventBody, NoticeLevel};
 use protocol::model::{ChatId, SetupStatus, Workspace, WorkspaceId, WorkspaceStatus};
 use protocol::worker::executions::Foreground;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+use super::comments::comments_on;
 use super::events::insert_scheduled;
 use super::scheduling::{Commit, schedule_with_queue};
 use super::workspaces::{start_move_on, workspace_on};
@@ -58,11 +59,8 @@ impl Store {
         let workspace = workspace_on(&tx, id)?;
         let running_setup =
             if workspace.setup == SetupStatus::Running { progress(&tx, id)?.running_setup() } else { None };
-        Ok(WorkspaceDetail { running_setup, ..workspace.into() })
-    }
-
-    pub(crate) fn running_setup(&self, id: &WorkspaceId) -> Result<Option<RunningSetup>, StoreError> {
-        Ok(progress(&lock(&self.reader), id)?.running_setup())
+        let comments = comments_on(&tx, id)?;
+        Ok(WorkspaceDetail { running_setup, comments, ..workspace.into() })
     }
 
     pub(crate) fn chats_to_stop(&self, workspace: &WorkspaceId) -> Result<Vec<ChatId>, StoreError> {
@@ -83,12 +81,8 @@ impl Store {
         fresh: Option<&HashSet<ChatId>>,
     ) -> Result<Option<Change>, StoreError> {
         let Some(change) = self.transaction(|tx| self.advance_on(tx, id, input, fresh))? else { return Ok(None) };
-        if change.setup_changed {
-            self.workspace_changed(id, WorkspaceFact::Setup);
-        }
-        if change.announce {
-            self.workspace_changed(id, WorkspaceFact::Label);
-        }
+        let facts = [(change.setup_changed, WorkspaceFact::Setup), (change.announce, WorkspaceFact::Label)];
+        self.workspace_changed(id, &facts.into_iter().filter_map(|(is, fact)| is.then_some(fact)).collect::<Vec<_>>());
         Ok(Some(change))
     }
 

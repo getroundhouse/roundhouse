@@ -5,7 +5,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use error::StoreError;
 use parking_lot::{Mutex, MutexGuard};
 use protocol::event::ChatEvent;
-use protocol::model::{Account, Place, Rev, Seq, SubagentId};
+use protocol::model::{Account, Place, Rev, Seq};
 use rusqlite::{Connection, Row, Transaction};
 use schema::{Database, migrate_telling, open_connection};
 use serde::Serialize;
@@ -76,8 +76,10 @@ pub struct Appended {
     pub by_the_person: bool,
     /// When the person sent it and that changed when the account was last used.
     pub account: Option<Account>,
-    pub subagents: Vec<SubagentId>,
-    pub(crate) question: Option<super::QuestionChange>,
+    /// It changed a subagent's record.
+    pub(crate) subagent: bool,
+    /// It opened or closed a question.
+    pub(crate) question: bool,
 }
 
 pub fn now_ms() -> i64 {

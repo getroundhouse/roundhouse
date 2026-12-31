@@ -1,6 +1,6 @@
 use protocol::client::comments::CommentAdd;
 use protocol::client::{ErrorCode, HubNotice};
-use protocol::model::{CommentDraft, DiffSide, RecordKey, Workspace};
+use protocol::model::{CommentDraft, DiffSide, Workspace};
 
 use crate::hub::tests::hub_in;
 use crate::store::View;
@@ -98,38 +98,6 @@ async fn a_comment_is_edited_in_place_and_not_once_its_gone() {
     assert_eq!(listed, [edited]);
     assert_eq!(gone.err(), Some(ErrorCode::NotFound), "an edit of one that's gone");
     assert!(hub.comment_list("w".into()).await.unwrap().is_empty(), "editing doesn't bring it back");
-}
-
-#[tokio::test]
-async fn a_list_and_the_feed_agree_on_which_copy_is_newer() {
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
-    let mut feed = hub.subscribe_feed();
-    let before = hub.records_list().await.unwrap();
-
-    let add = hub.comment_add(CommentAdd {
-        workspace_id: "w".into(),
-        path: "a.txt".into(),
-        side: DiffSide::New,
-        line: 1,
-        range: None,
-        text: "Rename this".into(),
-        client_request_id: None,
-    });
-    let comment = add.await.unwrap();
-    hub.comment_delete(comment.id.clone()).await.unwrap();
-    let notices: Vec<_> = std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone)).collect();
-    let after = hub.records_list().await.unwrap();
-
-    let added = notices.iter().find_map(|notice| {
-        let HubNotice::Comment(told) = notice else { return None };
-        (told.id == comment.id).then_some(told)
-    });
-    assert_eq!(added, Some(&comment));
-    let Some(HubNotice::Removed { record, rev }) = notices.last() else { panic!("the comment's removal: {notices:?}") };
-    assert_eq!(record, &RecordKey::Comment { id: comment.id.clone() });
-    assert!(before.rev < comment.rev && comment.rev < *rev && *rev <= after.rev);
-    assert!(hub.comment_list(comment.workspace_id).await.unwrap().is_empty());
 }
 
 #[tokio::test]

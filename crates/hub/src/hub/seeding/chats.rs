@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use protocol::client::{ApiError, HubNotice};
+use protocol::client::ApiError;
 use protocol::event::{ChatEvent, EventBody};
 use protocol::model::{ChatId, Ending, Follow, MessageId, Seq, SettledBy, Subagent, WorkspaceId};
 use protocol::tail::Tail;
@@ -83,9 +83,7 @@ impl Hub {
         by: SettledBy,
     ) -> Result<(), ApiError> {
         let (id, message) = (id.clone(), message.clone());
-        if let Some(heard) = self.blocking(move |store| store.keep_reply_heard(&id, &message, ending, by)).await? {
-            self.notify(HubNotice::ReplyHeard(heard));
-        }
+        self.blocking(move |store| store.keep_reply_heard(&id, &message, ending, by)).await?;
         Ok(())
     }
 
@@ -100,9 +98,7 @@ impl Hub {
 
     pub async fn seed_subagent(&self, subagent: &Subagent) -> Result<Subagent, ApiError> {
         let writing = subagent.clone();
-        let stored = self.blocking(move |store| store.seed_subagent(&writing)).await?;
-        self.announce_subagents(stored.chat_id.clone(), vec![stored.id.clone()]).await?;
-        Ok(stored)
+        self.blocking(move |store| store.seed_subagent(&writing)).await
     }
 
     /// Shows what `tail` says the chat's agent is writing. The device with the conversation reads out what it says is

@@ -3,8 +3,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::client::{ApiError, HubNotice};
-use protocol::model::{RecordKey, Terminal, TerminalId, WorkspaceId};
+use protocol::client::ApiError;
+use protocol::model::{Terminal, TerminalId, WorkspaceId};
 use protocol::terminal::TerminalExit;
 use protocol::worker::terminals::{RunningTerminal, TerminalChange, TerminalStop, TerminalsClient};
 use rrpc::Update;
@@ -15,7 +15,7 @@ use tracing::{Instrument as _, warn};
 use super::open_terminals::Open;
 use super::screens::Watch;
 use crate::hub::Hub;
-use crate::store::Store;
+use crate::store::{Store, WorkspaceFact};
 use crate::worker_link::{WorkerLink, failed};
 
 /// Whoever waits for the worker goes on without its terminals after this. They're given records once it lists them.
@@ -55,7 +55,7 @@ impl Hub {
             known.in_workspace(id).map(|open| open.record.id.clone()).collect()
         };
         for terminal in gone {
-            self.terminal_gone(&changing, &terminal, TerminalExit { code: None }).await;
+            self.terminal_gone(&changing, &terminal, TerminalExit { code: None });
         }
     }
 
@@ -110,7 +110,7 @@ impl Hub {
             known.in_workspace(id).map(|open| &open.record).filter(|record| !runs(record)).cloned().collect()
         };
         for record in gone {
-            self.terminal_gone(&changing, &record.id, TerminalExit { code: None }).await;
+            self.terminal_gone(&changing, &record.id, TerminalExit { code: None });
         }
         for running in &running {
             self.terminal_runs(&changing, id, link, running).await;
@@ -131,7 +131,7 @@ impl Hub {
             TerminalChange::Started(running) => self.terminal_runs(&changing, id, link, &running).await,
             TerminalChange::Ended { terminal, exit } => {
                 if self.terminals.record(&terminal).is_some_and(|record| record.workspace_id == *id) {
-                    self.terminal_gone(&changing, &terminal, exit).await;
+                    self.terminal_gone(&changing, &terminal, exit);
                 }
             }
         }
@@ -154,7 +154,7 @@ impl Hub {
             if had.opened_at_ms == *opened_at_ms {
                 return;
             }
-            self.terminal_gone(changing, id, TerminalExit { code: None }).await;
+            self.terminal_gone(changing, id, TerminalExit { code: None });
         }
         let opened = self.blocking(Store::next_rev).await.map(|rev| Terminal {
             id: id.clone(),
@@ -166,7 +166,7 @@ impl Hub {
             Ok(record) => {
                 let open = Open { record: record.clone(), watch: Arc::<Watch>::default() };
                 self.terminals.known.lock().open.insert(id.clone(), open);
-                self.notify(HubNotice::Terminal(record.clone()));
+                self.store.workspace_changed(workspace_id, &[WorkspaceFact::Terminals]);
             }
             Err(e) => {
                 warn!(name: "terminal.unrecorded", terminal = %id, error = e.message, "Ending a shell that couldn't be given a record");
@@ -176,16 +176,10 @@ impl Hub {
         self.terminals.known.lock().opened(id, workspace_id, &opened);
     }
 
-    async fn terminal_gone(&self, _: &Changing<'_>, id: &TerminalId, exit: TerminalExit) {
+    fn terminal_gone(&self, _: &Changing<'_>, id: &TerminalId, exit: TerminalExit) {
         let Some(open) = self.terminals.known.lock().open.remove(id) else { return };
         open.watch.exited(exit);
-        match self.blocking(Store::next_rev).await {
-            Ok(rev) => self.notify(HubNotice::Removed { record: RecordKey::Terminal { id: id.clone() }, rev }),
-            // Clients that miss it drop the terminal once it's not on the next list, or once it ends.
-            Err(e) => {
-                warn!(name: "terminal.removal_untold", terminal = %id, error = e.message, "Couldn't announce a terminal's removal");
-            }
-        }
+        self.store.workspace_changed(&open.record.workspace_id, &[WorkspaceFact::Terminals]);
     }
 }
 

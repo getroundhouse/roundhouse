@@ -11,7 +11,7 @@ use super::super::operations::{Operation, Previous};
 use super::super::scheduling::WAITING;
 use super::super::workspaces::workspace_on;
 use super::super::{
-    ByColumn, Columns, Fact, OneValue, Saved, Store, StoreError, columns, lock, required_json_at, rev_of,
+    ByColumn, Columns, Fact, OneValue, Saved, Store, StoreError, WorkspaceFact, columns, lock, required_json_at, rev_of,
 };
 use crate::attachment_files::FileFor;
 
@@ -140,6 +140,9 @@ impl Store {
         )? > 0;
         let result = (workspace_on(&conn, id)?, changed);
         self.commit_rpc(conn, || Saved::Workspace(id.clone()))?;
+        if changed {
+            self.workspace_changed(id, &[WorkspaceFact::Row]);
+        }
         Ok(result)
     }
 

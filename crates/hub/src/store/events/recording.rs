@@ -149,10 +149,10 @@ pub(super) fn append_in(
     let (seq, ts_ms, run, body) = (event.seq, event.ts_ms, event.run, &event.body);
     let Sent { by_the_person, account } = note_sent(tx, chat_id, ts_ms, run, body)?;
     note_approvals(tx, chat_id, seq, body)?;
-    let subagents = note_subagents(tx, &event)?;
+    let subagent = note_subagents(tx, &event)?;
     let question = super::super::questions::record(tx, &event)?;
     clear_decision_draft(tx, chat_id, &event.body)?;
-    Ok(Appended { event, by_the_person, account, subagents, question })
+    Ok(Appended { event, by_the_person, account, subagent, question })
 }
 
 impl Store {

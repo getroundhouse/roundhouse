@@ -157,8 +157,8 @@ pub(super) fn change(
 }
 
 fn keep(tx: &Commit<'_>, chat: &ChatId, message: &MessageId, ending: Ending, by: SettledBy) -> Result<(), StoreError> {
-    if let Some(heard) = keep_reply_heard_on(tx, chat, message, ending, by)? {
-        tx.heard(heard);
+    if keep_reply_heard_on(tx, chat, message, ending, by)?.is_some() {
+        tx.changed(Fact::Heard);
     }
     Ok(())
 }

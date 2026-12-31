@@ -1,11 +1,13 @@
 use protocol::event::{ChatEvent, EventBody};
-use protocol::model::{ChatId, ModelName, Subagent, SubagentId, SubagentStatus, TouchedSubagents};
+use protocol::model::{ChatId, ModelName, Rev, Subagent, SubagentId, SubagentStatus, TouchedSubagents};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row, ToSql, params};
 
 use super::super::{
     ByColumn, Column, Columns, OneValue, Store, StoreError, columns, json_at, lock, rev_of, text_at, text_of,
 };
+#[cfg(any(test, feature = "testing"))]
+use super::super::{Fact, chats::workspace_of};
 use super::last_words::repeated_by;
 
 columns! {
@@ -16,6 +18,7 @@ columns! {
 }
 
 impl Store {
+    #[cfg(any(test, feature = "testing"))]
     pub fn get_subagent(&self, chat_id: &ChatId, subagent: &SubagentId) -> Result<Option<Subagent>, StoreError> {
         let conn = lock(&self.reader);
         let sql = format!("SELECT {} FROM subagents WHERE session_id = ? AND id = ?", SubagentColumns::LIST);
@@ -44,33 +47,42 @@ impl Store {
 
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn seed_subagent(&self, subagent: &Subagent) -> Result<Subagent, StoreError> {
-        {
+        let workspace = {
             let conn = lock(&self.writer);
             match self.get_subagent(&subagent.chat_id, &subagent.id)? {
                 Some(was) => update(&conn, &was, subagent)?,
                 None => insert(&conn, subagent)?,
             }
-        }
+            workspace_of(&conn, &subagent.chat_id)?
+        };
+        self.chat_changed(&subagent.chat_id, &workspace, &[Fact::Subagents]);
         self.get_subagent(&subagent.chat_id, &subagent.id)?
             .ok_or_else(|| StoreError::NotFound { kind: "subagent", id: subagent.id.to_string() })
     }
 }
 
-/// Oldest first.
-pub(in crate::store) fn subagents_of(conn: &Connection, chat_id: &ChatId) -> Result<Vec<Subagent>, StoreError> {
-    let sql =
-        format!("SELECT {} FROM subagents WHERE session_id = ? ORDER BY started_at_ms, rowid", SubagentColumns::LIST);
+/// Oldest first. Only those changed since `after`, if it's given.
+pub(in crate::store) fn subagents_of(
+    conn: &Connection,
+    chat_id: &ChatId,
+    after: Option<Rev>,
+) -> Result<Vec<Subagent>, StoreError> {
+    let sql = format!(
+        "SELECT {} FROM subagents WHERE session_id = ?1 AND (?2 IS NULL OR rev > ?2) ORDER BY started_at_ms, rowid",
+        SubagentColumns::LIST
+    );
     let mut statement = conn.prepare_cached(&sql)?;
-    let subagents = statement.query_map([chat_id.as_str()], subagent_from_row)?;
+    let subagents =
+        statement.query_map(params![chat_id.as_str(), after.map(|rev| rev.get().cast_signed())], subagent_from_row)?;
     Ok(subagents.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
 /// Notes how `event` changes the chat's subagents, in the transaction that records it, as `protocol`'s
 /// `Subagent::note` says. Reads only the records `Subagent::touched_by` says the event can change, and writes back only
 /// what the rule changed, so one left as it was keeps its revision, and what a newer build stored that this one can't
-/// read is kept.
-pub(in super::super) fn note_subagents(tx: &Connection, event: &ChatEvent) -> Result<Vec<SubagentId>, StoreError> {
-    let Some(touched) = Subagent::touched_by(event) else { return Ok(Vec::new()) };
+/// read is kept. Returns whether any changed.
+pub(in super::super) fn note_subagents(tx: &Connection, event: &ChatEvent) -> Result<bool, StoreError> {
+    let Some(touched) = Subagent::touched_by(event) else { return Ok(false) };
     let mut held = touched_records(tx, &event.chat_id, &touched)?;
     let read = held.clone();
     let mut changed = Subagent::note(&mut held, event);
@@ -85,7 +97,7 @@ pub(in super::super) fn note_subagents(tx: &Connection, event: &ChatEvent) -> Re
             None => insert(tx, now)?,
         }
     }
-    Ok(changed.iter().map(|subagent| subagent.id.clone()).collect())
+    Ok(!changed.is_empty())
 }
 
 fn touched_records(tx: &Connection, chat: &ChatId, touched: &TouchedSubagents) -> Result<Vec<Subagent>, StoreError> {

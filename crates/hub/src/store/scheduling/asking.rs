@@ -151,6 +151,7 @@ impl Store {
             let why = PromptDrop::ChatClosed;
             stop(tx, chat, now, saved, Stop { by: StoppedBy::Person, why, may_be_running })?;
             tx.changed(Fact::Draft);
+            tx.changed(Fact::Answers);
             tx.changed(Fact::Decision);
             tx.changed(Fact::Reading);
             if saved.interaction.device().is_some() {
