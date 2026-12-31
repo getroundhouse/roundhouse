@@ -182,8 +182,10 @@ fn a_link_inside_a_proposal_follows_only_while_visible_and_opens_a_different_wor
         ui.view().records().proposal_listing(&proposal.id).is_none()
     });
     ui.click("show-proposal-tab");
-    ui.wait("the other proposal to be followed again", |ui| {
-        ui.view().records().proposal_listing(&proposal.id).is_some() && ui.has(chip.clone())
+    ui.wait("the other proposal and its chat to be followed again", |ui| {
+        ui.view().records().proposal_listing(&proposal.id).is_some()
+            && ui.view().records().chat_reference(&other).is_some()
+            && ui.has(chip.clone())
     });
     ui.click(chip);
     ui.wait("the proposal in the other workspace", |ui| {
