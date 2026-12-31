@@ -5,4 +5,4 @@ mod making;
 mod support;
 mod workspaces;
 
-pub(crate) use support::{changes, named, new_repo, prepare, run};
+pub(crate) use support::{changes, cloned, named, new_repo, prepare, run};

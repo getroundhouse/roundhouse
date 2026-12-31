@@ -22,6 +22,12 @@ An agent can hand out work in three ways, and which it picks decides what the wo
 > [!TIP]
 > Unlike a subagent, a chat an agent starts can be with [any agent supported by Roundhouse](../reference/chats/models-and-plan-mode.md#choose-the-agent), such as Codex reviewing what Claude wrote. It can also run on [another of your accounts](../reference/settings.md#put-chats-on-accounts-automatically), so a big job spreads across your subscriptions.
 
+## Choose where a workspace starts
+
+An agent can start a workspace from a branch or commit. For the repository’s default branch, it leaves out `base` when it calls `start_workspace`.
+
+If the default branch is `main` and the agent asks for `main` by name, a managed clone uses `origin/main`. A project linked to your own checkout uses your local `main`, including commits you haven’t pushed. You can ask for `origin/main` or `refs/heads/main` to choose the remote or local branch explicitly.
+
 ## Name delegated work
 
 When an agent starts several chats, it can give each one a short title that distinguishes its assignment, such as “Security review” or “Migration tests”. The optional `initial_title` on `start_chat` names the new chat. On `start_workspace` it names both the workspace and its first chat.

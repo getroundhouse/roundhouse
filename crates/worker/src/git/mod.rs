@@ -31,6 +31,7 @@ pub(crate) use changes::version_now;
 pub(crate) use clones::{Clones, capture_archived, clone_repository, restore_archived};
 pub(crate) use diff_file::diff_file;
 pub(crate) use initial::{init_repository, inspect_repository, link_repository};
+pub(crate) use making::managed_base;
 pub use making::prepare_workspace;
 pub use names::names_git_has;
 use names::no_branch_in_the_way;

@@ -1,6 +1,7 @@
 use std::future::ready;
 use std::path::Path;
 
+use protocol::client::ErrorCode;
 use protocol::worker::setup::{SetupOutcome, SetupWorkspace};
 use protocol::worker::{
     ArchiveScript, CaptureArchive, NamesGitHas, PrepareBaseImage, PrepareWorkspace, RemoveWorkspace, RepoSource,
@@ -9,7 +10,7 @@ use protocol::worker::{
 
 use super::super::{capture_archive, names_git_has, prepare, remove, restore};
 use super::support::{config, served, state};
-use crate::git::tests::{new_repo, run};
+use crate::git::tests::{cloned, new_repo, run};
 use crate::serve::State;
 use crate::serve::scripts::{prepare_base_image, run_archive_script, run_image};
 use crate::serve::v8::SetupRuns;
@@ -34,6 +35,90 @@ fn alder(source: &RepoSource, folder: WorktreeFolder) -> PrepareWorkspace {
 
 fn log(state: &State) -> String {
     std::fs::read_to_string(crate::setup::setup_log_path(&state.config.state_dir)).unwrap()
+}
+
+#[tokio::test]
+async fn naming_the_default_branch_in_a_managed_clone_fetches_it_and_keeps_the_remote_as_the_base() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state(config(dir.path()));
+    let origin = new_repo(dir.path());
+    let source = RepoSource::ProjectClone { project_id: "p".into(), url: origin.to_string_lossy().into_owned() };
+    let repo = state.clones.made_for(&state.given(), &source).await.unwrap();
+    let first = run(&repo, &["rev-parse", "origin/main"]);
+    run(&repo, &["branch", "main", "origin/main"]);
+    run(&repo, &["branch", "topic", "origin/main"]);
+
+    for (name, base, expected) in [
+        ("alder", "main", "origin/main"),
+        ("birch", "origin/main", "origin/main"),
+        ("cedar", "refs/heads/main", "refs/heads/main"),
+        ("dogwood", "topic", "topic"),
+        ("elm", first.as_str(), first.as_str()),
+    ] {
+        run(&origin, &["commit", "-q", "--allow-empty", "-m", name]);
+        let latest = run(&origin, &["rev-parse", "HEAD"]);
+        let asked = PrepareWorkspace {
+            workspace_name: name.into(),
+            branch: format!("{name}/start").into(),
+            base_ref: Some(base.into()),
+            ..alder(&source, WorktreeFolder::Workspace)
+        };
+        let made = prepare(&state, asked).await.unwrap();
+
+        assert!(made.warnings.is_empty(), "{:?}", made.warnings);
+        assert_eq!(made.base_ref, expected, "from {base}");
+        let start = if expected == "origin/main" { &latest } else { &first };
+        assert_eq!(&run(Path::new(&made.path), &["rev-parse", "HEAD"]), start, "from {base}");
+    }
+    assert_eq!(run(&repo, &["rev-parse", "main"]), first);
+}
+
+#[tokio::test]
+async fn naming_the_default_branch_in_a_fresh_clone_needs_no_local_branch() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state(config(dir.path()));
+    let origin = new_repo(dir.path());
+    run(&origin, &["branch", "-m", "trunk"]);
+    let source = RepoSource::Clone { url: origin.to_string_lossy().into_owned() };
+    let asked = PrepareWorkspace { base_ref: Some("trunk".into()), ..alder(&source, WorktreeFolder::Repository) };
+
+    let made = prepare(&state, asked).await.unwrap();
+
+    assert_eq!(made.base_ref, "origin/trunk");
+    assert_eq!(run(Path::new(&made.path), &["branch", "--list", "trunk"]), "");
+}
+
+#[tokio::test]
+async fn a_default_branch_that_looks_like_a_git_option_is_refused_with_or_without_origin() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state(config(dir.path()));
+    let source = remote(dir.path());
+    let repo = state.clones.made_for(&state.given(), &source).await.unwrap();
+    run(&repo, &["update-ref", "refs/remotes/origin/-topic", "origin/main"]);
+    run(&repo, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/-topic"]);
+
+    for base in ["-topic", "origin/-topic"] {
+        let asked = PrepareWorkspace { base_ref: Some(base.into()), ..alder(&source, WorktreeFolder::Workspace) };
+        let made = prepare(&state, asked).await;
+
+        assert_eq!(made.err().map(|e| e.code), Some(ErrorCode::InvalidRequest), "from {base}");
+    }
+}
+
+#[tokio::test]
+async fn naming_the_default_branch_in_your_own_checkout_includes_unpublished_commits() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state(config(dir.path()));
+    let (_, checkout) = cloned(dir.path());
+    run(&checkout, &["commit", "-q", "--allow-empty", "-m", "unpublished"]);
+    let local = run(&checkout, &["rev-parse", "HEAD"]);
+    let source = RepoSource::Checkout { path: checkout.to_string_lossy().into_owned() };
+    let asked = PrepareWorkspace { base_ref: Some("main".into()), ..alder(&source, WorktreeFolder::Workspace) };
+
+    let made = prepare(&state, asked).await.unwrap();
+
+    assert_eq!(made.base_ref, "main");
+    assert_eq!(run(Path::new(&made.path), &["rev-parse", "HEAD"]), local);
 }
 
 #[tokio::test]

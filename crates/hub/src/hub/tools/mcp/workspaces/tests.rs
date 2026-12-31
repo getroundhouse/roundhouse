@@ -67,7 +67,7 @@ fn starting_a_workspace_is_described_in_the_owners_words_and_takes_a_prompt_with
             "Copy a matching ID from get_model_catalog or get_model_scale for the destination. It specifies the agent, model, effort and speed. Omit model_scale_level and speed.",
             "The new chat's mode.",
             "Use a project link from list_projects. Defaults to this workspace’s project.",
-            "The branch or commit to start from, if not the repository's default branch.",
+            "Omit to start from the repository's default branch. Otherwise give a branch or commit. Use origin/main for the remote branch or refs/heads/main for the local one.",
             "Where the workspace runs, such as local for the hub's own computer, if not the project's provider. An unknown name is refused with the ones the project can use.",
         ]
     );
