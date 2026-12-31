@@ -34,7 +34,7 @@ pub(crate) fn tools() -> Div {
 /// The file the bar names at its start.
 pub(crate) struct Named<'a> {
     pub(crate) path: &'a str,
-    /// Git ignores it, which a mark after its name says.
+    /// Git ignores it, which a mark before its path says, so the copy button follows the name of every file.
     pub(crate) ignored: bool,
     pub(crate) renamed: Option<String>,
     pub(crate) machine: Option<SharedString>,
@@ -58,8 +58,8 @@ pub(crate) fn header(
     let start = h_flex()
         .min_w_0()
         .gap(Space::Small)
-        .child(location)
         .children(ignored.then(|| ignored_mark(window, cx)))
+        .child(location)
         .child(copy.flex_none())
         .children(renamed.map(|note| div().min_w_0().truncate().text_color(colors.text_muted).child(note)));
     let bar = look::bar(BarKind::Words, BarSize::Regular).group("file-bar").region(Region::FileBar);

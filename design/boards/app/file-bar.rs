@@ -26,7 +26,7 @@ fn narrow() -> Part {
 fn ignored() -> Part {
     section("A file Git ignores")
         .id("ignored")
-        .of([says("The mark stays beside the filename, however short the path gets."), window("ignored-file", "bar-ignored")])
+        .of([says("The mark comes before the path and stays however short the path gets, so the copy button follows the filename of every file."), window("ignored-file", "bar-ignored")])
 }
 
 fn whole() -> Part {
