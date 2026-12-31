@@ -351,6 +351,8 @@ fn nothing_sent_is_kept_for_what_wasnt_dictated_was_let_go_of_turned_off_or_dele
     assert!(!folder(&source).exists());
     ui.press("escape");
     keep_in_its_folder(&mut ui, &source);
+    // Stop replaces Send while the agent works. Dictate returns when the draft is editable.
+    ui.wait("the composer to accept edits after Settings", |ui| ui.on("dictate"));
     send(&mut ui, "say:deleted since");
 
     dictate(&mut ui, &engine);
