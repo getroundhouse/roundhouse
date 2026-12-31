@@ -154,13 +154,15 @@ fn a_chat_seeded_at_work_stays_there_until_it_is_seeded_idle() {
         assert!(hub.controls(&chat).delivery.has_pending);
         assert!(hub.queue(&chat).rows.is_empty());
         let transcript = app.open_transcript(&chat, View::Own);
-        waiting::thread::wait("the transcript to open", || {
-            transcript.read(client_core::transcript_log::TranscriptLog::complete)
-        });
-        transcript.read(|log| {
-            let [sent] = log.sent_prompts() else { panic!("one prompt on its way") };
-            assert_eq!(sent.id, prompt.id);
-            assert_eq!(sent.state, PromptState::Sending);
+        waiting::thread::wait("the transcript to show the prompt on its way", || {
+            transcript.read(|log| {
+                if !log.complete() {
+                    return false;
+                }
+                let [sent] = log.sent_prompts() else { panic!("one prompt on its way") };
+                assert_eq!(sent.id, prompt.id);
+                sent.state == PromptState::Sending
+            })
         });
 
         feed.publish(&chat, WorkerEvent::PromptAccepted { prompt: prompt.id, run: prompt.opening.run });
