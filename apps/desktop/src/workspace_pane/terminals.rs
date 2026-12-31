@@ -15,7 +15,7 @@ use protocol::model::{Terminal, TerminalId};
 use protocol::terminal::TerminalSize;
 use terminal_view::{Room, TerminalView};
 
-use super::{Next, PaneEvent, Showing, WorkspacePane, tab};
+use super::{PaneEvent, Showing, WorkspacePane, tab};
 use crate::sides;
 
 /// Its view changes it to the size it has room for as soon as it's drawn.
@@ -83,7 +83,7 @@ impl WorkspacePane {
 
     pub(super) fn show_terminal(&mut self, id: TerminalId, cx: &mut Context<Self>) {
         if !self.open_terminals().iter().any(|open| open.id == id) {
-            self.showing_next = Some(Next::Terminal(id));
+            self.showing_next = Some(id);
             return;
         }
         if self.terminals.views.contains_key(&id) {

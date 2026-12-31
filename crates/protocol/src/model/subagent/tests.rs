@@ -40,7 +40,10 @@ fn the_newest_calls_are_kept_each_with_the_text_just_before_it_then_what_it_has_
     assert_eq!(CALLS_KEPT, 3);
     assert_eq!(calls(&work), [("b", None), ("c", Some("Then this.\n\nAnd that.")), ("d", None)], "the oldest went");
     assert_eq!(work.since.as_ref().map(|said| said.text.as_str()), Some("Nearly done."));
-    assert!(!work.add(&[text("  "), ContentBlock::Thinking { text: "Hm.".into() }], true), "nothing to show");
+    assert!(
+        !work.add(&[text("  "), ContentBlock::Thinking { form: None, text: "Hm.".into() }], true),
+        "nothing to show"
+    );
 }
 
 #[test]

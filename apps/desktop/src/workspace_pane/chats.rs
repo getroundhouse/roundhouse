@@ -5,11 +5,12 @@ use client_core::refusals::{couldnt, edited};
 use client_transcript::{Transcript, TranscriptEvent};
 use gpui_kit::{AppContext, Context, Window};
 use protocol::client::chat_controls::ChatControlState;
+use protocol::client::chat_lists::ChatList;
 use protocol::client::chats::{ChatCreate, ChatRename, ChatsClient};
 use protocol::model::{AgentKind, ChatId};
 
 use super::attaching::Composed;
-use super::{Chat, Next, PaneEvent, Showing, WorkspacePane};
+use super::{PaneEvent, Showing, WorkspacePane};
 use crate::asking::{self, Question};
 use crate::prompt_cache;
 use crate::rename::{self, Renaming};
@@ -70,7 +71,7 @@ impl WorkspacePane {
     fn chat_created(&mut self, created: Result<Option<ChatId>, client_core::ClientError>, cx: &mut Context<Self>) {
         self.creating_chat = false;
         match created {
-            Ok(Some(id)) => self.show_chat_once_open(id, None, cx),
+            Ok(Some(id)) => self.activate_at(id, None, cx),
             Ok(None) => {}
             Err(e) => cx.emit(PaneEvent::Error(couldnt("start a chat", &e))),
         }
@@ -82,7 +83,7 @@ impl WorkspacePane {
     /// A link from another chat can still name a closed tab.
     pub fn go_to_chat(&mut self, id: ChatId, proposal: Option<client_ui::LinkedProposal>, cx: &mut Context<Self>) {
         match self.row(&id) {
-            Some(chat) if !chat.is_open() => self.reopen_chat_at(id, proposal, cx),
+            Some(chat) if !chat.is_open() => self.reopen_chat((id, chat.closed_at_ms), proposal, cx),
             None if self.chat().is_none_or(|s| s.id != id) => {
                 self.activate(id, cx);
                 self.reads.link = Some(super::chat_reads::Link { proposal });
@@ -97,6 +98,8 @@ impl WorkspacePane {
         proposal: Option<client_ui::LinkedProposal>,
         cx: &mut Context<Self>,
     ) {
+        // A terminal asked for earlier mustn't take the front from it.
+        self.showing_next = None;
         self.activate(id.clone(), cx);
         if let Some(proposal) = proposal {
             self.open_linked_proposal(id, proposal, cx);
@@ -139,11 +142,9 @@ impl WorkspacePane {
                 return;
             }
             let draft = t.active.as_ref().and_then(|id| t.chats.get_mut(id)?.draft.take());
-            let mut arrived = draft.is_none() && t.waiting.is_some();
-            let draft = draft.or_else(|| t.waiting.take());
             let Composed { text, mut files } = draft.unwrap_or_default();
             let came = std::mem::take(&mut t.attached);
-            arrived |= !came.is_empty();
+            let arrived = !came.is_empty();
             for problem in files.append(came) {
                 cx.emit(PaneEvent::Error(problem));
             }
@@ -197,11 +198,11 @@ impl WorkspacePane {
         let events = cx.subscribe(&view, move |this, transcript, event: &TranscriptEvent, cx| match event {
             TranscriptEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
             TranscriptEvent::NotSent { message, prompt } => {
-                this.give_back(Some(&chat), prompt.clone(), cx);
+                this.give_back(&chat, prompt.clone(), cx);
                 cx.emit(PaneEvent::Error(message.clone()));
             }
             TranscriptEvent::Resend(prompt) => {
-                this.give_back(Some(&chat), prompt.clone(), cx);
+                this.give_back(&chat, prompt.clone(), cx);
                 this.with_window(cx, move |t, window, cx| {
                     if t.transcript().as_ref() == Some(&transcript) && t.showing() == Showing::Chat {
                         t.focus_composer(window, cx);
@@ -266,25 +267,27 @@ impl WorkspacePane {
         .detach();
     }
 
-    pub(super) fn reopen_chat_at(
+    pub(super) fn reopen_chat(
         &mut self,
-        id: ChatId,
+        closing: (ChatId, Option<i64>),
         proposal: Option<client_ui::LinkedProposal>,
         cx: &mut Context<Self>,
     ) {
+        let id = closing.0.clone();
+        self.reads.reopening = Some(closing);
         let reopening = self.linked.send(|api: ChatsClient| api.reopen(id.clone()));
         cx.spawn(async move |this, cx| {
             let reopened = edited(reopening.await);
             let _ = this.update(cx, |pane, cx| match reopened {
-                Ok(()) => pane.show_chat_once_open(id, proposal, cx),
-                Err(e) => cx.emit(PaneEvent::Error(couldnt("reopen the chat", &e))),
+                Ok(()) => pane.activate_at(id, proposal, cx),
+                Err(e) => {
+                    pane.reads.reopening = None;
+                    pane.chat_changed(cx);
+                    cx.emit(PaneEvent::Error(couldnt("reopen the chat", &e)));
+                }
             });
         })
         .detach();
-    }
-
-    pub fn reopen_chat(&mut self, id: ChatId, cx: &mut Context<Self>) {
-        self.reopen_chat_at(id, None, cx);
     }
 
     pub fn start_renaming_chat(&mut self, id: ChatId, current: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -304,11 +307,6 @@ impl WorkspacePane {
         .detach();
     }
 
-    fn show_chat_once_open(&mut self, id: ChatId, proposal: Option<client_ui::LinkedProposal>, cx: &mut Context<Self>) {
-        self.showing_next = Some(Next::Chat(id, proposal));
-        self.show_next(cx);
-    }
-
     /// Redraws the pane when the composer's line about the prompt cache next changes, then winds itself for the change
     /// after.
     pub(super) fn wind_cache_clock(&mut self, cx: &mut Context<Self>) {
@@ -326,36 +324,34 @@ impl WorkspacePane {
         });
     }
 
-    /// Starts one if none are left.
-    pub(super) fn keep_active_valid(&mut self, was_open: &[ChatId], cx: &mut Context<Self>) {
-        let Some(list) = &self.reads.list else { return };
-        let next = super::chat_selection::selection(self.active.as_ref(), was_open, list);
-        let gone: Vec<(ChatId, Chat)> = self
-            .chats
-            .extract_if(|id, _| Some(id) != next.as_ref() && !list.chats.iter().any(|s| s.id == *id && s.is_open()))
-            .collect();
-        for (id, chat) in gone {
-            if let Some(draft) = chat.draft {
-                self.let_go_of_files(&id, &draft.files);
+    /// Shows another chat if the active one is among those `closed`, and starts one if none are left.
+    pub(super) fn leave_closed(&mut self, closed: &[ChatId], before: Option<&ChatList>, cx: &mut Context<Self>) {
+        if self.subagents.tab_chat().is_some_and(|id| closed.contains(id)) {
+            self.close_subagent_tab(cx);
+        }
+        if self.proposals.tab_chat().is_some_and(|id| closed.contains(id)) {
+            self.close_proposal_tab(cx);
+        }
+        for id in closed {
+            if let Some(draft) = self.chats.remove(id).and_then(|chat| chat.draft) {
+                self.let_go_of_files(id, &draft.files);
             }
         }
-        if next.is_some() && next == self.active {
+        let gone = self.active.take_if(|id| closed.contains(id));
+        if self.active.is_some() {
             return;
         }
-        if let Some(id) = self.active.take() {
+        if let Some(id) = &gone {
             let files = std::mem::take(&mut self.attached);
-            self.let_go_of_files(&id, &files);
-        } else {
-            let text = self.composer.text(cx);
-            if !text.is_empty() && self.waiting.is_none() {
-                self.waiting.get_or_insert_default().text = text;
-            }
+            self.let_go_of_files(id, &files);
         }
-        if let Some(id) = next {
+        self.reads.clear_selection();
+        // What's typed goes with its chat, even before there's a list to choose another from.
+        self.show_draft(cx);
+        let Some(list) = &self.reads.list else { return };
+        if let Some(id) = client_core::chat_selection::next(gone.as_ref(), before, list) {
             self.select_chat(id, cx);
         } else {
-            self.reads.clear_selection();
-            self.show_draft(cx);
             self.ensure_chat(cx);
         }
         if self.showing() == Showing::Chat {

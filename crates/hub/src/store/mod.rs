@@ -17,7 +17,7 @@ mod chat_lists;
 mod chat_meta;
 mod control_state;
 mod prompt_queue;
-pub(crate) use chat_lists::Index as WorkspaceIndexReader;
+pub(crate) use chat_lists::{Fact, Index as WorkspaceIndexReader, View, WorkspaceFact};
 mod children;
 pub(crate) mod columns;
 mod comments;

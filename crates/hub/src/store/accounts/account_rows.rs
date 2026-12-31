@@ -1,9 +1,9 @@
 use protocol::model::{Account, AccountId, AgentAccount, AgentKind, ChatId, ProviderName, Reserve};
 use rusqlite::{Connection, OptionalExtension as _, params};
 
-use super::super::chats::on_the_hubs;
+use super::super::chats::{on_the_hubs, workspace_of};
 use super::super::logins::{IdFrom, LoginColumns, login_at};
-use super::super::{ByColumn, Columns, OneValue, Scan, Store, StoreError, columns, lock, rev_of};
+use super::super::{ByColumn, Columns, Fact, OneValue, Scan, Store, StoreError, columns, lock, rev_of};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Launched {
@@ -87,14 +87,14 @@ impl Store {
     /// A chat on none is put on the ambient login once the worker says whose it is. One whose login nobody can say
     /// stays on none, so a launch once a login is added puts it on the default.
     pub(crate) fn reported_login(&self, chat: &ChatId, under: &AgentAccount, at: i64) -> Result<Launched, StoreError> {
-        let launched = self.transaction(|tx| {
+        let (launched, workspace) = self.transaction(|tx| {
             let ambient_reported = super::super::machine_info::remember_login(tx, chat, under, at)?;
             let mut launched = launched_under(tx, chat, under)?;
             launched.ambient_reported = ambient_reported;
-            Ok(launched)
+            Ok((launched, workspace_of(tx, chat)?))
         })?;
         if launched.chat {
-            self.chat_changed(chat);
+            self.chat_changed(chat, &workspace, &[Fact::Settings]);
         }
         Ok(launched)
     }

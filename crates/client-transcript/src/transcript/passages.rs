@@ -30,7 +30,7 @@ fn bytes(log: &TranscriptLog, part: &Part) -> Option<u64> {
 fn folded_under(item: &Item, field: Field) -> Option<Fold> {
     match (field, item.block()) {
         (Field::Output | Field::Report, _) => Some(Fold::Output),
-        (_, Some(ContentBlock::Thinking { .. })) => Some(Fold::Thinking),
+        (_, Some(block @ ContentBlock::Thinking { .. })) => Some(Fold::of(block)),
         _ => None,
     }
 }

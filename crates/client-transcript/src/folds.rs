@@ -23,7 +23,7 @@ impl Folds {
         self.chosen(key, fold).unwrap_or(match fold {
             Fold::Thinking => self.thinking_open,
             Fold::Structured => true,
-            Fold::Output | Fold::Tasks | Fold::Calls | Fold::Earlier => false,
+            Fold::Highlights | Fold::Output | Fold::Tasks | Fold::Calls | Fold::Earlier => false,
         })
     }
 
@@ -36,10 +36,6 @@ impl Folds {
         if let Some(chosen) = self.chosen.get_mut(&fold) {
             chosen.remove(key);
         }
-    }
-
-    pub(crate) fn thinking_open(&self) -> bool {
-        self.thinking_open
     }
 
     /// Returns whether that changed anything.

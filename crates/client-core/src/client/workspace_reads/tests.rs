@@ -5,8 +5,8 @@ use protocol::model::{Rev, WorkspaceId};
 use rrpc::{Delivery, Error, Opening, Result, Task};
 use waiting::thread::wait;
 
-use crate::client::list_watch_tests::Feed;
 use crate::client::queries::{control_pipe, schedule};
+use crate::stand_in_hub::Feed;
 use crate::{Connection, Hub};
 
 type Stream = flume::Sender<Result<Delivery>>;

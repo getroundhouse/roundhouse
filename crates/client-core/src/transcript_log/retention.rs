@@ -86,7 +86,7 @@ fn prompts_follow_new_writing_then_move_to_the_rows_that_took_them() {
             message_id: Some("m".into()),
             model: None,
             first_index: Some(0),
-            block: Some(ContentBlock::Thinking { text: "hi".into() }),
+            block: Some(ContentBlock::Thinking { form: None, text: "hi".into() }),
         },
     );
     let change = patch(vec![saved.order, first.order, second.order], vec![saved]);
@@ -158,7 +158,7 @@ fn a_partial_message_preserves_its_first_index_and_every_member() {
             message_id: None,
             model: None,
             first_index: Some(12),
-            block: Some(ContentBlock::Thinking { text: format!("{member}") }),
+            block: Some(ContentBlock::Thinking { form: None, text: format!("{member}") }),
         };
         let mut value = item(Seq::FIRST, body);
         value.order.id.member = member;

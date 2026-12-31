@@ -30,9 +30,11 @@ pub(super) fn event(value: &Value, subagent: Option<SubagentId>) -> Parsed {
             let delta = event.get("delta").unwrap_or(&Value::Null);
             match str_of(delta, "type") {
                 Some("text_delta") => DeltaChange::Text { index, text: string_of(delta, "text").unwrap_or_default() },
-                Some("thinking_delta") => {
-                    DeltaChange::Thinking { index, text: string_of(delta, "thinking").unwrap_or_default() }
-                }
+                Some("thinking_delta") => DeltaChange::Thinking {
+                    form: Some(crate::claude::claims::THINKING),
+                    index,
+                    text: string_of(delta, "thinking").unwrap_or_default(),
+                },
                 Some("input_json_delta") => {
                     DeltaChange::ToolInput { index, json: string_of(delta, "partial_json").unwrap_or_default() }
                 }

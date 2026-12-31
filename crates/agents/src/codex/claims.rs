@@ -1,12 +1,15 @@
 use protocol::capability::account::CredentialRequests;
 use protocol::capability::{
-    Capabilities, Claimed, approvals, background, context, conversation, settings, setup, turns,
+    Capabilities, Claimed, approvals, background, context, conversation, output, settings, setup, turns,
 };
 
 pub(super) fn credential_requests() -> CredentialRequests {
     let interval = protocol::worker::RenewAgentLogin::CACHE_FOR;
     CredentialRequests { refresh_interval_ms: u64::try_from(interval.as_millis()).ok() }
 }
+
+// Codex often returns just a heading even with automatic summaries. Keep every entry it sends.
+pub(super) const THINKING: output::ThinkingForm = output::ThinkingForm::Highlights;
 
 pub(super) fn claims() -> Capabilities {
     for_run(Some(credential_requests()))
@@ -20,10 +23,7 @@ pub(super) fn for_run(requests: Option<CredentialRequests>) -> Capabilities {
     claims.prompts.steer = Some(Claimed {});
     claims.prompts.hidden_context = Some(Claimed {});
     claims.output.stream_text = Some(Claimed {});
-    claims.output.thinking = Some(protocol::capability::output::Thinking {
-        default: protocol::capability::output::ThinkingForm::Summary,
-        others: Vec::new(),
-    });
+    claims.output.thinking = Some(output::Thinking { default: THINKING, others: Vec::new() });
     claims.output.stream_thinking = Some(Claimed {});
     claims.output.retries = Some(Claimed {});
     claims.output.rerouting = Some(Claimed {});

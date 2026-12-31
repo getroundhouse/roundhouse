@@ -16,17 +16,27 @@ use crate::lifecycle::{Evidence, Input};
 use crate::scheduling::{Submission, Timing};
 use crate::store::{Committed, FromWorker, Schedule, Store, StoreError};
 
-/// Saves `change` to the chat.
-pub(in crate::store) fn plays<T, E: Debug>(
-    chat: &str,
-    change: impl FnOnce(&mut Schedule) -> Result<T, E>,
-) -> Committed {
-    let mut schedule = Schedule::new(chat.into());
-    change(&mut schedule).unwrap();
-    schedule.take_committed().unwrap_or_default()
-}
-
 impl Store {
+    /// Wakes the chat's views, as its announcer would.
+    pub(crate) fn publishes(&self, chat: &mut Schedule) -> Committed {
+        let committed = chat.take_committed().unwrap_or_default();
+        self.chat_changed(&chat.id, &self.chat(&chat.id).unwrap().workspace_id, &committed.facts);
+        self.judged(&committed.told);
+        committed
+    }
+
+    /// Saves `change` to the chat and publishes it.
+    #[track_caller]
+    pub(in crate::store) fn plays<T, E: Debug>(
+        &self,
+        chat: &str,
+        change: impl FnOnce(&mut Schedule) -> Result<T, E>,
+    ) -> Committed {
+        let mut schedule = Schedule::new(chat.into());
+        change(&mut schedule).unwrap();
+        self.publishes(&mut schedule)
+    }
+
     /// Has the chat's worker say that a turn is under way, unless it has said something already. The agent can ask
     /// questions.
     pub(crate) fn meets_its_worker(&self, chat: &str) {
@@ -45,7 +55,7 @@ impl Store {
 
     fn hears_next(&self, chat: &str, value: WorkerEvent) -> Committed {
         let event = self.worker_event(chat, value);
-        plays(chat, |schedule| self.record_worker_event(schedule, &event, FromWorker::default()))
+        self.plays(chat, |schedule| self.record_worker_event(schedule, &event, FromWorker::default()))
     }
 
     /// `value` as the next event the chat's worker sends.
@@ -59,16 +69,21 @@ impl Store {
     /// Hands `prompt` to the worker, which hasn't said whether its agent took it.
     pub(crate) fn hands_over(&self, chat: &str, prompt: &ClientMessageId) {
         self.meets_its_worker(chat);
-        plays(chat, |schedule| self.hand_over(schedule, prompt, None).map(|run| run.expect("it's next in the chat")));
+        self.plays(chat, |schedule| {
+            self.hand_over(schedule, prompt, None).map(|run| run.expect("it's next in the chat"))
+        });
     }
 
     pub(crate) fn sends(&self, chat: &str, submission: &Submission) {
-        plays(chat, |schedule| self.submit_prompt(schedule, submission));
+        self.plays(chat, |schedule| self.submit_prompt(schedule, submission));
     }
 
     /// The person changes the settings while no agent has to agree.
     pub(crate) fn configures(&self, chat: &ChatId, settings: &Settings) -> Result<(), StoreError> {
-        self.configure(&mut Schedule::new(chat.clone()), settings, None)
+        let mut schedule = Schedule::new(chat.clone());
+        self.configure(&mut schedule, settings, None)?;
+        self.publishes(&mut schedule);
+        Ok(())
     }
 
     fn runs_an_agent(&self, chat: &str) -> bool {
@@ -77,12 +92,12 @@ impl Store {
 
     pub(crate) fn stops(&self, chat: &str) -> Committed {
         let running = self.runs_an_agent(chat);
-        plays(chat, |schedule| self.stop_chat(schedule, StoppedBy::Person, running))
+        self.plays(chat, |schedule| self.stop_chat(schedule, StoppedBy::Person, running))
     }
 
     pub(crate) fn closes(&self, chat: &str, close: bool) -> Committed {
         let running = self.runs_an_agent(chat);
-        plays(chat, |schedule| self.change_closed(schedule, close, running))
+        self.plays(chat, |schedule| self.change_closed(schedule, close, running))
     }
 
     /// Archives the workspace, whose chats have no agent running.
@@ -91,7 +106,7 @@ impl Store {
         self.advance_workspace(&id, Input::ArchiveAnyway, None).unwrap().expect("it was ready");
         let mut told = self.advances(&id, Evidence::AdmissionClosed);
         for chat in self.chats_to_stop(&id).unwrap() {
-            told.extend(plays(chat.as_str(), |schedule| self.stop_for_archive(schedule, false)).told);
+            told.extend(self.plays(chat.as_str(), |schedule| self.stop_for_archive(schedule, false)).told);
         }
         let rest = [
             Evidence::Drained,

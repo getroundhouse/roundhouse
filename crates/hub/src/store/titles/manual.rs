@@ -4,7 +4,7 @@ use protocol::client::ApiError;
 use protocol::model::Title;
 
 use super::{Renamed, Retitled, TitleTarget};
-use crate::store::{Store, StoreError};
+use crate::store::{Fact, Store, StoreError, WorkspaceFact};
 
 impl Store {
     pub(crate) fn rename_title(
@@ -21,8 +21,8 @@ impl Store {
         tx.commit().map_err(StoreError::from)?;
         if result.changed {
             match &result.record {
-                Renamed::Chat(chat) => self.chat_list_changed(&chat.id, &chat.workspace_id),
-                Renamed::Workspace(workspace) => self.workspace_row_changed(&workspace.id),
+                Renamed::Chat(chat) => self.chat_changed(&chat.id, &chat.workspace_id, &[Fact::Title]),
+                Renamed::Workspace(workspace) => self.workspace_changed(&workspace.id, WorkspaceFact::Label),
             }
         }
         Ok(Some(result))

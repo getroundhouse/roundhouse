@@ -147,6 +147,7 @@ fn typing_with_an_update_ready_on_a_hub<'a>(cx: &'a mut TestAppContext, typed: &
     );
     let asked = hub.asked();
     let mut ui = open_on_the_chat(cx, &hub, &chat);
+    ui.wait_for_editable_draft();
     ui.input(typed);
     ui.cx.update(|cx| desktop::updates::show_ready("9.9.9", cx));
     (hub, ui, asked)

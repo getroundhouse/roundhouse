@@ -29,7 +29,7 @@ async fn child_output_and_completion_do_not_take_the_roots_calls_or_reply() {
         turn("thread","root-turn","completed"),
     ]).await;
     let events = bodies(&output);
-    assert!(events.iter().any(|body| matches!(body, EventBody::Assistant { subagent:Some(parent), blocks,.. } if parent.as_str()=="child" && blocks.iter().any(|b| matches!(b,ContentBlock::Thinking{text} if text=="Checking the work.")))));
+    assert!(events.iter().any(|body| matches!(body, EventBody::Assistant { subagent:Some(parent), blocks,.. } if parent.as_str()=="child" && blocks.iter().any(|b| matches!(b,ContentBlock::Thinking{text,..} if text=="Checking the work.")))));
     assert_eq!(events.iter().filter(|body| matches!(body, EventBody::SubagentStarted { .. })).count(), 1);
     assert_eq!(
         events

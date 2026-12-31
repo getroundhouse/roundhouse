@@ -167,7 +167,7 @@ pub static THINKING: Scenario = Scenario {
             name: "the thinking was recorded",
             check: |trial| {
                 let thought =
-                    trial.blocks().any(|block| matches!(block, ContentBlock::Thinking { text } if text == THOUGHT));
+                    trial.blocks().any(|block| matches!(block, ContentBlock::Thinking { text, .. } if text == THOUGHT));
                 holds(thought, || "no thinking block says what the model thought".into())
             },
         },

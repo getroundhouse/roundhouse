@@ -12,23 +12,8 @@ use rrpc::{Delivery, Error, Incoming, Opening, Pending, Request, Result, Task};
 use super::super::{TranscriptReader, View};
 use super::{Idle, answered_simply, answers};
 use crate::client::queries::schedule;
-use crate::stand_in_hub::StandIn;
+use crate::stand_in_hub::{Feed, StandIn};
 use crate::{Connection, Hub};
-
-struct Feed(flume::Receiver<Result<Delivery>>);
-impl Incoming for Feed {
-    fn generation(&self) -> Result<std::sync::Arc<dyn rrpc::Generation>> {
-        Ok(std::sync::Arc::new(crate::client::list_watch_tests::Current))
-    }
-
-    fn ready(&self) -> bool {
-        true
-    }
-
-    fn next(&mut self) -> Task<'_, Delivery> {
-        Box::pin(async { self.0.recv_async().await.map_err(|_| Error::Disconnected)? })
-    }
-}
 
 type Updates = flume::Sender<Result<Delivery>>;
 type Moved = (ReaderId, Window, u64);

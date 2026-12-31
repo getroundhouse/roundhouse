@@ -5,7 +5,7 @@ use protocol::model::{AskKey, Follow, Workspace};
 
 use super::super::follows::{Told, follow_by_key, insert_on};
 use super::super::workspaces::{WorkspacePlacement, insert_workspace_on, workspace_on};
-use super::super::{Store, StoreError, lock};
+use super::super::{Fact, Store, StoreError, lock};
 use super::pending::{PendingStart, set_pending_on};
 
 /// What recording a start did.
@@ -42,7 +42,7 @@ impl Store {
         let follow = insert_on(&tx, follow, &Told::default(), Some(key))?;
         let workspace = workspace_on(&tx, &workspace.id)?;
         tx.commit()?;
-        self.background_changed(&follow.chat_id);
+        self.chat_changed(&follow.chat_id, &follow.workspace_id, &[Fact::Follows]);
         self.starts_changed(&workspace.started_by);
         Ok(Some(StartRecorded::Started { workspace: Box::new(workspace), follow }))
     }

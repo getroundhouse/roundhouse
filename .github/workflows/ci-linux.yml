@@ -220,38 +220,34 @@ jobs:
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
-      # Fetches the build and starts it once, so the test, whose time is limited, only starts it. Built with --workspace
-      # so it shares feature unification with the warm tree's --workspace build instead of recompiling its dependencies.
+      - name: Build test helpers
+        run: cargo build --workspace --example chrome_for_tests --example agents_for_tests --bin ci-tests --locked
+      # Fetches the build and starts it once, so the test, whose time is limited, only starts it.
       # On push, only when Chrome's cache missed.
       - name: Prepare and start Chrome for Testing
         if: >-
           !inputs.warm ||
           (steps.chrome.outputs.cache-hit != 'true' && steps.chrome-stable.outputs.version != 'unread')
-        run: |
-          cargo build --workspace --example chrome_for_tests --locked
-          target/debug/examples/chrome_for_tests
+        run: target/debug/examples/chrome_for_tests
       # Fetch the pinned harnesses before nextest starts timing each contract.
       - name: Prepare agent harnesses
         if: ${{ !inputs.warm }}
-        run: cargo build --workspace --example agents_for_tests --locked && target/debug/examples/agents_for_tests
+        run: target/debug/examples/agents_for_tests
       # Cache every target's crates on main and unpack them before the policy tests contend for Cargo's cache lock.
       - name: Fetch workspace dependencies
         run: cargo fetch --locked
       # A separate step, since a big build pushes the crates' manifests out of memory. Running nextest again reads them
       # back before it times the policy tests, which would otherwise wait for the disk while holding Cargo's lock.
       - name: Build workspace tests
-        run: cargo run --locked -p ci-tests -- build linux
+        run: target/debug/ci-tests build linux
       # The queue has already run the tests, so a push only builds what the warm tree saves.
-      - name: Build test helpers
-        if: inputs.warm
-        run: cargo build --workspace --example chrome_for_tests --example agents_for_tests --locked
       - name: Run workspace tests
         id: nextest
         if: ${{ !inputs.warm }}
         env:
           REPETITIONS: ${{ inputs.repetitions || 1 }}
           FILTER: ${{ inputs.filter }}
-        run: cargo run --locked -p ci-tests -- run linux --repetitions "$REPETITIONS" --filter="$FILTER"
+        run: target/debug/ci-tests run linux --repetitions "$REPETITIONS" --filter="$FILTER"
       - name: Check for leftover hubs and workers
         if: ${{ !inputs.warm && !cancelled() }}
         run: .github/hubs-left-running.sh

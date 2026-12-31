@@ -7,7 +7,7 @@ fn writing(run: u64, message_id: &str, text: &str) -> StreamDelta {
         run: Some(RunId::new(run)),
         message_id: message_id.into(),
         subagent: None,
-        change: DeltaChange::Thinking { index: 0, text: text.into() },
+        change: DeltaChange::Thinking { form: None, index: 0, text: text.into() },
     }
 }
 

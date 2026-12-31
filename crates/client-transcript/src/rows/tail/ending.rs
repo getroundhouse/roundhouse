@@ -20,7 +20,7 @@ use super::super::{Shared, empty, from_blocks, render_item, row, thinking, turn_
 use super::background;
 use crate::attachments::Carried;
 use crate::find::{FindLook, Part};
-use crate::folds::Folds;
+use crate::folds::{Fold, Folds};
 use crate::item_key::ItemKey;
 use crate::texts::{Draws, Of, Style, TextAt, Written};
 use crate::transcript::{AtWork, Model, SetupInChat};
@@ -63,7 +63,7 @@ pub(in super::super) fn render_tail(
     cx: &App,
 ) -> AnyElement {
     let EndOfChat { tail, waiting, at_work, folds, heard, tool_servers } = *end;
-    let (written, placed) = still_writing(tail, heard, shared, folds.thinking_open(), window, cx);
+    let (written, placed) = still_writing(tail, heard, shared, folds, window, cx);
     let mut after: Vec<AnyElement> = Vec::new();
     let setup = shared.setup.as_ref().filter(|s| s.row == shared.tail);
     if let Some(setup) = setup {
@@ -104,7 +104,7 @@ fn still_writing(
     tail: &Tail,
     heard: &HashMap<MessageId, Arc<ReplyHeard>>,
     shared: &Shared,
-    thinking_open: bool,
+    folds: &Folds,
     window: &Window,
     cx: &App,
 ) -> (Vec<AnyElement>, usize) {
@@ -127,8 +127,14 @@ fn still_writing(
                     out.push(drawn(Part::Text, unheard_from, shared.agent_text(Of::Tail)));
                 }
                 BlockKind::Thinking => {
-                    out.push(thought(still_thinking(&block.text, thinking_open), window, cx).into_any_element());
-                    if thinking_open {
+                    let fold = Fold::thinking(block.thinking_form);
+                    let open = folds.is_open(&key, fold);
+                    out.push(if fold == Fold::Highlights {
+                        thinking::highlight(key.clone(), &block.text, open, shared, window, cx).into_any_element()
+                    } else {
+                        thought(still_thinking(&block.text, open), window, cx).into_any_element()
+                    });
+                    if open && !block.text.is_empty() {
                         let thought_drawn = drawn(Part::Thinking, None, Draws::default());
                         out.push(thinking::text(&key, thought_drawn, cx).into_any_element());
                     }

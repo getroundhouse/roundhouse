@@ -2,7 +2,7 @@ use protocol::model::{ChatId, Seq};
 use rusqlite::params;
 
 use super::super::still_there::require_chat;
-use super::super::{Saved, Store, StoreError, lock, seq_column};
+use super::super::{Fact, Saved, Store, StoreError, lock, seq_column};
 
 impl Store {
     /// Never past its newest event, so a reply that hasn't come yet can't count as read. It only ever moves forward.
@@ -39,9 +39,7 @@ impl Store {
         let workspace = changed.then(|| super::super::chats::workspace_of(&conn, id)).transpose()?;
         self.commit_rpc(conn, || Saved::Chat(id.clone()))?;
         if let Some(workspace) = workspace {
-            self.needs_changed();
-            self.meta_changed(id);
-            self.chats_changed(&workspace);
+            self.chat_changed(id, &workspace, &[Fact::Reading]);
         }
         Ok(changed)
     }

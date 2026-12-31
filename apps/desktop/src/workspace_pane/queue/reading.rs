@@ -47,7 +47,8 @@ impl WorkspacePane {
     fn refresh_queue(&mut self, cx: &mut Context<Self>) {
         let Some(queue) = &mut self.reads.queue else { return };
         match queue.complete(&self.linked, cx) {
-            Ok(None) => return,
+            // The chat's own reads answer for one that's gone.
+            Ok(None) | Err(rrpc::Error::Expired) => return,
             Ok(Some(shown)) => {
                 let senders = shown.rows.iter().filter_map(|row| {
                     if let PromptFrom::Chat { chat } = &row.from { Some(chat.clone()) } else { None }
@@ -74,14 +75,8 @@ impl WorkspacePane {
 impl Following {
     fn follow(&mut self, hub: &client_core::Hub, after: Option<QueueCursor>, cx: &mut Context<WorkspacePane>) {
         let watch = ListWatch::new(hub.client::<PromptsClient>().queue(self.chat.clone(), after));
-        let changed = watch.changed().clone();
-        let refresh = cx.spawn(async move |this, cx| {
-            loop {
-                if this.update(cx, WorkspacePane::refresh_queue).is_err() || changed.recv_async().await.is_err() {
-                    break;
-                }
-            }
-        });
+        let refresh =
+            client_ui::follow_list(watch.clone(), cx, |pane: &mut WorkspacePane, _, cx| pane.refresh_queue(cx));
         self.pages.push(Page { after, watch, _refresh: refresh });
     }
 

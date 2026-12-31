@@ -80,33 +80,38 @@ fn open_two(hub: &TestHub, ui: &mut Ui<'_>, list_first: bool) {
             (choice.model, choice.effort) == picked
         })
     });
-    let before = ui.open_chats().len();
-    let reply = hub.wire().hold_seven_replies(CREATE, Ok::<(), ChatRefusal>(()));
+    let before = ui.open_chats();
+    let asked = hub.asked();
+    let creates = asked.count(CREATE);
+    let newest = || asked.last_input::<(ChatCreate,)>(CREATE).unwrap().0;
     hub.advance_clock(1);
-    ui.press_at_once(&["secondary-t", "secondary-t"]);
-    ui.wait("the first request", |_| reply.held() == 1);
-    let (first,): (ChatCreate,) = hub.asked().last_input(CREATE).unwrap();
-    let second = hub.wire().hold_seven_requests(CREATE);
-    if !list_first {
-        reply.let_go();
-        ui.wait("the second request before the first tab", |_| second.held() == 1);
-    }
-    // Apply the first request separately so its tab can arrive on either side of the reply.
-    test_hub::block_on(async {
-        let api = ChatsClient::new(hub.hub().seven_for_test("other", tokio::runtime::Handle::current()));
-        api.create(first.clone()).await.unwrap().unwrap();
-    });
-    ui.wait("the first tab", |ui| ui.open_chats().contains(&first.id));
     if list_first {
+        let reply = hub.wire().hold_seven_replies(CREATE, Ok::<(), ChatRefusal>(()));
+        ui.press_at_once(&["secondary-t", "secondary-t"]);
+        ui.wait("the first request", |_| reply.held() == 1);
+        // Apply the first request separately so its tab arrives before the reply.
+        let first = newest();
+        test_hub::block_on(async {
+            let api = ChatsClient::new(hub.hub().seven_for_test("other", tokio::runtime::Handle::current()));
+            api.create(first.clone()).await.unwrap().unwrap();
+        });
+        ui.wait("the first tab", |ui| ui.open_chats().contains(&first.id));
         reply.let_go();
-        ui.wait("the second request after the first tab", |_| second.held() == 1);
+    } else {
+        let list = hub.wire().hold_seven_requests("Chats.list");
+        crate::catching_up::connect_again(ui);
+        ui.wait("the tabs to be held back", |_| list.held() == 1);
+        ui.press_at_once(&["secondary-t", "secondary-t"]);
+        ui.wait("the last chat, ready before its tab", |ui| {
+            asked.count(CREATE) == creates + 2 && ui.active_chat() == newest().id && ui.on("send")
+        });
+        assert_eq!(ui.open_chats(), before);
+        list.let_go();
     }
-    let (last,): (ChatCreate,) = hub.asked().last_input(CREATE).unwrap();
-    second.let_go();
-    ui.wait("a chat for each press", |ui| ui.open_chats().len() == before + 2);
-    ui.wait("the last asked for to show", |ui| ui.active_chat() == last.id);
-    for id in [first.id, last.id] {
-        let chosen = hub.controls(&id).agent.selection;
+    ui.wait("a chat for each press", |ui| ui.open_chats().len() == before.len() + 2);
+    ui.wait("the last asked for to show", |ui| ui.active_chat() == newest().id);
+    for id in &ui.open_chats()[before.len()..] {
+        let chosen = hub.controls(id).agent.selection;
         assert_eq!((chosen.model, chosen.effort), picked, "list first: {list_first}");
     }
 }
@@ -114,20 +119,14 @@ fn open_two(hub: &TestHub, ui: &mut Ui<'_>, list_first: bool) {
 #[gpui_kit::test]
 fn chats_keep_their_own_transcript_and_draft(cx: &mut TestAppContext) {
     let hub = TestHub::new();
-    let project = hub.project("signals");
-    let workspace = hub.workspace(&project, "ledger");
-    let first_events = first_turn(
-        user_prompt("say:from the first chat"),
-        [text("msg-1", "from the first chat"), finished_turn(10, 0.01)],
-    );
-    let first = hub.chat(&workspace, Turn::Idle, first_events);
-    hub.set_title(&first, Title::tidied("say:from the first chat"));
-    let second_events = first_turn(
-        user_prompt("say:from the second chat"),
-        [text("msg-2", "from the second chat"), finished_turn(10, 0.01)],
-    );
-    let second = hub.chat(&workspace, Turn::Idle, second_events);
-    hub.set_title(&second, Title::tidied("say:from the second chat"));
+    let workspace = hub.workspace(&hub.project("signals"), "ledger");
+    let [first, second] = [("msg-1", "from the first chat"), ("msg-2", "from the second chat")].map(|(id, answer)| {
+        let prompt = format!("say:{answer}");
+        let events = first_turn(user_prompt(&prompt), [text(id, answer), finished_turn(10, 0.01)]);
+        let chat = hub.chat(&workspace, Turn::Idle, events);
+        hub.set_title(&chat, Title::tidied(&prompt));
+        chat
+    });
     let mut ui = Ui::open_on(cx, &hub);
     ui.wait("the second answer and composer", |ui| {
         ui.assistant_text().contains("from the second") && ui.active_chat() == second && ui.on("send")
@@ -202,7 +201,8 @@ fn closing_a_chat_nothing_was_sent_in_leaves_nothing_to_reopen(cx: &mut TestAppC
     ui.close_from_tab(&second);
 
     ui.wait("it to go", |ui| ui.open_chats() == [first.clone(), third.clone()]);
-    ui.wait("the chat after it to show", |ui| ui.active_chat() == third);
+    ui.wait("the chat after it to show", |ui| ui.active_chat() == third && ui.on("send"));
+    assert_eq!(ui.view().latest_error(), None, "a chat that was deleted while it showed didn't fail to open");
     assert!(!ui.visible("closed-chats"), "there's nothing to reopen");
     let listed = || test_hub::listed_chats(&client, &workspace).into_iter().map(|s| s.id).collect::<Vec<_>>();
     assert_eq!(listed(), [first.clone(), third.clone()]);
@@ -234,7 +234,7 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     };
     hub.add_wait(&follow);
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the workspace", |ui| ui.pane().is_some() && ui.active_chat() == showing);
+    ui.wait("the selected chat", |ui| ui.transcript().is_some() && ui.active_chat() == showing);
     let close = |chat: &ChatId| SharedString::from(format!("close-chat-{chat}"));
     ui.hover(SharedString::from(format!("chat-{showing}")));
     assert!(ui.visible(close(&showing)), "the pointer is over the new tab");

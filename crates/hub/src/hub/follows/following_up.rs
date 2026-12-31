@@ -95,19 +95,13 @@ impl Hub {
     }
 
     fn due(&self, judged: Judged) -> Due {
+        self.store.judged(&judged);
         let Judged { changed, chats, files, proposals } = judged;
         for proposal in proposals {
             self.notify(HubNotice::Proposal(proposal));
         }
-        if !chats.is_empty() {
-            self.store.needs_changed();
-        }
-        for follow in &changed {
-            self.store.background_changed(&follow.chat_id);
-            self.store.chat_list_changed(&follow.chat_id, &follow.workspace_id);
-        }
         let ended = changed.into_iter().filter(|follow| follow.ended.is_some()).map(|follow| follow.chat_id);
-        Due { ended: ended.collect(), prompted: chats, files }
+        Due { ended: ended.collect(), prompted: chats.into_keys().collect(), files }
     }
 
     /// Lets go of the bytes nothing will send before telling anyone, so whoever hears of an end finds them gone.

@@ -3,6 +3,7 @@ use protocol::client::{ErrorCode, HubNotice};
 use protocol::model::{CommentDraft, DiffSide, RecordKey, Workspace};
 
 use crate::hub::tests::hub_in;
+use crate::store::View;
 
 fn writing(side: DiffSide) -> CommentDraft {
     CommentDraft { path: "src/lib.rs".into(), side, line: 12, range: None, editing: None, text: "why?".into() }
@@ -37,7 +38,7 @@ async fn a_comment_or_one_being_written_on_a_side_of_a_diff_the_hub_doesnt_know_
 async fn saving_the_comment_being_written_tells_the_feed_it_has_gone() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
-    let picker = hub.store().watch_chats(&"w".into());
+    let picker = hub.store().watch(View::Chats("w".into()));
     let index = hub.store().watch_index();
     let directory = index.waiting();
     let kept = writing(DiffSide::New);

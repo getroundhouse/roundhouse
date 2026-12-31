@@ -79,6 +79,8 @@ fn the_sidebar_starts_last_active_first_and_the_heading_chooses_another_and_the_
 #[gpui_kit::test]
 fn a_row_slides_to_its_new_place_and_comes_to_rest_there(cx: &mut TestAppContext) {
     let (hub, mut ui, [first, second, third]) = three_workspaces_on_a_hub(cx);
+    // `play` counts requests from the whole window, including the chat tab and transcript as they first appear.
+    ui.wait("the selected chat", |ui| ui.transcript().is_some());
     let (was, goes) = (top(&mut ui, sidebar_row(&second)), top(&mut ui, sidebar_row(&third)));
     assert!(goes < was, "the newest is at the top: {goes:?}, {was:?}");
     ui.allow_motion();

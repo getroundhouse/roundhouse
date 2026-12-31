@@ -307,7 +307,7 @@ async fn leaving_the_conversation_settles_what_its_device_had_yet_to_read_out() 
         bench.converses_on(studio()).await.unwrap();
         bench.replies("reading", ContentBlock::text("One"));
         bench.replies("unread", ContentBlock::text("Two"));
-        bench.replies("silent", ContentBlock::Thinking { text: "Hm".into() });
+        bench.replies("silent", ContentBlock::Thinking { form: None, text: "Hm".into() });
         bench.settled().await;
         let (connection, _) = watch::channel(false);
         bench.reads_out(studio(), at("reading", 3), &connection).await.unwrap();

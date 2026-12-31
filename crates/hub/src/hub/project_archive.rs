@@ -66,7 +66,7 @@ impl Hub {
             }
             self.notify(HubNotice::Removed { record, rev });
         }
-        for chat_id in gone.chats {
+        for (chat_id, _) in gone.chats {
             self.schedulers.lock().forget(&chat_id);
             self.remove_chat_files(&chat_id).await;
         }

@@ -210,7 +210,7 @@ async fn approval_watch_sees_a_fresh_wait_even_if_the_client_missed_the_whole_tu
     assert!(after.chats[&protocol::model::ChatId::from("s")].waiting_since.unwrap() > applied.through);
     assert!(!hub.has_scheduler(&"s".into()));
     let mut current = api.notification_candidates().watch().await.unwrap();
-    store.change_closed(&mut crate::store::Schedule::new("s".into()), true, false).unwrap();
+    store.closes("s", true);
     let Update::Value(closed) = for_signal("close", current.next()).await.unwrap() else { panic!() };
     assert_eq!(closed.remove, [protocol::model::ChatId::from("s")]);
     current.initial.apply(closed, 1).unwrap();

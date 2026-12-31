@@ -1,6 +1,8 @@
 use protocol::capability::{Capabilities, Claimed, approvals, context, conversation, output, settings, setup, turns};
 use protocol::model::CacheTtl;
 
+pub(super) const THINKING: output::ThinkingForm = output::ThinkingForm::Summary;
+
 pub(super) fn claims() -> Capabilities {
     let mut claims = Capabilities::default();
     claims.conversation.handoff = Some(conversation::HistoryFormat::Messages);
@@ -9,7 +11,7 @@ pub(super) fn claims() -> Capabilities {
     claims.prompts.steer = Some(Claimed {});
     claims.prompts.hidden_context = Some(Claimed {});
     claims.output.stream_text = Some(Claimed {});
-    claims.output.thinking = Some(output::Thinking { default: output::ThinkingForm::Summary, others: Vec::new() });
+    claims.output.thinking = Some(output::Thinking { default: THINKING, others: Vec::new() });
     claims.output.stream_thinking = Some(Claimed {});
     claims.output.todos = Some(Claimed {});
     claims.output.cover_lines = Some(Claimed {});

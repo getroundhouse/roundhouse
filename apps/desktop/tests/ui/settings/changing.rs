@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use gpui_kit::{AppContext as _, ElementId, TestAppContext};
+use gpui_kit::{AppContext as _, ElementId, TestAppContext, px, size};
+use protocol::capability::output::ThinkingForm;
 use protocol::client::chat_controls::ChatStatus;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::{MessageId, WorkspaceStatus};
@@ -101,6 +102,7 @@ fn a_workspace_selected_behind_settings_has_the_keys_once_settings_goes(cx: &mut
     ui.press("escape");
 
     assert!(!settings_showing(&mut ui), "the keys still reach Settings");
+    ui.wait_for_editable_draft();
     ui.input("here");
     assert_eq!(ui.composer_text(), "here", "and then the workspace showing");
 }
@@ -163,58 +165,94 @@ fn thinking_closed_by_hand_stays_closed_while_new_thinking_opens(cx: &mut TestAp
     assert_eq!(thinking_open(&mut ui), [false, true], "only the new thinking is open");
 }
 
-#[gpui_kit::test]
-fn a_saved_setting_is_in_force_from_the_start_and_thinking_streams_in_full(cx: &mut TestAppContext) {
-    let hub = TestHub::scripted();
-    let project = hub.project("signals");
-    let workspace = hub.workspace(&project, "ledger");
-    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
-    let (_dir, source) = support::direct_source(&hub);
-    std::fs::write(source.paths.data_dir.join("settings.json"), r#"{"always_expand_thinking": true}"#).unwrap();
-    // Thinking that goes on until the test has seen it shown while it streams.
-    let thought = hub.gate();
-    let hold = thought.clone();
+const HIGHLIGHT: &str = "Checking whether the evening express can reach the station on time";
+
+fn stream_summary_and_highlights(hub: &TestHub) -> test_hub::AgentGate {
+    let gate = hub.gate();
+    let hold = gate.clone();
     hub.queue_turn(move |mut turn| {
         let hold = hold.clone();
         async move {
             let msg = MessageId::from(turn.next_id("msg"));
-            turn.stream_block_start(&msg, 0, BlockKind::Thinking, None);
-            let mut full = String::new();
-            for i in 0..=3 {
-                let chunk = format!("idea{i} ");
-                turn.stream_thinking(&msg, 0, &chunk);
-                full.push_str(&chunk);
+            let mut blocks = Vec::new();
+            for (index, form, text) in [
+                (0, ThinkingForm::Summary, "The signal is red."),
+                (1, ThinkingForm::Highlights, "**Checking the signal**\n\nThe line is busy."),
+                (2, ThinkingForm::Highlights, HIGHLIGHT),
+                (3, ThinkingForm::Highlights, "**Checking the timetable**"),
+            ] {
+                turn.stream_block_start(&msg, index, BlockKind::Thinking, None);
+                for chunk in text.split_inclusive(' ') {
+                    turn.stream_thinking(&msg, index, Some(form), chunk);
+                }
+                blocks.push(ContentBlock::Thinking { text: text.into(), form: Some(form) });
             }
             assert!(turn.wait(&hold).await);
             turn.event(EventBody::Assistant {
                 message_id: Some(msg),
                 subagent: None,
                 model: None,
-                blocks: vec![ContentBlock::Thinking { text: full }],
+                blocks,
                 first_index: Some(0),
             });
         }
     });
+    gate
+}
+
+#[gpui_kit::test]
+fn a_saved_setting_expands_summaries_and_leaves_highlights_closed_until_opened(cx: &mut TestAppContext) {
+    let hub = TestHub::scripted();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let chat = hub.chat(&workspace, Turn::Idle, Vec::new());
+    let (_dir, source) = support::direct_source(&hub);
+    std::fs::write(source.paths.data_dir.join("settings.json"), r#"{"always_expand_thinking": true}"#).unwrap();
+    let thought = stream_summary_and_highlights(&hub);
     let mut ui = Ui::open_on_source(cx, source);
     ui.wait("the chat", |ui| ui.transcript().is_some());
     ui.activate_chat(&chat);
+    ui.cx.simulate_window_resize(ui.handle, size(px(1800.0), px(860.0)));
+    ui.frame();
     ui.paste_text("think");
 
     ui.press("enter");
     ui.wait("thinking to stream", |ui| {
-        ui.transcript().is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.streaming_text().contains("idea3")))
+        ui.transcript().is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.streaming_text().contains("timetable")))
     });
 
+    assert_eq!(thinking_shown(&mut ui).len(), 1, "only the summary starts open");
+    assert_eq!(thinking_open(&mut ui), [false], "only the multiline highlight can open");
+    ui.cx.simulate_window_resize(ui.handle, size(px(420.0), px(860.0)));
+    ui.frame();
+    assert_eq!(thinking_open(&mut ui), [false, false], "the clipped highlight can now open too");
+    assert_eq!(ui.labelled("Thinking, Checking the timetable")[0].expanded(), None);
+    ui.click_label("Thinking, Checking the timetable");
+    assert_eq!(thinking_shown(&mut ui).len(), 1, "a complete highlight has no action");
+    click_thinking(&mut ui, 0);
     let streaming = thinking_shown(&mut ui);
-    assert_eq!(streaming.len(), 1);
+    assert_eq!(streaming.len(), 2);
     thought.open();
     // The chat's record says it's idle on the hub's feed, apart from its events, so the recorded thinking is waited
     // for, with the end of its turn, rather than read as soon as the chat is idle.
     ui.wait("the thinking to finish, and its turn to be drawn to its end", |ui| {
         ui.chat_status() == Some(ChatStatus::Idle) && ui.turn_drawn_to_its_end()
     });
-    assert_eq!(thinking_open(&mut ui), [true]);
+    assert_eq!(thinking_open(&mut ui), [true, true, false], "the click survives recording");
+    assert_eq!(ui.labelled("Thinking, Checking the timetable")[0].expanded(), None);
     assert_eq!(thinking_shown(&mut ui), streaming, "the same text, recorded");
+    click_thinking(&mut ui, 2);
+    assert_eq!(thinking_open(&mut ui), [true, true, true]);
+    ui.cx.simulate_window_resize(ui.handle, size(px(1800.0), px(860.0)));
+    ui.frame();
+    assert_eq!(thinking_open(&mut ui), [true, true, true], "widening the window leaves it open");
+    click_thinking(&mut ui, 2);
+    assert_eq!(thinking_open(&mut ui), [true, true], "the complete highlight has no action");
+
+    click_thinking(&mut ui, 1);
+    assert_eq!(thinking_open(&mut ui), [true, false]);
+    crate::finding::find(&mut ui, "line is busy");
+    ui.wait("Find to reveal text under the heading", |ui| thinking_open(ui) == [true, true]);
 }
 
 #[gpui_kit::test]

@@ -33,7 +33,8 @@ impl Store {
             }
             None => insert_scheduled(tx, chat, now, None, body, None),
         })?;
-        Ok(schedule.take_committed().and_then(|mut committed| committed.events.pop()).expect("it was logged"))
+        let mut committed = self.publishes(&mut schedule);
+        Ok(committed.events.pop().expect("it was logged"))
     }
 
     /// Records a test chat's history in one transaction, assigning positions separately for each subagent.

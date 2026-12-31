@@ -81,7 +81,7 @@ impl Lately {
     fn assistant(&mut self, blocks: &[ContentBlock]) {
         for block in blocks {
             match block {
-                ContentBlock::Thinking { text } => self.note(format!("thought: {}", clip(text, 200))),
+                ContentBlock::Thinking { text, .. } => self.note(format!("thought: {}", clip(text, 200))),
                 ContentBlock::Text { text, .. } => self.note(format!("said: {}", clip(text, 160))),
                 ContentBlock::Call { call, .. } => self.note(called(call)),
                 ContentBlock::CallResult { .. } | ContentBlock::Image { .. } | ContentBlock::Unknown => {}

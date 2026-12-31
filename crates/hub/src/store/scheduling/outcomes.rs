@@ -6,10 +6,10 @@ use protocol::model::{ChatId, ClientMessageId, PromptDrop, RunId, Seq};
 use protocol::prompt::ModelSelection;
 use protocol::worker::executions::{PromptFailure, WorkerEvent};
 
-use super::super::StoreError;
 use super::super::chats::set_settings;
 use super::super::events::insert_scheduled;
 use super::super::prompts::settled_on;
+use super::super::{Fact, StoreError};
 use super::Commit;
 use super::asking::log_drop;
 use super::reporting::Recorder;
@@ -95,6 +95,7 @@ impl Recorder<'_, '_> {
 
     fn settle(&mut self, prompt: &PromptRecord) -> Result<(), StoreError> {
         settle_prompt(self.tx, self.chat, prompt)?;
+        self.tx.changed(Fact::Work);
         self.tx.told(settled_on(self.tx, self.chat, prompt, PromptDrop::NotTaken, self.now)?);
         self.saved.queue.retain(|waiting| waiting.id != prompt.id);
         Ok(())

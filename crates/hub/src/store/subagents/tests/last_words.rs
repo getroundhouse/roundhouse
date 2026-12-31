@@ -28,7 +28,7 @@ fn after(said: Vec<EventBody>) -> (tempfile::TempDir, Store, Vec<u64>) {
 #[test]
 fn a_report_repeats_a_subagents_last_message_only_when_it_says_all_of_it() {
     let repeated = |events| after(events).2;
-    let thinking = || ContentBlock::Thinking { text: "Where?".into() };
+    let thinking = || ContentBlock::Thinking { form: None, text: "Where?".into() };
     let halves = || [said(Some("m"), vec![text("Two places.")]), said(Some("m"), vec![text("Both compare directly.")])];
 
     let sent = [vec![said(None, vec![reading("a")]), said(Some("m"), vec![thinking()])], halves().to_vec()].concat();

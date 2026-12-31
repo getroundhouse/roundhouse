@@ -24,7 +24,7 @@ Open **Repositories** to see where each repository is kept. Choose **Manage repo
 
 | Setting | What it does | Starts |
 |---|---|---|
-| Always expand thinking | Shows what the agent thinks in full, rather than as a line to open | Off |
+| Always expand thinking | Shows thinking in full. [Codex highlights](chats/what-a-chat-shows.md#thinking) start on one line | Off |
 | Keep running in the menu bar | On a Mac, closing the window or quitting leaves Roundhouse in the menu bar, where its item shows this Mac's hub, and the item's Quit Roundhouse quits. On Windows it's Keep running in the system tray, and does the same there. Off, closing the window and quitting quit. See [The hub](../concepts/the-hub.md) | On, but off in a build run from a checkout |
 | Keep computer awake while agents are working | Stops the Mac going to sleep by itself while there's work | On |
 | Let agents use a browser | Lets agents open the pages a fetch can't read, and click and type in them, in a Chrome the hub downloads from Google and runs on its computer. See [The browser](#the-browser) | Off |

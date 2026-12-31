@@ -6,7 +6,9 @@
 
 **Change how tests run in the [nextest profiles](../../.config/nextest.toml).** Profiles set concurrency, timeouts, retries and JUnit output. Leave `default-filter` unset. Use a filter in an override to apply a setting to specific tests, such as limiting how many Chrome tests run together.
 
-For example, `cargo nextest run --profile windows` applies Windows settings alone. To see which tests Windows CI selects, run `cargo run --locked -p ci-tests -- list windows` on Windows. See [local commands](../../docs/reference/commands.md#run-cis-tests-locally) for building and running a suite.
+For example, `cargo nextest run --profile windows` applies Windows settings alone. To see which tests Windows CI selects, [build the runner](../../docs/reference/commands.md#run-cis-tests-locally) and run `target/debug/ci-tests.exe list windows` on Windows.
+
+**Run the built `ci-tests` binary directly.** `cargo run` passes its package variables to the Cargo process that Nextest starts. The `ring` build script tracks `CARGO_MANIFEST_DIR` and `CARGO_PKG_*`, so switching between Clippy and tests rebuilds `ring` and its dependents.
 
 - [Linux](../../.github/workflows/ci-linux.yml) runs the whole workspace.
 - [macOS](../../.github/workflows/ci-macos.yml) builds the workspace. The [Mac selection](../ci-tests/src/macos/selection.rs) covers tests near platform-specific code, desktop UI tests and agent contracts. It excludes galleries. Regular CI can also run `macos-apps` when changes affect opening apps.
@@ -17,6 +19,8 @@ To reproduce the smoke test in Git Bash, run `cargo build --locked -p daemon -p 
 ## Which jobs run
 
 [Plan](../../.github/workflows/ci.yml) selects checks for the proposed merge. The queue requires `checks` and can reuse a passing PR result for the exact Git tree. Otherwise it selects checks from the merge group's diff. [Windows](../../.github/workflows/windows.yml) runs separately so it stays advisory even when Stable checks the entire CI run on `main`.
+
+When GitHub requests CI for a merge group on `main`, [queue cleanup](../../.github/workflows/cancel-stale-ci.yml) cancels older merge-group CI runs whose commits have left the queue. GitHub can give a replacement group a different branch, so CI's per-branch concurrency setting alone cannot catch it.
 
 Rust and build input changes also require [`cargo rh check`](../publish/README.md#build-and-check). Edge rehearses [app](../../.github/workflows/release.yml) and [provider](../../.github/workflows/release-providers.yml) packaging independently. See [running one Edge target](../publish/README.md#run-one-edge-target).
 

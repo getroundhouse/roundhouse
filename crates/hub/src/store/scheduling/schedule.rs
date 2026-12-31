@@ -1,7 +1,7 @@
-use protocol::model::{ChatId, Seq};
+use protocol::model::{ChatId, Rev, Seq};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 
-use super::super::{OneValue, Store, StoreError, lock, seq_of};
+use super::super::{Columns, Fact, Store, StoreError, columns, lock, rev_of, seq_of};
 use super::commit::{Commit, Committed};
 use super::rows;
 use super::spoken::Reading;
@@ -51,17 +51,23 @@ impl Schedule {
         let tx = conn.transaction()?;
         if end_of_log(&tx, &self.id)? != resident.through {
             *resident = Resident::read(&tx, &self.id)?;
-            // Clients hear of what the other chat's commit put in this one.
-            self.committed.get_or_insert_default().refresh_chat();
             return Ok(());
         }
-        resident.saved.hold = rows::read_hold(&tx, &self.id)?;
+        let hold = rows::read_hold(&tx, &self.id)?;
+        if std::mem::replace(&mut resident.saved.hold, hold) != hold {
+            self.report(Fact::Work);
+        }
         Ok(())
     }
 
     /// The end of the log as of the schedule last read or written.
     pub(crate) fn logged_through(&self) -> Option<Seq> {
         self.resident.as_ref().map(|resident| resident.through)
+    }
+
+    /// What changed without a commit to this chat.
+    pub(crate) fn report(&mut self, fact: Fact) {
+        self.committed.get_or_insert_default().facts.push(fact);
     }
 
     pub(crate) fn committed(&self) -> Option<&Committed> {
@@ -91,46 +97,31 @@ impl Schedule {
         change: impl FnOnce(&Commit<'_>, &ChatId, i64, &mut SavedSchedule) -> Result<T, E>,
     ) -> Result<T, E> {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let (id, end) = (&self.id, end_of_log(&tx, &self.id)?);
+        let id = &self.id;
+        let (end, rev) = position(&tx, id)?;
         // A change that fails leaves none, and the next read starts again from what was committed.
-        let advanced = self.resident.as_ref().is_some_and(|resident| resident.through != end);
-        let resident = self.resident.take().filter(|_| !advanced);
+        let resident = self.resident.take().filter(|resident| resident.through == end);
         let mut saved = match resident {
-            Some(Resident { mut saved, .. }) => {
-                saved.hold = rows::read_hold(&tx, id)?;
-                saved
-            }
+            Some(Resident { saved, .. }) => saved,
             None => rows::read_schedule(&tx, id)?,
         };
-        let before = super::Phase::saved(&saved);
-        let speaker = saved.interaction.device().map(|device| device.id.clone());
+        let (phase, held) = (super::Phase::saved(&saved), saved.hold);
+        saved.hold = rows::read_hold(&tx, id)?;
         let commit = Commit::new(&tx, self.reading.as_ref().map(|reading| &reading.through));
         let result = change(&commit, id, store.clock.now_ms(), &mut saved)?;
         saved.undecided = rows::read_undecided(&tx, id)?;
-        let needs_changed = rows::save_changes(&tx, id, before, &saved)? || commit.replied.get();
-        let queue_changed = commit.queue_changed.get();
-        let tasks_changed = commit.tasks_changed.get();
+        if rows::save_changes(&commit, id, phase, &saved)? {
+            commit.changed(Fact::Attention);
+        }
+        if saved.hold != held {
+            commit.changed(Fact::Work);
+        }
         let (mut committed, receipt) = commit.finish(id);
-        if advanced || needs_changed {
-            committed.refresh_chat();
+        let (through, moved) = position(&tx, id)?;
+        if moved != rev {
+            committed.facts.push(Fact::Record);
         }
-        let through = end_of_log(&tx, id)?;
         store.commit_rpc(tx, || receipt)?;
-        if queue_changed {
-            store.queue_changed(id);
-        }
-        if tasks_changed {
-            store.background_changed(id);
-        }
-        if committed.events.iter().any(|logged| logged.event.body.approval_change().is_some()) {
-            store.decision_changed(id);
-        }
-        if needs_changed {
-            store.needs_changed();
-        }
-        if speaker.as_ref() != saved.interaction.device().map(|device| &device.id) {
-            store.conversations_changed();
-        }
         self.reading.take_if(|reading| !reading.goes_on(&saved.interaction));
         self.resident = Some(Resident { saved, through });
         self.committed.get_or_insert_default().extend(committed);
@@ -145,7 +136,17 @@ impl Store {
 }
 
 pub(in crate::store) fn end_of_log(conn: &Connection, id: &ChatId) -> Result<Seq, StoreError> {
-    let read = "SELECT last_seq FROM chats WHERE id = ?";
-    let end = conn.prepare_cached(read)?.query_row([id.as_str()], |row| seq_of(row, OneValue)).optional()?;
-    end.ok_or_else(|| StoreError::NotFound { kind: "chat", id: id.to_string() })
+    Ok(position(conn, id)?.0)
+}
+
+/// The end of the log and the chat's revision.
+fn position(conn: &Connection, id: &ChatId) -> Result<(Seq, Rev), StoreError> {
+    columns! { struct Position { last_seq, rev } }
+    let c = Position::at(0);
+    let read = format!("SELECT {} FROM chats WHERE id = ?", Position::LIST);
+    let at = conn
+        .prepare_cached(&read)?
+        .query_row([id.as_str()], |row| Ok((seq_of(row, c.last_seq)?, rev_of(row, c.rev)?)))
+        .optional()?;
+    at.ok_or_else(|| StoreError::NotFound { kind: "chat", id: id.to_string() })
 }

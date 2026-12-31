@@ -6,13 +6,13 @@ use protocol::client::chat_controls::{ChatControlsClient, ModelPick};
 use protocol::client::chats::{ChatCreate, ChatRefusal, ChatsClient, InitialSettings};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::fixtures::{full_access, plan_mode};
-use protocol::model::{AgentDescription, AgentKind, ChatId, ModelName};
+use protocol::model::{AgentDescription, AgentKind, ChatId, DraftToKeep, ModelName};
 use tokio::runtime::Handle;
 
 use super::super::discovery::PreflightAnswer;
 use super::pinning::hub_with_providers;
 use crate::chat::ChatSettings;
-use crate::hub::tests::{claimed, described, described_models, hub_describing, hub_in, hub_offering};
+use crate::hub::tests::{claimed, described, described_models, hub_describing, hub_in, hub_offering, until_chat};
 use crate::hub::{AgentOffer, Hub, new_id};
 
 const W: &str = "w";
@@ -126,9 +126,12 @@ async fn mode_follows_the_running_agent_and_leaves_the_composer_alone() {
     let unknown = client.set_mode(id.clone(), AgentKind::Claude, ApprovalMode::UNKNOWN).await.unwrap();
     assert!(matches!(unknown, Err(ChatRefusal::Invalid(_))), "{unknown:?}");
     assert_eq!(hub.store.chat_settings(&id).unwrap(), (current.clone(), full_access()));
-    for mode in [plan_mode(), full_access()] {
+    let mut controls = client.state(id.clone()).watch().await.unwrap();
+    for (typed, mode) in [("a", plan_mode()), ("ab", full_access()), ("abc", full_access())] {
+        hub.store.set_draft(&id, &DraftToKeep::new(typed), None).unwrap();
         let rev = client.set_mode(id.clone(), AgentKind::Claude, mode).await.unwrap().unwrap();
         assert_eq!(rev, hub.store.chat(&id).unwrap().rev);
+        assert_eq!(until_chat(&mut controls, |chat| chat.rev >= rev).await.agent.mode, mode);
         assert_eq!(hub.store.chat_settings(&id).unwrap(), (current.clone(), mode));
         assert_eq!(hub.store.composer(&id), composer);
     }

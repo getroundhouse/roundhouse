@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 
 use protocol::client::chat_lists::{ChatNeed, ChatNeeds};
 use protocol::model::{ArchiveFilter, Rev, Title};
-use tokio::sync::watch;
 
 use super::super::scheduling::activity::{Activity, ActivityColumns, Phase, SOURCE};
 use super::super::{ByColumn, Columns, Scan, Store, StoreError, columns, current_rev, rev_of, text_at};
@@ -16,14 +15,6 @@ columns! {
 }
 
 impl Store {
-    pub(crate) fn watch_needs(&self) -> watch::Receiver<()> {
-        self.chat_reads.needs.subscribe()
-    }
-
-    pub(crate) fn needs_changed(&self) {
-        self.chat_reads.needs.send_replace(());
-    }
-
     pub(crate) fn chat_needs(&self, scan: &Scan) -> Result<ChatNeeds, StoreError> {
         let mut reader = self.reader_for(scan).ok_or(StoreError::ListExpired)?;
         let tx = reader.transaction()?;

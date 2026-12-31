@@ -105,7 +105,7 @@ pub(super) fn model(store: &Store) -> Said {
         message_id: None,
         subagent: Some("agent".into()),
         model: Some("claude-haiku-5-5".into()),
-        blocks: vec![ContentBlock::Thinking { text: "x".into() }],
+        blocks: vec![ContentBlock::Thinking { form: None, text: "x".into() }],
         first_index: None,
     };
     recorded(store, &reply)

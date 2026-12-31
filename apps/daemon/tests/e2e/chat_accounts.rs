@@ -46,7 +46,7 @@ impl TwoAccounts {
             .send(|api: ChatControlsClient| api.assign_account(self.chat.clone(), self.personal.id.clone(), None))
             .wait()
             .unwrap()
-            .unwrap();
+            .expect("the move should succeed without confirmation");
     }
 
     fn client(&self) -> Connection {
@@ -105,7 +105,17 @@ fn a_chat_only_following_a_pull_request_moves_without_asking_and_is_told_under_i
     crate::support::prompt_and_wait(&client, &chat.chat, FOLLOW);
 
     chat.move_to_personal(&client);
-    let following = test_hub::listed_chat(&client, &chat.chat);
+    // The move can finish on the old agent's exit. Until the worker reports idle, the chat shows Working with no turn.
+    let following = waiting::thread::wait_ok(|| {
+        let state = test_hub::listed_chat(&client, &chat.chat);
+        assert_eq!(state.agent.account.id.as_ref(), Some(&chat.personal.id));
+        assert_eq!(state.activity.turn, None);
+        assert!(!state.delivery.has_pending);
+        if state.activity.status == ChatStatus::Working {
+            return Err("the worker hasn't reported idle after the move");
+        }
+        Ok(state)
+    });
     let work = test_hub::background(&client, &chat.chat);
     github.say(7, Merged);
     // Another chat's read finds the pull request merged, which ends the follow.
@@ -113,7 +123,7 @@ fn a_chat_only_following_a_pull_request_moves_without_asking_and_is_told_under_i
     let told = chat.daemon.wait_for_turn_end(&client, &chat.chat, 3);
     let under = token_in_turn(&chat.daemon, &client, &chat.chat, 4, "say:still here");
 
-    assert_eq!(following.activity.status, ChatStatus::Idle, "it was moved without asking");
+    assert_eq!(following.activity.status, ChatStatus::Idle, "the follow leaves the chat idle");
     let FollowOf::PullRequests(request) = &work.follows[0].of else { panic!("a pull request follow") };
     assert_eq!(request.number, 7);
     let merged = |event: &ChatEvent| match &event.body {

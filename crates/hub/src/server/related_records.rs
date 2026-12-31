@@ -9,11 +9,12 @@ use tokio::sync::broadcast::error::RecvError;
 use super::chats::gone;
 use super::rpc::Service;
 use crate::hub::{Followed, Following, Hub, Notices};
+use crate::store::View;
 
 impl Service {
     pub(super) async fn related_records(&self, cx: Context, id: ChatId) -> rrpc::Result<Feed<Snapshot, Update>> {
         self.scan_until(cx.open_deadline(), |_| async {
-            let watching = cx.watching().then(|| (self.hub.subscribe_feed(), self.hub.watch_starts(&id)));
+            let watching = cx.watching().then(|| (self.hub.subscribe_feed(), self.hub.watch(View::Starts(id.clone()))));
             let initial = list(&self.hub, &id).await?;
             let listed = initial.rev;
             let feed = Feed::new(initial, listed.get());

@@ -43,7 +43,13 @@ fn in_mode(seq: u64, body: EventBody) -> ChatEvent {
 fn streaming(message: &str, blocks: &[(u32, &str)]) -> Tail {
     let blocks = blocks
         .iter()
-        .map(|(index, text)| TailBlock { index: *index, kind: BlockKind::Text, tool_name: None, text: (*text).into() })
+        .map(|(index, text)| TailBlock {
+            thinking_form: None,
+            index: *index,
+            kind: BlockKind::Text,
+            tool_name: None,
+            text: (*text).into(),
+        })
         .collect();
     let message = TailMessage { run: None, message_id: message.into(), subagent: None, blocks };
     Tail { messages: vec![message], ..Tail::default() }

@@ -10,16 +10,15 @@ use super::rpc::Service;
 use super::watch_rows::replacement;
 use crate::hub::Counted;
 use crate::scheduling::{PromptEdit, PromptEditor, SubmitError};
-use crate::store::StoreError;
+use crate::store::{StoreError, View};
 
 pub(super) type Asked<T> = HandlerResult<Result<T, PromptRefusal>>;
 
 impl Prompts for Service {
     async fn queue(&self, cx: Context, chat: ChatId, after: Option<QueueCursor>) -> rrpc::Result<Feed<Queue, Queue>> {
-        let key = chat.clone();
         self.watch_rows(
             cx,
-            move |store| store.watch_queue(&key),
+            View::Queue(chat.clone()),
             move |store, scan| store.prompt_queue(scan, &chat, after.as_ref()),
             replacement,
         )

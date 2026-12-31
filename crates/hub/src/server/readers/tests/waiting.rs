@@ -78,7 +78,7 @@ async fn a_handoff_can_change_without_a_new_log_entry_or_a_scheduler_for_the_rea
     assert!(!hub.has_scheduler(&id));
 
     store.never_handed_over(&mut schedule).unwrap();
-    store.chat_changed(&id);
+    store.chat_changed(&id, &"w".into(), &[crate::store::Fact::Work]);
     let after = next(&mut source).await;
     assert_eq!(after.through, before.through);
     assert_eq!(after.change, Change::Covered);
