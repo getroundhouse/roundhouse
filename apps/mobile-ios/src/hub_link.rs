@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use client_core::link::{Connect, Link, Lost, Refused, Waits};
 use client_core::records::Snapshot;
-use client_core::{ClientError, Connection, Drafts, Hub, OlderSide, RecordsFeed};
+use client_core::{ClientError, Connection, Drafts, HearsStart, Hub, Introduction, OlderSide, RecordsFeed};
 use client_dial::PairedHub;
 use client_endpoint::{Pairing, Route};
-use client_ui::{NeedsUpdating, needs_updating};
-use gpui_kit::{Context, Task};
+use client_ui::{CouldntStart, HubStart, HubUpdate, NeedsUpdating, couldnt_start, needs_updating};
+use gpui_kit::{Context, Entity, Subscription, Task};
 use protocol::client::chat_lists::WorkspaceRow;
 use protocol::model::WorkspaceStatus;
 use tokio::runtime::Handle;
@@ -16,19 +16,22 @@ use crate::vault::Vault;
 const CLIENT_NAME: &str = "roundhouse-ios";
 
 /// How the app connects to a paired hub, which a test replaces to connect to a hub it starts, such as the gallery's.
-pub(crate) type ConnectTo = Arc<dyn Fn(&PairedHub, &Pairing) -> Result<Connection, ClientError> + Send + Sync>;
+pub(crate) type ConnectTo =
+    Arc<dyn Fn(&PairedHub, &Pairing, Introduction) -> Result<Connection, ClientError> + Send + Sync>;
 
 /// The vault supplies this phone's identity and private discovery keys.
 pub(crate) fn over_the_network(runtime: Handle, vault: Arc<dyn Vault>) -> ConnectTo {
-    Arc::new(move |hub, pairing| {
+    Arc::new(move |hub, pairing, introduction| {
         let key = vault.key().map_err(|e| ClientError::NoKey(e.to_string()))?;
-        client_dial::connect(&runtime, hub, &key.for_pairing(pairing.clone()), Route::Any, CLIENT_NAME)
+        client_dial::connect_as(&runtime, hub, &key.for_pairing(pairing.clone()), Route::Any, introduction)
     })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LinkState {
     Connecting,
+    /// The hub is there, and can't be used until it has finished updating.
+    Updating(HubUpdate),
     Ready,
     Unreachable(String),
     HubOlder(String),
@@ -38,6 +41,16 @@ pub(crate) enum LinkState {
     Refused(String),
 }
 
+impl LinkState {
+    /// The hub's update, while the phone waits for it.
+    pub(crate) fn update(&self) -> Option<HubUpdate> {
+        match self {
+            Self::Updating(update) => Some(*update),
+            Self::Connecting | Self::Ready | Self::Unreachable(_) | Self::HubOlder(_) | Self::Refused(_) => None,
+        }
+    }
+}
+
 pub(crate) struct HubLink {
     paired: PairedHub,
     link: Link<Dialing>,
@@ -45,8 +58,10 @@ pub(crate) struct HubLink {
     /// every connection.
     hub: Hub,
     state: LinkState,
+    hub_start: Entity<HubStart>,
     drafts_from_elsewhere: Option<Task<()>>,
     _following: Task<()>,
+    _hub_start_changed: Subscription,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,6 +72,10 @@ enum Failure {
 
 impl Failure {
     fn of(hub: &PairedHub, error: &ClientError) -> Failure {
+        if let ClientError::DidntStart(why) = error {
+            let CouldntStart { heading, says } = couldnt_start(&hub.hub_name, Some(&hub.hub_name), why);
+            return Failure::Other(format!("{heading}. {says}"));
+        }
         let Some(older) = error.older_side() else { return Failure::Other(error.to_string()) };
         let NeedsUpdating { heading, says } = needs_updating(&hub.hub_name, "iPhone", None, &older);
         let why = format!("{heading}. {says}");
@@ -72,6 +91,7 @@ struct Dialing {
     hub: PairedHub,
     pairing: Pairing,
     connect: ConnectTo,
+    hears_start: HearsStart,
 }
 
 impl Connect for Dialing {
@@ -79,7 +99,9 @@ impl Connect for Dialing {
     type With = ();
 
     fn connect(&mut self) -> Result<(Connection, ()), Refused<Failure>> {
-        (self.connect)(&self.hub, &self.pairing)
+        let starting = Some(self.hears_start.clone());
+        let introduction = Introduction { starting, ..Introduction::on(CLIENT_NAME, CLIENT_NAME) };
+        (self.connect)(&self.hub, &self.pairing, introduction)
             .map(|client| (client, ()))
             .inspect_err(|error| {
                 tracing::warn!(
@@ -112,7 +134,9 @@ pub(crate) struct Ready {
 impl HubLink {
     pub(crate) fn new(paired: PairedHub, pairing: Pairing, connect: ConnectTo, cx: &mut Context<Self>) -> HubLink {
         let waits = cx.default_global::<RetryWaits>().0;
-        let link = Link::start_waiting(Dialing { hub: paired.clone(), pairing, connect }, waits);
+        let (hub_start, hears_start) = HubStart::heard_by(cx);
+        let hub_start_changed = cx.observe(&hub_start, |this, _, cx| this.link_changed(cx));
+        let link = Link::start_waiting(Dialing { hub: paired.clone(), pairing, connect, hears_start }, waits);
         let changed = link.changed().clone();
         let following = cx.spawn(async move |this, cx| {
             while changed.recv_async().await.is_ok() {
@@ -123,7 +147,16 @@ impl HubLink {
         });
         let hub = link.hub();
         crate::diagnostics::attach(&paired.hub_key, &hub, cx);
-        HubLink { paired, link, hub, state: LinkState::Connecting, drafts_from_elsewhere: None, _following: following }
+        HubLink {
+            paired,
+            link,
+            hub,
+            state: LinkState::Connecting,
+            hub_start,
+            drafts_from_elsewhere: None,
+            _following: following,
+            _hub_start_changed: hub_start_changed,
+        }
     }
 
     pub(crate) fn paired(&self) -> &PairedHub {
@@ -168,9 +201,13 @@ impl HubLink {
             self.drafts_from_elsewhere = Some(show_drafts_from_elsewhere(&self.hub.drafts(), cx));
         }
         let was_ready = self.is_ready();
-        self.state = match self.link.state() {
+        let state = self.link.state();
+        if !matches!(state, client_core::link::LinkState::Connecting(_)) {
+            self.hub_start.update(cx, HubStart::forget);
+        }
+        self.state = match state {
             client_core::link::LinkState::Connecting(_) | client_core::link::LinkState::CatchingUp => {
-                LinkState::Connecting
+                self.hub_start.read(cx).update().map_or(LinkState::Connecting, LinkState::Updating)
             }
             client_core::link::LinkState::Ready => LinkState::Ready,
             client_core::link::LinkState::Waiting(Failure::HubOlder(why)) => LinkState::HubOlder(why),
@@ -222,8 +259,9 @@ fn a_failed_first_connection_logs_the_category_without_the_error_text() {
     let logs = telemetry_sdk::testing::Logs::capture();
     let paired = PairedHub { hub_key: "hub".into(), hub_name: String::new(), relay: None, direct: Vec::new() };
     let pairing = client_endpoint::Pairings::default().current(&paired.hub_key);
-    let connect: ConnectTo = Arc::new(|_, _| Err(ClientError::NoKey("private details".into())));
-    let mut dial = Dialing { hub: paired, pairing, connect };
+    let connect: ConnectTo = Arc::new(|_, _, _| Err(ClientError::NoKey("private details".into())));
+    let hears_start = HearsStart::new(|_| {});
+    let mut dial = Dialing { hub: paired, pairing, connect, hears_start };
     assert!(dial.connect().is_err());
     let events = logs.events();
     let failure = events.iter().find(|e| e["event"] == "app.connection_failed").unwrap();

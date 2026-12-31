@@ -52,12 +52,15 @@ pub fn open_window(
 #[cfg(feature = "testing")]
 pub fn open_window_connecting(
     startup: Startup,
-    connect: impl Fn(&PairedHub) -> Result<client_core::Connection, client_core::ClientError> + Send + Sync + 'static,
+    connect: impl Fn(&PairedHub, client_core::Introduction) -> client_core::Result<client_core::Connection>
+    + Send
+    + Sync
+    + 'static,
     options: WindowOptions,
     cx: &mut App,
 ) -> Task<anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>> {
     settings::hold(Settings::in_memory(), cx);
-    let connect: ConnectTo = Arc::new(move |hub, _| connect(hub));
+    let connect: ConnectTo = Arc::new(move |hub, _, introduction| connect(hub, introduction));
     open(startup, connect, options, cx)
 }
 
@@ -290,6 +293,11 @@ impl MobileApp {
     #[cfg(any(test, feature = "testing"))]
     pub fn is_connected(&self, cx: &App) -> bool {
         self.link().is_some_and(|link| link.read(cx).is_ready())
+    }
+
+    #[cfg(feature = "testing")]
+    pub fn shows_hub_updating(&self, cx: &App) -> bool {
+        self.link().is_some_and(|link| matches!(link.read(cx).state(), hub_link::LinkState::Updating(_)))
     }
 
     #[cfg(any(test, feature = "testing"))]

@@ -55,8 +55,12 @@ pub fn open_local(runtime: &Handle, paths: &Paths) -> client_core::Result<Connec
 }
 
 /// Connect without starting a missing hub or opening a companion connection on Client 7.
-pub fn connect_running(runtime: &Handle, paths: &Paths, client: &str) -> client_core::Result<Connection> {
-    connect_local(runtime, paths, Introduction { control: ControlConnection::Omit, ..client.into() })
+pub fn connect_running(
+    runtime: &Handle,
+    paths: &Paths,
+    introduction: impl Into<Introduction>,
+) -> client_core::Result<Connection> {
+    connect_local(runtime, paths, Introduction { control: ControlConnection::Omit, ..introduction.into() })
 }
 
 /// A starting or stopping hub can hold the lock without answering a dial.

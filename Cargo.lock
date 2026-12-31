@@ -14437,6 +14437,7 @@ dependencies = [
  "look",
  "mobile-ios",
  "models",
+ "parking_lot 0.12.5",
  "protocol",
  "ring",
  "rrpc",

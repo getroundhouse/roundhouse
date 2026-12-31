@@ -1,9 +1,10 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use client_core::{ClientError, Connection, Introduction};
 use client_dial::PairedHub;
 use mobile::PairedHubs;
+use parking_lot::Mutex;
+use protocol::client::startup::Startup;
 use protocol::client::{ApiError, CLIENT_PROTOCOL_VERSION, HubRefusing};
 use protocol::versions::Versions;
 
@@ -28,20 +29,39 @@ pub(super) fn kept() -> PairedHubs {
 
 pub(super) type DirectConnect = Arc<dyn Fn(&Introduction) -> Result<Connection, ClientError> + Send + Sync>;
 
+/// What the phone finds the next time it connects.
+#[derive(Clone, Copy)]
+pub(super) enum Finds {
+    TheHub,
+    Nothing,
+    /// The hub, saying its update has got to this percentage for as long as the phone is open.
+    AnUpdate(u8),
+}
+
+/// Lets go of a connection waiting for an update once it's dropped, which it is as the phone closes.
+pub(super) type Holding = flume::Sender<()>;
+
 pub(super) fn connecting_to(
     connector: Option<DirectConnect>,
-    reachable: Arc<AtomicBool>,
+    finds: Arc<Mutex<Finds>>,
     fails: fn(&PairedHub) -> ClientError,
-) -> impl Fn(&PairedHub) -> Result<Connection, ClientError> + Send + Sync + 'static {
-    move |hub| {
-        if !reachable.load(Ordering::Relaxed) {
-            return Err(fails(hub));
+) -> (Holding, impl Fn(&PairedHub, Introduction) -> Result<Connection, ClientError> + Send + Sync + 'static) {
+    let (holding, held) = flume::bounded(0);
+    let connect = move |hub: &PairedHub, introduction: Introduction| {
+        let finds = *finds.lock();
+        match (finds, &connector) {
+            (Finds::TheHub, Some(connect)) => connect(&introduction),
+            (Finds::AnUpdate(percent), _) => {
+                if let Some(hears) = &introduction.starting {
+                    hears.hear(&Startup::UpdatingDatabase { percent });
+                }
+                let _ = held.recv();
+                Err(fails(hub))
+            }
+            (Finds::Nothing, _) | (Finds::TheHub, None) => Err(fails(hub)),
         }
-        if let Some(connect) = &connector {
-            return connect(&Introduction::from("roundhouse-ios"));
-        }
-        Err(fails(hub))
-    }
+    };
+    (holding, connect)
 }
 
 pub(super) fn unreachable(_: &PairedHub) -> ClientError {

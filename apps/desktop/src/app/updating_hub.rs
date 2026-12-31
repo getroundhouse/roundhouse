@@ -1,4 +1,5 @@
-use gpui_kit::{Context, Task};
+use client_ui::HubUpdate;
+use gpui_kit::{App, Context, Task};
 use protocol::client::updates::{HubUpdatesClient, UpdateAttempt, UpdateOutcome};
 use protocol::model::Rev;
 
@@ -26,6 +27,17 @@ impl AppView {
 
     pub(crate) fn reconnecting_after_update(&self) -> bool {
         matches!(self.linking, Linking::Connecting) && self.progress.updating
+    }
+
+    /// The update the hub is making, and its release where the hub said which before it restarted.
+    pub(crate) fn hub_update(&self, cx: &App) -> Option<(HubUpdate, Option<String>)> {
+        let update = self.progress.hub_update(cx)?;
+        let status = self.updates.current().ok().flatten().map(|s| s.value);
+        let release = match status.as_ref().and_then(|status| status.attempt.as_ref()) {
+            Some(UpdateAttempt::UnderWay { to }) => Some(to.clone()),
+            Some(UpdateAttempt::Failed { .. } | UpdateAttempt::Unknown) | None => None,
+        };
+        Some((update, release))
     }
 
     pub(crate) fn update_hub(&mut self, cx: &mut Context<Self>) {

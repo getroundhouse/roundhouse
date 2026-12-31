@@ -1,6 +1,7 @@
 mod capture;
 mod catalog;
 mod changes;
+mod connection_screens;
 mod drawer;
 mod goal_worlds;
 mod microphones;

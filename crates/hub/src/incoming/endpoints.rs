@@ -14,7 +14,7 @@ use tracing::warn;
 use super::routing::{self, Arrived, Routes};
 use crate::hub::Hub;
 
-/// The app looks for a hub it has started a few times a second. *Unconfirmed.*
+/// The app looks for a hub it has started a few times a second.
 const HEARD_WITHIN: Duration = Duration::from_secs(3);
 
 /// Where a connection arrives at the hub.

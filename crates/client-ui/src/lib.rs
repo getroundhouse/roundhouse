@@ -14,11 +14,13 @@ mod command;
 mod composer;
 mod composer_tray;
 pub mod computer_access;
+mod couldnt_start;
 pub mod dictation_model;
 pub mod dictation_status;
 pub mod diff;
 mod editor_reads;
 pub mod goals;
+mod hub_start;
 pub mod limit_bar;
 pub mod line_comment;
 mod live_chips;
@@ -68,6 +70,8 @@ pub use composer_tray::{
     StepsTrayState, TRAY_ROWS_MOST_HEIGHT, composer_tray, queued_edit_buttons, queued_prompt_height, queued_prompt_row,
     queued_prompts, steps_tray,
 };
+pub use couldnt_start::{CouldntStart, couldnt_start};
+pub use hub_start::{HubStart, HubUpdate, WaitingForHub, waiting_for_hub};
 pub use live_chips::{Destination, LinkedProposal, LiveChip};
 pub use message_editor::{MessageEditor, MessageOptions};
 pub use model_lookup::FollowedModels;

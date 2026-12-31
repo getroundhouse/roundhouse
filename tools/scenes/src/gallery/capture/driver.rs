@@ -163,6 +163,10 @@ impl Driver {
                 });
                 self.cx.advance_clock(std::time::Duration::from_secs(1));
             }
+            Step::HubUpdated(percent, installed) => self.cx.update(|cx| {
+                self.view.update(cx, |view, cx| view.show_hub_updated(*percent, *installed, cx));
+            }),
+            Step::HubDidntStart(why) => self.didnt_start(why()),
             Step::Offline => self.unreachable(),
             Step::AcrossABreak(older) => self.across_a_break(older()),
             Step::HubStopped => self.stop_the_hub(),

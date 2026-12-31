@@ -35,6 +35,8 @@ A command acts on the hub of whoever runs it. Two cases are refused, each with w
 
 `hub status`, `hub stop`, `hub restart` and `hub update` need a compatible client. This build connects to hubs that support Client 7. For an incompatible hub, run the `roundhouse` that came with it on the hub's machine. Stop it with that command before using `hub install` to install a newer build by hand.
 
+If the hub is [updating how it stores things](updates.md#when-the-app-says-updating-hub), a command waits for it and shows how far it has got once it knows, such as `Updating hub… 43%`. Only a terminal shows that, so a script reads the same output as always.
+
 To stop the hub the app started, use Stop Hub in its item in the menu bar or the system tray, which keeps the app from starting another, or quit the app first, since otherwise it starts a new hub as soon as this one stops. A hub installed as a service is yours to start and stop: the app and the command line never start one in its place. It stays stopped until the machine starts again, until `hub install` runs again, or until you start it: with **Start** in the app, which says it's stopped, Start the hub in its hub switcher's menu, or Start Hub in its item in the menu bar, or from a terminal. On a Mac that's `launchctl kickstart system/dev.getroundhouse.hub`, which needs no `sudo`, and on Linux `sudo systemctl start roundhouse-hub.service`. A command that needs the hub while it's stopped says so, and how to start it.
 
 ## Paired devices

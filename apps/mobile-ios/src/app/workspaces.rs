@@ -1,5 +1,6 @@
 use client_core::records::Snapshot;
 use client_core::workspace_order::Sort;
+use client_ui::HubUpdate;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -23,8 +24,9 @@ impl MobileApp {
     pub(super) fn workspaces_screen(&self, followed: &Followed, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let link = followed.link.read(cx);
         let name = link.paired().hub_name.clone();
+        let update = link.state().update();
         let snapshot = link.snapshot();
-        let failure = snapshot.as_ref().and_then(Snapshot::directory_error);
+        let failure = snapshot.as_ref().and_then(Snapshot::directory_error).filter(|_| update.is_none());
         let records = snapshot.filter(Snapshot::workspaces_loaded);
         let ready = link.is_ready();
         let settings = chrome::icon_button("settings", IconName::Settings, "Settings")
@@ -59,15 +61,14 @@ impl MobileApp {
         }
         let warning = failure.map(|error| chrome::workspace_error("refresh workspaces", error).answer(retry()));
         let search = records.as_ref().map(|_| self.search_bar(cx).into_any_element());
+        let none =
+            !records.as_ref().is_some_and(|records| records.workspaces().iter().any(|workspace| listed(workspace)));
         let body = match records {
+            _ if none && let Some(update) = update => updating(update),
             Some(records) if self.open.searching => self.results(&records, followed, ready, window, cx),
             None if ready => chrome::empty("Loading workspaces", ""),
             None => chrome::empty(format!("Connecting to {name}"), "The workspaces show once it's connected."),
-            Some(records)
-                if self.open.project.is_none() && !records.workspaces().iter().any(|workspace| listed(workspace)) =>
-            {
-                chrome::empty("No workspaces", "Tap + to start one.")
-            }
+            Some(_) if none && self.open.project.is_none() => chrome::empty("No workspaces", "Tap + to start one."),
             Some(records) => {
                 self.list(&records, ready, crate::safe_area::insets(window, cx).safe_area.bottom, window, cx)
             }
@@ -189,6 +190,13 @@ impl MobileApp {
         }
         self.open_chat(chat, window, cx);
     }
+}
+
+fn updating(update: HubUpdate) -> AnyElement {
+    client_ui::waiting_for_hub("Updating hub")
+        .updated(update.percent)
+        .says(Some("The workspaces show once it’s done."))
+        .into_any_element()
 }
 
 pub(super) fn heading(name: &str, muted: gpui_kit::Hsla, window: &Window) -> gpui_kit::Div {
