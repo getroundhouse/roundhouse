@@ -1,156 +1,161 @@
 # Reviews
 
-How agents review a change when the owner asks for a review. What the PR then says about its reviews is in `docs/standards/pull-requests.md`, and what a person has to judge by hand is in `docs/standards/manual-checks.md`.
+**Look first at what makes the change complicated.** A fresh reviewer can question assumptions the builder takes for granted. Agents copy what they find, so a workaround can become the pattern for the next change.
 
-Agents write this codebase, and each one copies what it finds. A workaround that gets in becomes the pattern for the next change, so a review asks whether a change is built the way it should be, not only whether it works. An agent that didn't build a change sees what its builder can't, because it isn't anchored on the builder's reasoning. So a review is a fresh look at what's complicated, not a check on what the builder can verify itself, such as whether a test fails when the code it covers breaks.
-
-What a review weighs most is the structure: who owns each piece of state, the interfaces and abstractions between parts, and how a failure in one part reaches the others. These cost the most to change later, and a sound structure rules out whole classes of bugs. A bug in one place, in a structure that's right, costs about as much to fix later as now, so a review holds a change for one only when the change doesn't do what it's for, or the bug does harm that can't be undone.
+State ownership, interfaces and failure isolation cost the most to change later. Sound structure prevents whole classes of bugs. A local bug usually costs about as much to fix later.
 
 ## When
 
-An agent reviews a change, or has one reviewed, only when the owner asks, in the lanes the owner names. When the owner names none, one fresh reviewer takes docs and design for a change only in words, and architecture, correctness and tests for any other.
+Review only when the owner asks. Use the lanes they name. If they name none, assign one fresh reviewer as follows.
+
+- **Words only** — Docs and Design.
+- **Other changes** — Architecture, Correctness and Tests.
+
+Each reviewer is a fresh agent and can cover several lanes. If there are several reviewers, run them in parallel.
 
 ## How
 
-- **Fresh agents review in parallel.** Each takes one or more lanes.
-- **A reviewer gets the task, the diff, the checkout, and the PR's description if one is drafted,** which holds the design, and the reason for any choice a reviewer might question. When none is, the brief says what the change is for and why it's built as it is, rather than a description being drafted for the review. The diff is from the commit the change is built on, or from the PR below it in a stack, and the brief names that commit and any new file the diff doesn't show. A reviewer doesn't get the builder's chat, so it judges the change by what the change and its brief say. Its brief names its lanes and points it to this doc, rather than retyping it.
-- **A stack's reviewer gets the diff from the commit the stack is built on to its top,** naming any PR of it that has merged, the issue that holds the stack's plan, each PR's description, and the design review's verdict. It's a fresh agent rather than the design's reviewer, which approved the plan.
-- **A reviewer reads the description to learn the change,** rather than checking it claim by claim. Where the description and the code disagree about what the change does, it says which is wrong: code that doesn't do what the description promises is a finding against the code, and a description that's wrong is a minor one.
-- **A reviewer changes nothing in the builder's checkout, and makes no checkout.** It judges a test from the code, and from what the builder says it broke on purpose. A test it doubts is a finding that asks the builder to break the code and see.
-- **A reviewer stays in its lanes.** Something it sees outside them gets one line.
-- **Findings go back to the builder,** and the reviewer files nothing, as `docs/standards/documentation.md` says of any local review.
+**Brief each reviewer.** Give them the task, lanes, this guide, checkout, diff and PR description. Without a description, explain the goal and why the builder chose this design. Omit the builder's chat. Diff from the base commit, using the PR below for a stacked PR. Name that commit and any new files missing from the diff.
+
+**For a whole stack**, use a fresh reviewer who didn't review the design. Diff from the stack's base to its top. Identify merged PRs and include the planning issue, each PR description and the design verdict.
+
+**Read the description for intent.** Skip a claim-by-claim audit. If code and description disagree, flag broken promises against the code and inaccurate descriptions as minor.
+
+**Leave the checkout untouched.** Don't create another. The builder verifies what it can, such as whether a test catches a deliberate break. Judge tests from the code and the builder's account of those checks. If in doubt, ask the builder in a finding to break the code and check.
+
+**Trace the applicable rules.** In each assigned lane, use [the index](../README.md) to find and read the principles and standards governing the change. Follow their guarantees through it. The lane lists are starting points. Give anything outside your lanes one line.
+
+For example, if a rename times out, [the caller doesn't know the outcome](../principles/protocol.md#mutations) and [the handler can keep running](concurrency.md#choose-an-owner). Could an automatic retry overwrite a newer name?
 
 ## Findings
 
-**A failure scenario alone is not a finding.** Establish the concrete consequence of leaving it unhandled and why that consequence warrants additional complexity. Consider whether the user can simply try again, whether existing behavior already handles the outcome, and whether the same condition could arise immediately after a successful operation.
+**A failure scenario alone isn't a finding.** Trace the failure through existing safeguards. Separate observations from inferences. Exclude scenarios the implementation prevents. Apply the same test to failures that suggest structural problems.
 
-Explain how the problem arises in the actual product. Trace the path through existing safeguards. Distinguish what was observed from what was inferred. A hypothetical sequence of events that the implementation prevents isn't a finding.
+What would the user lose if nothing changed? Does the product already handle the outcome? Could the user safely retry? Could the same thing happen immediately after success? Explain why the consequence warrants extra complexity.
 
-Existing code and tests establish current behavior. They do not, by themselves, establish that the behavior is worth preserving.
+**Cite the passage** when a finding relies on a rule and show where the change breaks it. A citation alone doesn't determine severity. Existing code and tests show what happens. Ask whether that behavior is worth preserving.
 
-- *Must fix:*
-  - **The structure is wrong,** by what the Architecture lane looks for in a change's structure. A bug is a sign of it when a better structure would have made it impossible to write, when its fix changes something other code relies on, such as a signature, a type, an owner, the protocol or a stored form, or when the same mistake would be easy to make elsewhere. Its fix is the structure, not a patch at the bug. A structural concern about a possible failure must meet the same bar for a finding as any other failure.
-  - **The change doesn't do what it's for:** the case it was built for doesn't work, or a test of that case can't fail.
-  - **Harm that can't be undone,** of the kinds the Correctness lane lists.
-  - **A rule other work is built to says what isn't true,** since agents copy a rule as they copy code.
-- *Minor:* anything else worth raising, in a line each with where it is: a local slip, which is a bug in one place in a structure that's right, a sentence of a comment or the description that isn't true, or a small break of a standard.
+### Must fix
 
-Each must fix says:
+- **Wrong structure** by the [Architecture](#architecture) checks. Would better structure prevent the bug? Would the same mistake be easy to make elsewhere? Would fixing it change a signature, type, owner, protocol or stored form others rely on? Fix the structure at the source.
+- **The intended case fails** or its test can't fail.
+- **Irreversible harm** of the kinds in [Correctness](#correctness).
+- **A false rule** other work relies on. Agents copy rules too.
 
-- **Where:** the file, and the item or lines.
-- **What's wrong,** and why it matters, in a sentence or two.
-- **What makes it necessary:** the requirement or assumption behind it, and whether dropping that, and accepting what it costs, would be simpler than the fix.
-- **The fix,** concrete enough to act on.
+Give the file and item or lines, the problem and its consequence in a sentence or two, and an actionable fix. Name the requirement or assumption behind it. Would dropping it simplify the fix, and at what cost?
 
-A review that finds nothing worth raising says so. That's a result, and a reviewer doesn't make findings up to look thorough.
+### Minor
 
-After its findings, each reviewer's report has a part headed **For the owner:**, which holds what the owner would want to know that isn't a finding against this change: a problem in the code nearby that the change didn't cause, or a way to make this part of the product or its code better. A reviewer with nothing to put there says so.
+Give other worthwhile findings one line each with the location. Examples include a local bug in sound structure, an inaccurate comment or PR description, and a small breach of a standard.
+
+### Decisions and suggestions
+
+**Flag complexity in the change or a proposed fix**, even when the code works. What requirement or assumption calls for it? Could a different model or ownership boundary remove it? Give the simplest safe alternative and what the user would give up.
+
+Send findings to the builder. [File nothing](documentation.md#github). Say when there are no findings. End with **For the owner:** covering decisions and suggestions outside the findings, including nearby problems the change didn't cause and opportunities to improve the product or code. Say if there's nothing to add.
 
 ## Until it's done
 
-1. The builder keeps the diff its reviewers saw, and checks each finding against the code, since a reviewer can be wrong. It fixes each must fix, or answers it: why the finding is wrong, or which downside the change accepts instead, and why that's better. The answer goes in its own paragraph in part 3 of the PR's description if there is one, and otherwise in its report. A must fix whose fix would take the change in another direction is the owner's to decide, so the builder leaves it and asks the owner, with its question tool.
-2. It fixes each minor finding whose fix is a few lines and plainly right, and each bug the change caused. Any other bug it fixes in a separate PR, files or drops, as "When to file" in `docs/standards/issues.md` says, and the rest it passes on are dropped.
-3. The builder checks its fixes as it checks the rest of its work, such as by breaking one on purpose to see its test fail. A fresh agent checks them only when the owner asks.
+1. The builder keeps the reviewed diff and verifies each finding and tradeoff against the change.
+2. **Ask the owner before adding or keeping complexity.** This covers every unsettled choice in the design or a fix of any severity, even if the direction stays the same. Agreement on the problem leaves the remedy open.
+3. Explain what extra states, coordination, special cases or recovery paths buy. Recommend the simplest safe option and explain the cost to the user. Ask before changing direction or dropping a requirement too. Continue any work that doesn't depend on the answer.
+4. Fix each must fix or explain why it's wrong or why the downside is worth accepting. Give each answer a paragraph in [PR part 3](pull-requests.md#description) or, without a PR, in the report.
+5. Fix every bug the change caused. Address minor findings when the fix takes a few lines and is plainly right. For other bugs, follow [When to file](issues.md#when-to-file). Drop remaining minor findings.
+6. Check fixes like any other work, for example by breaking one to see its test fail.
 
-A second review of the whole change, by fresh reviewers, is the owner's to ask for. Fresh reviewers find new things each time, so a review that waits for them to find nothing doesn't end.
+Use fresh reviewers to check fixes or repeat the review only when the owner asks. Waiting for successive reviewers to find nothing can go on indefinitely.
 
 ## What the owner hears
 
-The owner hears about a review once, when it's done, in one report from the builder, rather than in a note as each reviewer finishes. The builder waits for no answer but the one to the question "Until it's done" has it ask. A review leads to no full checks, commit or PR: the builder goes on with what it was asked to do. The report says:
+The builder asks about [owner decisions](who-decides.md) as they arise and reports once at the end. A review alone calls for no full checks, commit or PR. Include the following.
 
-- **What was found and fixed,** must fix first, in a line or two each.
-- **What was answered rather than fixed:** each must fix the builder judged wrong, and each downside the change accepts, with why.
-- **What's the owner's to confirm:** a fix that changed an owner doc, with what the builder recommends.
-- **What the reviewers put under For the owner,** passed on whole, with what the builder thinks of each.
-- **What was filed or dropped,** with the issue for each bug filed, and why each was dropped.
-- **How much review it took:** how many reviewers ran, in which lanes, and whether the fixes were checked.
+- Findings and fixes, must fixes first, a line or two each.
+- Rejected must fixes and accepted downsides, with reasons.
+- Owner decisions and outstanding confirmations, including owner doc changes.
+- Each **For the owner** section in full, with the builder's assessment.
+- Issues for bugs filed and reasons for dropping others.
+- Reviewer count, lanes and whether fixes were checked.
+
+See [PR reporting](pull-requests.md#description) and [manual checks](manual-checks.md).
 
 ## Lanes
 
 ### Design
 
-Before any code is written, the reviewer reads the change's design: parts 2 and 3 of its PR, written first, where each approach the builder weighed and didn't take has its own paragraph, such as **Why X, not Y:**. Changing course costs least now. It asks:
+The builder writes PR parts 2 and 3 first, with a paragraph explaining each rejected approach. Review them before coding, when changing course costs least.
 
-- Is the problem the cause, or a symptom of something deeper?
-- Who owns the state, by the test in `docs/principles/state.md`?
-- How does a failure spread? For each thing the design waits on that can be slow, fail or never answer, what limits the wait, and what else waits behind it?
-- What guarantees does the implementation provide beyond what the user needs? What code, state, coordination and tests could disappear if we dropped those guarantees? What would the user actually experience?
-- Does something in the repo already do this, or could it be extended to?
-- Does it fit `docs/principles/`, for the iPhone app as well as the desktop, and including the parts that aren't built, such as workers on other machines?
-- Does it change what an owner doc says, without saying so?
-- What does it commit, and in which PR: the forms it stores or sends, any migration, and any protocol break, as `docs/principles/versions.md` says?
-- For a stack, are its splits and their order right, by `docs/standards/stacks.md`?
+- Is the problem a symptom? Does existing code solve it, or could we extend it?
+- Who [owns the state](../principles/state.md)? How does failure spread? What bounds each wait if a dependency stalls or fails? What else waits behind it?
+- Which guarantees exceed user needs? What code, state, coordination and tests would disappear without them? What would users notice?
+- Does the design work for [every client offering the feature](../principles/layers.md#where-a-change-goes) and for local and remote workspaces? Does it leave room for what the principles require that hasn't been built?
+- Does it silently change an owner doc? Follow [Who decides](who-decides.md).
+- Which PR commits each stored or wire format, migration or [protocol break](../principles/versions.md)? Are the [stack splits and order](stacks.md) right?
 
-A rule changed only in words is read the same way, the rule being its design, and the reviewer also asks where an agent following it would go wrong, on either side of its line.
+Review a written rule as a design. How could an agent misapply it on either side of the boundary?
 
-It ends with a verdict: go ahead, go ahead with changes, or rethink, with the better approach described. A design that needs an owner doc to change follows `docs/standards/who-decides.md`.
+Conclude with **go ahead**, **go ahead with changes** or **rethink**. Describe the better approach when recommending changes.
 
 ### Correctness
 
-Whether the change does what it's for, and whether it can do harm that can't be undone, taking for granted that it builds and its tests pass. It looks for:
+Assume the build and tests pass. Check the intended case and irreversible harm.
 
-- Logic that's wrong in the case the change was built for: conditions, bounds, and assumptions about input.
-- Stored data lost or garbled, including by a migration run on whatever an older build could have stored, and on a large store, and by code that reads rows an older build wrote.
-- A person's work lost, such as a prompt or an agent's output, an action taken on someone's behalf that can't be taken back, such as a push, a merge or a delete, and a credential exposed.
-- A newer client or worker with an older hub, and the reverse, as `docs/principles/versions.md` says, since a build can't be changed once it's published.
+- Wrong conditions, bounds or input assumptions.
+- Lost or corrupted data. Check migrations on large stores and anything an older build could have stored. Check readers of old rows too.
+- Lost work such as prompts or agent output, irreversible actions such as pushes, merges or deletes, and exposed credentials.
+- [Older and newer hubs paired with clients or workers](../principles/versions.md) in both directions. Published builds can't change.
 
-It doesn't hunt for edge cases beyond these. If an edge case meets the bar in "Findings", it's minor unless it points to a structural problem.
+Don't hunt for other edge cases. Report any you notice that meet the bar in [Findings](#findings) as minor unless they point to a structural problem.
 
 ### Tests
 
-Whether the tests would notice the change breaking. It looks for:
+Would the tests catch a regression?
 
-- A test that can't fail: an assertion that holds either way, a wait that passes with no delay, values that happen to match, such as places equal to `seq`s, or a check that something is still there when nothing would have removed it.
-- A fake that hides what the real program does, such as the fake agent where the Claude CLI behaves otherwise. `docs/reference/claude-cli.md` and the CLI's captured output in `crates/agents/tests/` say how it behaves.
-- A guarantee tested at the wrong one of the levels in `docs/standards/test-levels.md`, or tested again at a higher one beyond one example of the wiring, which "Writing tests" in `docs/standards/testing.md` rules out.
-- A new test that's a case of one already there, with the same setup and one input or assertion changed, or that tests again, for one more caller, what's tested where it's defined, both of which "Writing tests" in `docs/standards/testing.md` rules out. It names the test that should have taken the case.
-- A test made to pass rather than fixed: a sleep, retry or longer timeout that `docs/standards/workarounds.md` lists, without a reason, or what `docs/standards/merging.md` says isn't a fix for a flaky test, such as loosening what it checks.
-- No test of the case the change was built for, or of a failure the structure is meant to contain, such as one part that never answers while the rest carry on.
+- Could an assertion pass either way? Check waits that pass immediately, coincidentally equal values such as places and `seq`s, and preservation checks where nothing could remove the item.
+- Does a fake hide real behavior? Compare the fake agent with [Claude CLI behavior](../reference/claude-cli.md) and [captured output](../../crates/agents/tests/).
+- Is each guarantee tested at the [right level](test-levels.md)? Allow [one wiring example](testing.md#writing-tests) per caller or higher level. Flag callers retesting shared behavior and new tests differing from existing ones only in an input or assertion. Name the existing test that should take the case.
+- Did someone make a test pass by hiding a failure? Check [sleeps, retries and longer timeouts](workarounds.md) for justification and [flaky tests](merging.md#a-flaky-test) for weakened assertions.
+- Is the intended case covered? Are failures the structure should contain covered, such as one unresponsive part while others continue?
 
 ### Architecture
 
-Whether the change is built the way a strong engineer would build it, not only whether it works, and is as small and clear as it can be. Findings that remove code come first. In the change's structure, it looks for:
+Look for the smallest clear design that works. Lead with findings that remove code.
 
-- State with the wrong owner, or more than one writer, by `docs/principles/state.md`, such as a client keeping or working out what the hub should record.
-- A wait with no limit or one that stalls independent work. If a request hangs, which other actions stop? Check shared loops, tasks, budgets and [command handles](gpui.md).
-- Something with no owner to end it: a process, worker, subscription, task or record kept after nothing needs it.
-- An interface that's easy to call wrong, or an abstraction that leaks what it should hide.
-- A fix in the wrong place, which patches a symptom whose cause is elsewhere.
-- A break in the dependency rules or the layers in `docs/principles/layers.md`, and new coupling between parts.
-- A second way to do what the repo already does: a mechanism, where `docs/standards/rust.md` says to change the mechanism instead, or a helper, type, constant, piece of wording or test fixture. It searches for it and says where it is.
-- A board duplicating app UI. Recommend sharing the component. Reserve scenes for showing it in context. See `docs/standards/design.md`.
-- A crate, module, file, trait or function that doesn't earn its place, or does more than one job, by "Crates and modules" in `docs/standards/rust.md`. A type for a value that means something specific always earns its place, as "Types" there says.
-- A requirement that makes the change harder than it's worth, where accepting a downside would be simpler.
-- A rule other work is built to that the change adds or rewrites, judged as part of its design, and, when no reviewer has the docs lane, one the change makes untrue.
-- Anything `docs/standards/workarounds.md` lists, without a reason, any workaround copied from code nearby, and any sign of working around the kit that `docs/standards/gpui.md` lists.
+- Wrong [state owner](../principles/state.md) or multiple writers, such as clients keeping or reconstructing facts the hub should record.
+- Unbounded waits or stalled independent work. If a request hangs, check shared loops, tasks, budgets and [command handles](gpui.md).
+- Processes, workers, subscriptions, tasks or records with no owner responsible for ending them when no longer needed.
+- Interfaces that invite misuse or abstractions that expose what they should hide.
+- Fixes that patch symptoms while leaving the cause elsewhere.
+- New coupling or broken [layer or dependency rules](../principles/layers.md).
+- Duplicate mechanisms, helpers, types, constants, wording or fixtures. Search for the original and say where it is. [Extend existing mechanisms](rust.md).
+- Boards duplicating app UI. [Share components](design.md) and reserve scenes for context.
+- [Crates and modules](rust.md#crates-and-modules), files, traits or functions that serve no purpose or do several jobs. A [type for a distinct meaning](rust.md#types) earns its place.
+- Requirements whose benefit doesn't justify their cost.
+- New or rewritten rules other work relies on. Judge their design. Without a Docs reviewer, check for rules the change invalidates too.
+- [Workarounds](workarounds.md) without justification, copied workarounds and signs of [working around the kit](gpui.md).
 
-In how the change is written, it looks for:
+Check the writing too.
 
-- Repetition within the diff.
-- Dead code, unused parameters, debugging left in, and stale comments.
-- Names that don't say what a thing is, or that use a word in a sense `docs/reference/terms.md` doesn't give it.
-- A doc that only repeats an item's name and type, which "Docs" in `docs/standards/rust.md` rules out, and a comment `docs/standards/comments.md` rules out in the code the change touches, whether the change wrote it or left it, such as one that repeats the code or tells the story of the change.
-- Code that breaks a rule in `docs/standards/rust.md` or `docs/standards/gpui.md` that the lints don't enforce. It skips what `rustfmt` and Clippy catch.
+- Repetition, dead code, unused parameters, leftover debugging and stale comments.
+- Unclear names or misuse of [project terms](../reference/terms.md).
+- [Docs](rust.md#docs) repeating names and types. Check [comments](comments.md) throughout touched code, including existing ones that repeat code or recount changes.
+- [Rust](rust.md) and [GPUI](gpui.md) rules outside `rustfmt` and Clippy coverage.
 
 ### Docs
 
-Whether every doc is still true after the change. It looks for:
+Read changed docs before the PR description to see them as readers will.
 
-- A doc the change makes untrue, anywhere in `docs/`, `AGENTS.md` and the READMEs, and docs that now contradict each other.
-- A guide page in `docs/guide/` that the change makes untrue, or low-level detail dumped into the guide where a test should hold it. A choice an agent made in the principles or standards is marked *Unconfirmed*, and a PR changing an owner doc has `needs/owner`.
-- What `docs/standards/documentation.md` keeps out of docs, such as a date, "yet" or an issue number.
-- A new word, or a new sense of one, missing from `docs/reference/terms.md`.
-- Text that breaks `docs/standards/writing.md`, in a doc, a comment or the PR's description: a thing described where it has a name, an everyday word standing in for a technical one, an opening that starts from the code rather than from what happens, a sentence shortened until the reader has to work out what a phrase refers to, or more than the reader will act on. It reads a changed doc before the PR's description, so that it meets each passage as its reader will. It quotes the passage and gives the rewrite, or says which point to take out.
+- Check for contradictions and inaccuracies across `docs/`, `AGENTS.md` and READMEs. Check the guide for stale advice and details that belong in tests.
+- Check [owner approvals](who-decides.md), including *Unconfirmed* for agent choices in principles or standards and `needs/owner` for owner doc changes.
+- Look for anything [Documentation](documentation.md) excludes, such as dates, “yet” and issue numbers. Look for missing [terms or meanings](../reference/terms.md).
+- Apply [Writing](writing.md) to docs, comments and the PR description. Use precise names and technical terms. Start with what happens. Flag unclear references and details the reader won't act on. Quote the passage and give a rewrite or identify the point to cut.
 
 ### Stack
 
-Once a stack is built, the reviewer reads it as one change, against its design. It leaves what one PR's diff shows to that PR's reviewers. It looks for:
+Compare the whole stack with its design. Leave single-PR findings to that PR's reviewers.
 
-- Where the built change departs from its design, and whether it was right to.
-- A shape that suits what fills it but not what reads it, or the reverse: a field nothing reads, a reader working out what the writer knew, a value converted twice, or one thing named differently in two layers.
-- State with the wrong owner, by `docs/principles/state.md`, that only shows with both layers in view.
-- Code that exists only for the middle of the stack, beyond what `docs/standards/stacks.md` lets in, and any of it left at the top.
-- Two forms of one shape at the top, where "Each message has one serialized form" in `docs/principles/protocol.md` asks for one, and readers of an old form the top no longer needs.
-- A pairing of versions in `docs/principles/versions.md` that the stack breaks, and a migration that makes a different form from the live path given the same input.
-- No test that follows the data across the layers.
-- A doc that isn't true at the top of the stack.
+- Were departures justified?
+- Do writers and readers agree? Check unused fields, facts reconstructed downstream, repeated conversions, inconsistent names and [ownership](../principles/state.md) across layers.
+- Does code needed only [between PRs](stacks.md) exceed what's allowed or survive at the top?
+- At the top, does each [message](../principles/protocol.md#peers-on-different-builds) have one serialized form? Are obsolete readers gone?
+- Do [supported versions](../principles/versions.md) work together? Does migration produce the same result as the live path for identical input?
+- Does a test follow data across layers? Are docs true at the top?

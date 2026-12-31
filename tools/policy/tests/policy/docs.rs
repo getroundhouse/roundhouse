@@ -18,8 +18,7 @@ const LIMITS: &[(&str, usize)] = &[
 
 /// As (path, the most words it can have). A ceiling only comes down: it stays within [`SLACK`] of the doc as the doc is
 /// shortened, and the doc comes off this list once it's within its kind's limit.
-const OVER: &[(&str, usize)] =
-    &[("docs/standards/components.md", 4_500), ("docs/standards/gpui.md", 3_000), ("docs/standards/reviews.md", 3_100)];
+const OVER: &[(&str, usize)] = &[("docs/standards/components.md", 4_500), ("docs/standards/gpui.md", 3_000)];
 
 /// The design system's file in `docs/spec/`, whose tables `look`'s tests read. It has no limit until the design's
 /// process says what it becomes.

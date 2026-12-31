@@ -6,7 +6,13 @@ The owner decides what the product is: what it does, how it looks, how fast it i
 
 An owner doc, or a file that enforces a standard, changes only with the owner's approval, given in the PR or in conversation.
 
-When work needs a choice nobody has made, an agent makes the smallest reasonable one. Two kinds go to someone first instead: a choice of architecture, which it asks the owner about, as `AGENTS.md` says, and how something looks, which is put on the design's board to decide, as `docs/standards/design.md` says. The agent records the choice in the same PR, where "Where a sentence goes" in `docs/standards/documentation.md` puts it:
+When work needs a choice nobody has made, an agent makes the smallest reasonable one, with these exceptions.
+
+- Ask the owner before choosing an architecture or dropping a requirement, as `AGENTS.md` says.
+- During [a review](reviews.md#until-its-done), ask the owner before adding complexity or keeping it in the change. The owner decides whether the benefit justifies the cost.
+- Put choices about how something looks on the design's board, as `docs/standards/design.md` says.
+
+The agent records the choice in the same PR, where "Where a sentence goes" in `docs/standards/documentation.md` puts it:
 
 | The choice is | It goes in | Until the owner confirms it |
 |---|---|---|
