@@ -1,17 +1,9 @@
-use protocol::model::{ChangeSummary, CommitId};
+use protocol::model::CommitId;
 
 use super::Review;
 use super::listing::ChangedEntry;
 use super::one_file::OneFile;
 use crate::patch::FilePatch;
-
-#[derive(Debug)]
-pub(super) struct Summary {
-    /// Current or as of an earlier read. `None` while the hub's summary isn't known, which lists nothing. The files it
-    /// leaves out aren't read, so only how many there are shows.
-    pub(super) summarized: Option<ChangeSummary>,
-    pub(super) file: Option<OneFile>,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Diffed<'a> {
@@ -45,19 +37,20 @@ impl<'a> Diffed<'a> {
 impl Review {
     /// One that hasn't been read couldn't be while the worktree can't be read, since nothing is.
     pub fn diffed(&self) -> Diffed<'_> {
-        let unread = if self.worktree_readable { Diffed::Loading } else { Diffed::Failed };
+        let unread =
+            if self.worktree_readable && self.comparison_error().is_none() { Diffed::Loading } else { Diffed::Failed };
         let Some(entry) = &self.diffed else { return Diffed::Loading };
         if self.names_no_file(entry) {
             return Diffed::NameNotUtf8;
         }
-        match self.listed.as_ref().and_then(|listed| listed.file.as_ref()) {
+        match self.file.as_ref() {
             Some(file) if file.of(entry) => file.diffed(),
             Some(_) | None => unread,
         }
     }
 
     pub(super) fn names_no_file(&self, entry: &ChangedEntry) -> bool {
-        let Some(summarized) = self.listed.as_ref().and_then(|listed| listed.summarized.as_ref()) else { return false };
+        let Some(summarized) = self.summary() else { return false };
         entry.in_summary(summarized).is_some_and(|file| file.name_not_utf8)
     }
 
@@ -68,13 +61,12 @@ impl Review {
 
     pub fn file_against(&self) -> Option<(&FilePatch, &CommitId)> {
         let file = self.file()?;
-        Some((file, self.listed.as_ref()?.file.as_ref()?.base_commit()?))
+        Some((file, self.file.as_ref()?.base_commit()?))
     }
 
     /// What the diff leaves out of the file is read from it. `None` until the changes are listed.
     pub fn base_commit(&self) -> Option<&CommitId> {
-        let listed = self.listed.as_ref()?;
-        let read = listed.file.as_ref().and_then(OneFile::base_commit);
-        read.or(listed.summarized.as_ref().map(|summarized| &summarized.base_commit))
+        let read = self.file.as_ref().and_then(OneFile::base_commit);
+        read.or_else(|| self.summary().map(|summary| &summary.base_commit))
     }
 }

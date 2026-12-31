@@ -106,7 +106,7 @@ pub use proposal::{
 pub use pull_request::{
     CheckCounts, CheckFailure, CheckState, Checks, ChecksRollup, History, LeftQueue, Local, MergeState, Mergeability,
     ObservedCheck, OwnPullRequest, Phase, PrState, PullRequest, PullRequestFound, PullRequestLink, PullRequestLinked,
-    QueueState, Read, RepositoryUnseen, Review, Stack, Standing, Summary,
+    QueueState, Read, RepositoryUnseen, Review, Stack, StackMember, Standing, Summary,
 };
 pub use queue::{QueueOrigin, QueuedCompaction, QueuedPrompt};
 pub use record::{Record, RecordKey, Records};

@@ -5,7 +5,9 @@ use super::new_workspace::{NewWorkspaceCreate, NewWorkspaceMade};
 use super::titles::RenameRefusal;
 pub use super::workspace_detail::{DetailChange, WorkspaceDetail, WorkspaceTerminals};
 use crate::client_to_hub::RPC_TIMEOUT;
-use crate::model::{SetupAttempt, WorkspaceId};
+use crate::comparison::{BaseMenu, Compared, ComparedFile, DiffRange, UpdateBase};
+use crate::model::{FileDiff, SetupAttempt, WorkspaceId};
+use crate::worker::worktree_reads::READ_WITHIN;
 
 // A fresh clone can take thirty minutes before setup and the first prompt.
 const WORKTREE_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(35);
@@ -24,6 +26,19 @@ pub trait Workspaces {
     /// A hidden tab can still need to learn that a shell ended.
     #[subscription]
     fn terminals(id: WorkspaceId) -> State<WorkspaceTerminals, WorkspaceTerminals>;
+
+    #[rpc(timeout = READ_WITHIN)]
+    fn bases(id: WorkspaceId, query: String) -> Query<Outcome<BaseMenu>>;
+
+    #[rpc(timeout = READ_WITHIN)]
+    fn compare(id: WorkspaceId, range: DiffRange) -> Query<Outcome<Compared>>;
+
+    #[rpc(timeout = READ_WITHIN)]
+    fn compared_file(id: WorkspaceId, file: ComparedFile) -> Query<Outcome<FileDiff>>;
+
+    /// A repeat can only move the same local branch from the same old tip to the same new tip.
+    #[rpc(timeout = READ_WITHIN)]
+    fn update_base(id: WorkspaceId, request: UpdateBase) -> Command<Outcome<()>>;
 
     #[rpc(timeout = RPC_TIMEOUT)]
     fn rename(request: WorkspaceRename) -> Command<Result<(), RenameRefusal>>;

@@ -66,9 +66,7 @@ impl TabShown {
 pub(crate) fn bar(
     chosen: Option<SidebarTab>,
     changed: Option<usize>,
-    controls: Option<AnyElement>,
     on_pick: impl Fn(&SidebarTab, &mut Window, &mut App) + 'static,
-    _cx: &App,
 ) -> AnyElement {
     let on_pick = Rc::new(on_pick);
     let count = changed.filter(|n| *n > 0);
@@ -82,7 +80,6 @@ pub(crate) fn bar(
     // A regular bar's, as the chat tabs are, so the two rows of tabs line up across the window.
     look::bar(look::BarKind::Tabs, look::BarSize::Regular)
         .child(Tabs::new("sidebar-tabs").flex().h_full().children(tabs))
-        .when_some(controls, look::Bar::end)
         .into_any_element()
 }
 

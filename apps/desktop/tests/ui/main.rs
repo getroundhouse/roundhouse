@@ -23,6 +23,7 @@ mod changes_summary;
 mod chat_questions;
 mod chats;
 mod checkout;
+mod comparison;
 #[cfg(unix)]
 mod computer_requests;
 mod context;

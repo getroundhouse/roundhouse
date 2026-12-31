@@ -34,6 +34,7 @@ impl Hub {
         let timeout_ms = timeout_ms(asked.timeout_seconds)?;
         let read = self.read_remote_for_agent(id, asked.pull_requests.clone());
         let (snapshot, _held) = tokio::time::timeout(START_WITHIN, read).await.map_err(|_| too_long())??;
+        let snapshot = for_follow(snapshot);
         self.observe_remote_follows(id, &snapshot).await;
         let at_ms = self.now_ms();
         let deadline_at_ms = timeout_ms
@@ -82,7 +83,7 @@ impl Hub {
         id: &WorkspaceId,
         snapshot: &PullRequestsSnapshot,
     ) {
-        let (kept, at_ms) = (self.as_kept(snapshot), self.now_ms());
+        let (kept, at_ms) = (for_follow(self.as_kept(snapshot)), self.now_ms());
         let judged = self
             .judge_follows(id, move |follow, told| {
                 if follow.told_by == ToldBy::Prompt {
@@ -148,6 +149,16 @@ impl Hub {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
     }
+}
+
+/// A follow needs each pull request's dependencies. Keeping the whole stack on each would repeat it once per row.
+fn for_follow(mut snapshot: PullRequestsSnapshot) -> PullRequestsSnapshot {
+    for row in &mut snapshot.pull_requests {
+        if let Some(stack) = &mut row.stack {
+            stack.said.members = None;
+        }
+    }
+    snapshot
 }
 
 fn too_long() -> ApiError {

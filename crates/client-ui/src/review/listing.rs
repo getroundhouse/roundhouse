@@ -7,7 +7,6 @@ use protocol::model::{
 };
 
 use super::Review;
-use super::listed::Summary;
 use crate::patch::FileStatus;
 
 /// One path can be two changed files, as a file taken out of git's index and left in the worktree is: its deletion and
@@ -98,19 +97,27 @@ impl Listing {
 }
 
 impl Review {
-    /// `None` until the workspace's level has listed them. The file the file tab shows is read again where the summary
-    /// moves it.
     pub fn take_summary(&mut self, changes: Option<&Observed<ChangeSummary>>, cx: &mut Context<Self>) {
         let Some(changes) = changes else { return };
-        let summarized = match changes {
-            Observed::Current { value } | Observed::AsOf { value, .. } => Some(value.clone()),
+        let fresh = self.watched.as_ref() != Some(changes);
+        if fresh {
+            self.watched = Some(changes.clone());
+        }
+        match self.comparison() {
+            None => self.list_again(cx),
+            Some(range) if fresh && range.tip.is_none() => self.read_comparison(cx),
+            Some(_) => {}
+        }
+    }
+
+    pub(super) fn summary(&self) -> Option<&ChangeSummary> {
+        if self.comparison.is_some() {
+            return Some(&self.compared()?.summary);
+        }
+        match self.watched.as_ref()? {
+            Observed::Current { value } | Observed::AsOf { value, .. } => Some(value),
             Observed::NotKnown | Observed::Unknown => None,
-        };
-        let file = self.listed.take().and_then(|listed| listed.file);
-        self.listed = Some(Summary { summarized, file });
-        self.list_again(cx);
-        self.say_what_changes(cx);
-        self.read_the_file_again_if_it_moved(cx);
+        }
     }
 
     pub fn workspace_id(&self) -> &WorkspaceId {
@@ -122,18 +129,20 @@ impl Review {
     }
 
     pub fn totals(&self) -> (usize, usize) {
-        let summarized = self.listed.as_ref().and_then(|listed| listed.summarized.as_ref());
-        summarized.map_or((0, 0), |summarized| (counted(summarized.lines.added), counted(summarized.lines.removed)))
+        self.summary().map_or((0, 0), |summary| (counted(summary.lines.added), counted(summary.lines.removed)))
     }
 
-    fn list_again(&mut self, cx: &mut Context<Self>) {
-        self.listing = self.listed.as_ref().map(|listed| match &listed.summarized {
-            Some(summarized) => Listing {
-                rows: by_path(summarized.files.iter().map(summarized_row).collect()),
-                left_out: summarized.left_out,
-            },
-            None => Listing::default(),
-        });
+    pub(super) fn list_again(&mut self, cx: &mut Context<Self>) {
+        self.listing = match self.summary() {
+            Some(summary) => Some(Listing {
+                rows: by_path(summary.files.iter().map(summarized_row).collect()),
+                left_out: summary.left_out,
+            }),
+            None if self.comparison.is_none() && self.watched.is_some() => Some(Listing::default()),
+            None => None,
+        };
+        self.say_what_changes(cx);
+        self.read_the_file_again_if_it_moved(cx);
         cx.notify();
     }
 }

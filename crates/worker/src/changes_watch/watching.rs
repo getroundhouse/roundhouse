@@ -5,6 +5,7 @@ use std::time::Duration;
 use process::Environment;
 use protocol::model::ChangeSummary;
 use protocol::worker::SummarizeChanges;
+use tokio::sync::watch;
 use tokio::time::Instant;
 use tracing::{debug, info};
 
@@ -33,8 +34,9 @@ pub(crate) async fn watch(
     changes: ChangeSummaries,
     asked: SummarizeChanges,
     latest: Latest<Option<ChangeSummary>>,
+    base_changed: watch::Receiver<()>,
 ) {
-    watch_with(gives, changes, asked, latest, || {}).await;
+    watch_with(gives, changes, asked, latest, base_changed, || {}).await;
 }
 
 pub(super) async fn watch_with(
@@ -42,6 +44,7 @@ pub(super) async fn watch_with(
     changes: ChangeSummaries,
     asked: SummarizeChanges,
     mut latest: Latest<Option<ChangeSummary>>,
+    mut base_changed: watch::Receiver<()>,
     mut on_pass: impl FnMut(),
 ) {
     let worktree = PathBuf::from(asked.path);
@@ -64,7 +67,11 @@ pub(super) async fn watch_with(
         on_pass();
         latest.tell(read.ok());
         let took = began.elapsed();
-        settling(os.as_deref()).wait(&heard.wake).await;
+        let settling = settling(os.as_deref());
+        tokio::select! {
+            () = settling.wait(&heard.wake) => {}
+            Ok(()) = base_changed.changed() => {}
+        }
         paced(began + took * 2).await;
     }
 }

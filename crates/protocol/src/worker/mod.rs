@@ -63,6 +63,7 @@ pub use workspaces::{
     WorkspaceReady, WorktreeFolder, WorktreeThere,
 };
 pub use worktree::{
-    AttachmentWrite, AttachmentWritten, DiffFile, FileOpenAt, FilePages, FilePatch, FileRead, FileReadAt,
-    FileReadRange, FolderRead, GitStatus, ListChangedFiles, ListFiles, ReadBranches, SummarizeChanges, WatchBranches,
+    AdvanceBase, AttachmentWrite, AttachmentWritten, Compare, CompareFile, DiffFile, FileOpenAt, FilePages, FilePatch,
+    FileRead, FileReadAt, FileReadRange, FolderRead, GitStatus, ListChangedFiles, ListFiles, ReadBases, ReadBranches,
+    SummarizeChanges, WatchBranches,
 };

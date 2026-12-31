@@ -139,3 +139,10 @@ pub(crate) fn failed(error: Error) -> ApiError {
     };
     ApiError::new(code, message)
 }
+
+#[cfg(test)]
+#[test]
+fn a_call_an_older_worker_doesnt_recognize_reaches_the_client_as_unsupported() {
+    let unanswered = Unanswered { sent: true, error: Error::Unsupported };
+    assert_eq!(ApiError::from(unanswered).code, ErrorCode::Unsupported);
+}

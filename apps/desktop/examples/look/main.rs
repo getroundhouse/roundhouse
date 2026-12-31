@@ -4,6 +4,7 @@
 //!     cargo run -p desktop --example look -- some-workspace diff "Rename this"
 //!     cargo run -p desktop --example look -- some-workspace click:model-picker
 //!     cargo run -p desktop --example look -- some-workspace scroll:40
+//!     cargo run -p desktop --example look -- --stack-review --note "Try Changes in a stack"
 //!     cargo run -p desktop --example look -- --providers --note "Try the simulated image builds"
 //!
 //! Each `click:ID` presses what has that ID, in turn. With `diff`, a further argument adds a comment on the first
@@ -22,6 +23,7 @@ use local_hub::Daemon;
 
 mod probes;
 mod providers;
+mod stacks;
 
 /// In tenths of a second: long enough for a hub to read a file.
 const CLICK_WAITS: usize = 100;
@@ -41,6 +43,7 @@ fn main() {
         desktop::why_quit::say(checkout.as_ref(), cx);
         let hub =
             HubSource::paths().map(|paths| HubSource::local(handle, paths, daemon(), BUILD)).expect("find the hub");
+        let hub = stacks::connect(hub, &mut args, cx);
         let (hub, preview_providers) = providers::connect(hub, &args, cx);
         let opening = desktop::open_main_window(hub, checkout, desktop::Opens::InItsUsualPlace, cx);
         let args = args.clone();

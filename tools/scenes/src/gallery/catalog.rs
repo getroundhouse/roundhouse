@@ -7,6 +7,7 @@ pub(crate) fn screens() -> impl Iterator<Item = &'static super::Screen> {
         .chain(super::approval_chats::SCREENS)
         .chain(super::settings_change_chats::SCREENS)
         .chain(super::diff_screens::DIFF_SCREENS)
+        .chain(super::boards::COMPARISON_SCREENS)
         .chain(super::outside_files::SCREENS)
         .chain(super::tool_screens::TOOL_SCREENS)
         .chain(super::subagent_chats::SCREENS)

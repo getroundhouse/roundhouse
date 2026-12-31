@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
+use protocol::comparison::ComparedFile;
 use protocol::model::{CommitId, FileDiff, FileDiffBody, FileVersion, MOST_PATCH_PAGE_BYTES};
 use protocol::worker::DiffFile;
 
@@ -16,13 +17,34 @@ const DIFF: &[&str] = &["--literal-pathspecs", "diff", "--no-ext-diff", "--no-te
 
 pub(crate) async fn diff_file(given: &Environment, asked: &DiffFile) -> Result<FileDiff, ApiError> {
     let worktree = Path::new(&asked.path);
+    let base = compared_base(given, worktree, asked.base_ref.as_deref()).await?;
+    let request = ComparedFile {
+        base,
+        tip: None,
+        file: asked.file.clone(),
+        from: asked.from.clone(),
+        untracked: asked.untracked,
+        first_line: asked.first_line,
+    };
+    compare(given, worktree, &request).await
+}
+
+pub(in crate::git) async fn compare(
+    given: &Environment,
+    worktree: &Path,
+    asked: &ComparedFile,
+) -> Result<FileDiff, ApiError> {
     relative(&asked.file)?;
     if let Some(from) = &asked.from {
         relative(from)?;
     }
-    let base = compared_base(given, worktree, asked.base_ref.as_deref()).await?;
-    let (version, (body, deleted)) = of_one_version(worktree, &asked.file, body(given, worktree, &base, asked)).await?;
-    Ok(FileDiff { base_commit: base, version: version.filter(|_| !deleted), body })
+    let reading = body(given, worktree, asked);
+    let (version, (body, deleted)) = if asked.tip.is_some() {
+        (None, reading.await?)
+    } else {
+        of_one_version(worktree, &asked.file, reading).await?
+    };
+    Ok(FileDiff { base_commit: asked.base.clone(), version: version.filter(|_| !deleted), body })
 }
 
 /// The file's version, read before and after `reading`, or `None` if the two differ.
@@ -38,14 +60,8 @@ pub(super) async fn of_one_version<T>(
 }
 
 /// The page, and whether the entry is a deletion.
-async fn body(
-    given: &Environment,
-    worktree: &Path,
-    base: &CommitId,
-    asked: &DiffFile,
-) -> Result<(FileDiffBody, bool), ApiError> {
-    let Entry { found, deleted } =
-        found(given, worktree, base, (&asked.file, asked.untracked), asked.from.as_deref()).await?;
+async fn body(given: &Environment, worktree: &Path, asked: &ComparedFile) -> Result<(FileDiffBody, bool), ApiError> {
+    let Entry { found, deleted } = found(given, worktree, asked).await?;
     let patch = match found {
         Found::Patch(patch) => patch,
         Found::Binary => return Ok((FileDiffBody::Binary, deleted)),
@@ -53,8 +69,11 @@ async fn body(
     };
     let (args, compared) = match &patch {
         Patch::Tracked(paths) => {
-            let paths = paths.iter().map(String::as_str);
-            ([DIFF, &["--find-renames", base.as_str(), "--"]].concat().into_iter().chain(paths).collect(), false)
+            let mut args = [DIFF, &["--find-renames", asked.base.as_str()]].concat();
+            args.extend(asked.tip.as_ref().map(CommitId::as_str));
+            args.push("--");
+            args.extend(paths.iter().map(String::as_str));
+            (args, false)
         }
         Patch::Untracked(file) => ([DIFF, &["--no-index", "--", NOTHING, file]].concat(), true),
     };

@@ -94,6 +94,7 @@ pub(crate) fn catalog(cx: &App) -> Vec<Section> {
         model_picker(cx),
         transcript(cx),
         palette(cx),
+        changes(),
         files(cx),
         terminal(cx),
     ];
@@ -181,6 +182,19 @@ fn palette(cx: &App) -> Section {
     section.action("Next matching message", &crate::FindNext, cx);
     section.action("Previous matching message", &crate::FindPrevious, cx);
     section.action("Back to results, back to the palette or close search", &crate::LeavePalette, cx);
+    section
+}
+
+fn changes() -> Section {
+    let mut section = Section::new("Changes", Lucide::GitBranch);
+    section.aliases = &["stack", "comparison"];
+    section.input("Move the tip in the stack", &["up", "down"]);
+    section.input("Move the base in the stack", &["shift-up", "shift-down"]);
+    section.input("Return to Checkout", &["home"]);
+    section.input("Preview a base with the picker open", &["up", "down"]);
+    section.input("Choose the previewed base", &["enter"]);
+    section.input("Choose the first result when searching for a base", &["enter"]);
+    section.input("Cancel the base picker", &["escape"]);
     section
 }
 

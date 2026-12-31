@@ -170,6 +170,19 @@ When a question takes the composer’s place, use these keys.
 | Return | Add the checked repositories, or the highlighted one if none is checked |
 | Escape | Close |
 
+## Changes
+
+Use these keys in the [stack of pull requests or the base picker](../guides/review-its-changes.md#choose-what-to-compare).
+
+| Key | Action |
+|---|---|
+| Up, Down | Move the tip in the stack |
+| `Shift-Up`, `Shift-Down` | Move the base in the stack |
+| `Home` | Return to **Checkout** to include local edits |
+| Up, Down | With the base picker open, preview a base in the stack |
+| `Enter` | Choose the previewed base, or the first result when searching for a base |
+| Escape | Cancel the base picker |
+
 ## Reviewing
 
 | Key | Action |

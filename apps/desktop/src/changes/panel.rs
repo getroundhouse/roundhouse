@@ -120,7 +120,8 @@ impl Changes {
                 Row::Folder { .. } => None,
             };
             let in_view: Vec<Option<(ChangedRow, Twins)>> = rows.iter().map(file).collect();
-            (in_view, comments_mark::commented(files, &review.comments))
+            let comments = if review.tip_commit().is_some() { &[][..] } else { &review.comments };
+            (in_view, comments_mark::commented(files, comments))
         };
         rows.into_iter()
             .zip(files)
@@ -216,8 +217,7 @@ pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, window: &Window
         .gap(look::Space::Small)
         // Line up the button's icon with the file status marks below it.
         .mr(SCROLLBAR_ROOM.size() - look::ControlSize::Regular.inset(window))
-        // On the baseline of the tabs' names beside it.
-        .when(!review.summary_unknown(), |bar| {
+        .when(review.listing().is_some() && !review.summary_unknown(), |bar| {
             bar.child(look::lines_changed(look::LinesKind::Plain, added, removed).placed(code))
         })
         .child(

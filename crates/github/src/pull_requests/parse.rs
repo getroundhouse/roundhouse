@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use protocol::client::ApiError;
 use protocol::model::{
-    CheckFailure, CheckState, CommitId, ObservedCheck, PrState, PullRequestNumber, QueueState, Review,
+    CheckFailure, CheckState, CommitId, ObservedCheck, PrState, PullRequestNumber, QueueState, Review, StackMember,
 };
 use serde_json::Value;
 
@@ -37,8 +37,8 @@ impl Metadata {
         })
     }
 
-    pub(super) fn include(&mut self, entries: Vec<Value>) -> Result<(), ApiError> {
-        let mut lower = BTreeMap::new();
+    pub(super) fn include(&mut self, entries: Vec<Value>) -> Result<Option<Vec<StackMember>>, ApiError> {
+        let mut open = BTreeMap::new();
         let mut positions = BTreeSet::new();
         let mut found_self = self.position.is_none();
         for entry in entries {
@@ -46,24 +46,37 @@ impl Metadata {
             if !positions.insert(position) {
                 return Err(changed());
             }
-            let number = entry["pullRequest"]["number"].as_u64().ok_or_else(incomplete)?;
+            let pr = &entry["pullRequest"];
+            let number = pr["number"].as_u64().ok_or_else(incomplete)?;
             let number = PullRequestNumber::try_from(number).map_err(|_| incomplete())?;
-            let open = match entry["pullRequest"]["state"].as_str() {
-                Some("OPEN") => true,
-                Some("MERGED" | "CLOSED") => false,
-                _ => return Err(incomplete()),
-            };
             found_self |= self.position == Some(position) && self.number == number.get();
-            if self.position.is_some_and(|at| position < at) && open {
-                lower.insert(position, number);
+            match pr["state"].as_str() {
+                Some("OPEN") => {
+                    open.insert(position, (number, member(pr, number)));
+                }
+                Some("MERGED" | "CLOSED") => {}
+                _ => return Err(incomplete()),
             }
         }
         if !found_self {
             return Err(incomplete());
         }
-        self.dependencies = lower.into_values().collect();
-        Ok(())
+        let Some(at) = self.position else { return Ok(None) };
+        self.dependencies = open.range(..at).map(|(_, (number, _))| *number).collect();
+        // Missing display fields leave the dependency list usable, but a partial stack would mislead the sidebar.
+        Ok(open.into_values().map(|(_, member)| member).collect())
     }
+}
+
+fn member(pr: &Value, number: PullRequestNumber) -> Option<StackMember> {
+    Some(StackMember {
+        number,
+        title: pr["title"].as_str()?.to_owned(),
+        url: pr["url"].as_str()?.to_owned(),
+        head: pr["headRefOid"].as_str()?.into(),
+        base: pr["baseRefOid"].as_str()?.into(),
+        rollup: pr["statusCheckRollup"]["state"].as_str().map(crate::references::checks),
+    })
 }
 
 /// `visible_contexts` are the names GitHub shows of a branch protection it hides the rest of.

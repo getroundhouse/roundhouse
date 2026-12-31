@@ -6,7 +6,8 @@ use protocol::client::workspaces::{
     WorkspaceRestore, WorkspaceTerminals, Workspaces,
 };
 use protocol::client::{ApiError, ErrorCode, Outcome};
-use protocol::model::{SetupAttempt, WorkspaceId};
+use protocol::comparison::{BaseMenu, Compared, ComparedFile, DiffRange, UpdateBase};
+use protocol::model::{FileDiff, SetupAttempt, WorkspaceId};
 use rrpc::{Context, Feed, HandlerResult, Message};
 
 use super::lists::failure;
@@ -31,26 +32,48 @@ impl Workspaces for Service {
         self.workspace_terminals(cx, id).await
     }
 
+    async fn bases(&self, cx: Context, id: WorkspaceId, query: String) -> HandlerResult<Outcome<BaseMenu>> {
+        self.workspace_request(cx, self.hub.bases(id, query)).await
+    }
+
+    async fn compare(&self, cx: Context, id: WorkspaceId, range: DiffRange) -> HandlerResult<Outcome<Compared>> {
+        self.workspace_request(cx, self.hub.compare(id, range)).await
+    }
+
+    async fn compared_file(
+        &self,
+        cx: Context,
+        id: WorkspaceId,
+        file: ComparedFile,
+    ) -> HandlerResult<Outcome<FileDiff>> {
+        self.workspace_request(cx, self.hub.compared_file(id, file)).await
+    }
+
+    async fn update_base(&self, cx: Context, id: WorkspaceId, request: UpdateBase) -> HandlerResult<Outcome<()>> {
+        self.workspace_request(cx, self.hub.update_base(id, request)).await
+    }
+
     async fn rename(&self, cx: Context, request: WorkspaceRename) -> HandlerResult<Result<(), RenameRefusal>> {
         self.rename_title(cx, TitleTarget::Workspace(request.id), &request.title).await
     }
 
     async fn create(&self, cx: Context, request: NewWorkspaceCreate) -> HandlerResult<Outcome<NewWorkspaceMade>> {
-        self.change_workspace(cx, Box::pin(self.hub.new_workspace_create(self.access.key.clone(), request))).await
+        self.workspace_request(cx, Box::pin(self.hub.new_workspace_create(self.access.key.clone(), request))).await
     }
 
     async fn archive(&self, cx: Context, request: WorkspaceArchive) -> HandlerResult<Outcome<()>> {
         #[cfg(feature = "testing")]
         self.wait_reply(cx.method().name).await;
-        self.change_workspace(cx, async { self.hub.workspace_archive(request.id, request.force).await.map(drop) }).await
+        self.workspace_request(cx, async { self.hub.workspace_archive(request.id, request.force).await.map(drop) })
+            .await
     }
 
     async fn restore(&self, cx: Context, request: WorkspaceRestore) -> HandlerResult<Outcome<()>> {
-        self.change_workspace(cx, async { self.hub.workspace_restore(request.id).await.map(drop) }).await
+        self.workspace_request(cx, async { self.hub.workspace_restore(request.id).await.map(drop) }).await
     }
 
     async fn regenerate_title(&self, cx: Context, request: WorkspaceRegenerateTitle) -> HandlerResult<Outcome<()>> {
-        self.change_workspace(cx, async { self.hub.workspace_regenerate_title(request.id).await.map(drop) }).await
+        self.workspace_request(cx, async { self.hub.workspace_regenerate_title(request.id).await.map(drop) }).await
     }
 
     async fn skip_setup(
@@ -70,7 +93,7 @@ impl Workspaces for Service {
 }
 
 impl Service {
-    async fn change_workspace<T: Message>(
+    async fn workspace_request<T: Message>(
         &self,
         cx: Context,
         change: impl Future<Output = Result<T, ApiError>>,

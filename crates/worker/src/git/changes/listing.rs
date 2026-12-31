@@ -4,7 +4,7 @@ use process::Environment;
 use protocol::client::ApiError;
 use protocol::model::{ChangeStatus, CommitId, LineCounts};
 
-use super::super::{compared_base, git_error, git_ok_bytes, nul_separated};
+use super::super::{git_error, git_ok_bytes, nul_separated};
 
 pub(in crate::git) struct Listed {
     /// As git wrote it, which is how the worker finds it in the worktree.
@@ -15,34 +15,17 @@ pub(in crate::git) struct Listed {
     pub(in crate::git) lines: Option<LineCounts>,
 }
 
-/// The tracked files in git's order, then the untracked ones.
-pub(super) async fn listed(
-    given: &Environment,
-    worktree: &Path,
-    base_ref: Option<&str>,
-) -> Result<(CommitId, Vec<Listed>), ApiError> {
-    let tracked = async {
-        let base = compared_base(given, worktree, base_ref).await?;
-        let files = tracked(given, worktree, &base, &[]).await?;
-        Ok::<_, ApiError>((base, files))
-    };
-    let (tracked, untracked) = tokio::join!(tracked, untracked(given, worktree, &[]));
-    let (base, mut files) = tracked?;
-    files.extend(untracked?);
-    Ok((base, files))
-}
-
-/// Each tracked file the worktree changes against `base`, in git's order: those at `paths`, or every one where `paths`
-/// is empty.
+/// Changes at `paths` in git's order, or all changes when `paths` is empty.
 pub(in crate::git) async fn tracked(
     given: &Environment,
     worktree: &Path,
     base: &CommitId,
+    tip: Option<&CommitId>,
     paths: &[&str],
 ) -> Result<Vec<Listed>, ApiError> {
     // Renames are found whatever `diff.renames` says, and copies aren't, so a copy is added with all its lines. No
     // program a person's config names runs, and a path with `*` or `:` names only itself.
-    let args = [
+    let mut args = vec![
         "--literal-pathspecs",
         "diff",
         "--raw",
@@ -52,9 +35,11 @@ pub(in crate::git) async fn tracked(
         "--no-ext-diff",
         "--no-textconv",
         base.as_str(),
-        "--",
     ];
-    let output = git_ok_bytes(given, worktree, &[&args[..], paths].concat()).await?;
+    args.extend(tip.map(CommitId::as_str));
+    args.push("--");
+    args.extend_from_slice(paths);
+    let output = git_ok_bytes(given, worktree, &args).await?;
     tracked_files(&output)
 }
 

@@ -47,7 +47,7 @@ pub fn pull_request(number: u64) -> PullRequest {
         summary: read(summary),
         history: Some(Read { said: History::default(), read_at_ms: 1 }),
         stack: Some(Read {
-            said: Stack { destination: "main".into(), dependencies: Vec::new(), linear: Some(true) },
+            said: Stack { destination: "main".into(), dependencies: Vec::new(), linear: Some(true), members: None },
             read_at_ms: 1,
         }),
         checks: Some(Read {

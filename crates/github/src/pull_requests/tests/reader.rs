@@ -1,6 +1,6 @@
-//! Synthetic pull requests #3 and #7 of a stack of three, where #8 is above #7, which a read of #7 doesn't need.
+//! Reading #7 needs #3 below it and only the stack entry of #8 above it.
 
-use protocol::model::{GithubRepositoryName, GithubToken, PullRequestSelection};
+use protocol::model::{ChecksRollup, GithubRepositoryName, GithubToken, PullRequestSelection};
 
 use super::*;
 use crate::{Answer, Github, GithubConfig, PullRequestsAsk, Script, StandIn};
@@ -33,9 +33,14 @@ fn connection(nodes: &[Value], after: Option<&str>, count: u64) -> Value {
 }
 
 fn entries() -> Vec<Value> {
-    [(3, 1), (7, 2), (8, 3)]
+    [(8, 3, "head-7", None), (3, 1, "main-head", Some("SUCCESS")), (7, 2, "head-3", Some("PENDING"))]
         .into_iter()
-        .map(|(number, position)| json!({"position":position,"pullRequest":{"number":number,"state":"OPEN"}}))
+        .map(|(number, position, base, state)| {
+            json!({"position":position,"pullRequest":{"number":number,"state":"OPEN",
+                "title":format!("Change {number}"), "url":format!("https://example.test/pull/{number}"),
+                "headRefOid": format!("head-{number}"), "baseRefOid": base,
+                "statusCheckRollup": state.map(|state| json!({"state":state}))}})
+        })
         .collect()
 }
 
@@ -89,7 +94,9 @@ fn rounds(confirmed: Value) -> Vec<Answer> {
 }
 
 fn unmoved() -> Value {
-    looked_at()
+    let mut pr = looked_at();
+    pr["stack"]["entries"]["nodes"][0]["pullRequest"] = json!({"number":8, "state":"OPEN"});
+    pr
 }
 fn moved() -> Value {
     let mut moved = looked_at();
@@ -152,6 +159,13 @@ async fn a_read_takes_in_what_is_under_it_reads_every_page_and_confirms_nothing_
     let upper = snapshot.get(number(7)).unwrap();
     let (stack, checks) = (upper.stack_said().unwrap(), upper.checks_said().unwrap());
     assert_eq!(stack.dependencies, [number(3)]);
+    let members = stack.members.as_ref().unwrap();
+    let positions: Vec<_> = members.iter().map(|member| (member.number.get(), member.rollup)).collect();
+    assert_eq!(positions, [(3, Some(ChecksRollup::Passed)), (7, Some(ChecksRollup::Running)), (8, None)]);
+    let above = &members[2];
+    assert_eq!(above.title, "Change 8");
+    assert_eq!(above.url, "https://example.test/pull/8");
+    assert_eq!((above.head.as_str(), above.base.as_str()), ("head-8", "head-7"));
     assert_eq!(checks.checks.len(), 2);
     assert_eq!(stack.linear, Some(true));
     assert!(checks.checks.iter().any(|check| check.required && check.state == CheckState::Pending));
@@ -161,6 +175,9 @@ async fn a_read_takes_in_what_is_under_it_reads_every_page_and_confirms_nothing_
     }
     assert!(queries[1].contains("c7: pullRequest") && queries[3].contains("b0: ref("), "{queries:?}");
     assert!(queries[3].contains("compare(headRef:") && queries.len() == 4, "{queries:?}");
+    let member_fields = "title url headRefOid baseRefOid statusCheckRollup { state }";
+    assert!(queries[..2].iter().all(|query| query.contains(member_fields)));
+    assert!(!queries[3].contains(member_fields));
 }
 
 #[tokio::test]
@@ -196,7 +213,9 @@ async fn rules_an_ask_knows_arent_read_again() {
 
 #[tokio::test]
 async fn a_read_whose_pull_requests_moved_under_it_reads_again_and_fails_once_they_keep_moving() {
-    let once = [rounds(moved()), rounds(unmoved())].concat();
+    let mut restacked = unmoved();
+    restacked["stack"]["entries"]["nodes"][0]["pullRequest"]["state"] = json!("CLOSED");
+    let once = [rounds(restacked), rounds(unmoved())].concat();
     let always = [rounds(moved()), rounds(moved()), rounds(moved())].concat();
 
     let (read_once, asked_once) = read(once, vec![ask("project", &[7])]).await;

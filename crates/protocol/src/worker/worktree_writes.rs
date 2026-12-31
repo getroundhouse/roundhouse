@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::{AttachmentWrite, AttachmentWritten, FilePatch};
+use super::{AdvanceBase, AttachmentWrite, AttachmentWritten, FilePatch};
 use crate::client::ApiError;
 use crate::model::FilePatched;
 
@@ -16,6 +16,10 @@ const WRITE_WITHIN: Duration = Duration::from_mins(5);
 
 #[rrpc::service]
 pub trait WorktreeWrites {
+    /// Repeating the request fails once the branch has advanced.
+    #[rpc(timeout = SAVE_WITHIN)]
+    fn update_base(request: AdvanceBase) -> Command<Result<(), ApiError>>;
+
     /// Safe to send again, as [`crate::client::files::WorkspaceFilePatch`] says.
     #[rpc(timeout = SAVE_WITHIN)]
     fn patch(request: FilePatch) -> Command<Result<FilePatched, ApiError>>;

@@ -9,9 +9,11 @@ use desktop::image_diff::{Comparison, Shown, comparison};
 use gpui_kit::{AppContext as _, Pixels, TestAppContext, px};
 use protocol::attachment::{AttachmentBytes, MediaType, describe_size};
 use protocol::client::chat_controls::ChatStatus;
+use protocol::comparison::DiffRange;
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileContents, FileVersion, GitDiff, WorktreeFiles,
 };
+use protocol::worker::{CompareFile, FileReadAt};
 use test_hub::{TestHub, Turn};
 
 use crate::all_files::{browsing_on_a_hub_with, rendered};
@@ -268,6 +270,32 @@ fn the_image_after_is_read_again_with_the_diff(cx: &mut TestAppContext) {
 
     ui.wait("the new image", |ui| sides(ui, &diff).1 == described(&again, 50, 20));
     assert_eq!(sides(&ui, &diff).0, described(&before, 30, 20), "the base hasn't changed");
+}
+
+#[gpui_kit::test]
+fn a_committed_image_replaces_the_worktree_image_at_the_same_path(cx: &mut TestAppContext) {
+    let (hub, mut ui, diff, [_, _, added]) = changing_an_image(cx);
+    let worker = hub.worker(&hub.workspaces()[0].id);
+    let committed = png(20, 15);
+    hub.set_base_file("new.png", read_as_image(&committed));
+    compare(&mut ui, &diff, "new.png");
+    let held = hub.hold_worker().of::<CompareFile>();
+    let tip = CommitId::from("a".repeat(40));
+    let range = DiffRange { base: "main".into(), tip: Some(tip.clone()) };
+
+    ui.cx.update_entity(&diff.review, |review, cx| review.compare(Some(range), cx));
+    ui.wait("the committed patch", |_| held.runs() > 0);
+    assert_eq!(sides(&ui, &diff).1, "loading");
+    assert!(!ui.has("show-current-file"));
+    held.release();
+
+    ui.wait("the committed image", |ui| sides(ui, &diff).1 == described(&committed, 20, 15));
+    assert!(!ui.has("show-current-file"));
+    assert_eq!(worker.asked::<FileReadAt>()[0].commit, tip);
+    let worktree = DiffRange { base: "main".into(), tip: None };
+    ui.cx.update_entity(&diff.review, |review, cx| review.compare(Some(worktree), cx));
+    ui.wait("the worktree image again", |ui| sides(ui, &diff).1 == described(&added, 10, 10));
+    assert!(ui.has("show-current-file"));
 }
 
 /// One beside it is drawn, and a click opens it over the window. One above the worktree, or on the web, isn't read. A

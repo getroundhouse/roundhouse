@@ -38,6 +38,38 @@ fn said(own: &mut OwnPullRequest) -> &mut Summary {
 }
 
 #[test]
+fn peers_without_stack_members_still_share_the_dependencies() {
+    #[rrpc::message]
+    #[derive(Debug, PartialEq, Eq)]
+    struct Before {
+        #[n(1)]
+        destination: crate::model::BranchName,
+        #[n(2)]
+        dependencies: Vec<crate::model::PullRequestNumber>,
+        #[n(3)]
+        linear: Option<bool>,
+    }
+    let pr = crate::fixtures::pull_request(3);
+    let before = Before { destination: "main".into(), dependencies: vec![pr.number], linear: Some(true) };
+    let mut stack: Stack = rrpc::decode(&rrpc::encode(&before).unwrap()).unwrap();
+    assert_eq!(stack.members, None);
+
+    let summary = pr.summary.said;
+    stack.members = Some(vec![StackMember {
+        number: pr.number,
+        title: summary.about.title,
+        url: summary.about.url,
+        head: summary.head,
+        base: summary.base,
+        rollup: Some(ChecksRollup::Passed),
+    }]);
+    let sent = rrpc::encode(&stack).unwrap();
+
+    assert_eq!(rrpc::decode::<Before>(&sent).unwrap(), before);
+    assert_eq!(rrpc::decode::<Stack>(&sent).unwrap(), stack);
+}
+
+#[test]
 fn an_open_pull_request_with_nothing_in_the_way_is_ready() {
     assert_eq!(of(&open()), Standing::Ready);
 }

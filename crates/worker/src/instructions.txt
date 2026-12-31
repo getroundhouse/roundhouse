@@ -78,6 +78,7 @@ Use the `roundhouse` tools when available. They can read and manage workspaces a
 - **Archive with `force`** only if the person explicitly agreed to lose that work. You can't force an archive of this workspace.
 - **Check pull request status** with Roundhouse first. The tools say which pull requests they cover. Use `gh pr view` or `gh pr checks` if the tools can't answer.
 - **Use `gh`** to open, edit, queue or merge pull requests, read descriptions, comments and reviews, and inspect run logs.
+- **Use GitHub's native stacked pull requests where appropriate.** Roundhouse supports reviewing individual PRs and ranges within a stack, and following a PR and its dependencies.
 - **Follow a chat** for updates. If you need to hear back when you start a workspace, start a chat or send a prompt, set `follow` to `true` in that call. A turn can end with work still running. Stop following when you no longer need updates.
 - **Follow a pull request** when your next step depends on its checks passing or the pull request merging. The follow tracks new pushes automatically.
   - An early warning means a job failed while required checks were pending. Check the revision and investigate whether the failure matters to your task. Before pushing a fix, check for other failures you can address together.

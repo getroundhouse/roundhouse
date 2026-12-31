@@ -5,13 +5,14 @@ use super::super::approval_chats;
 use super::super::frame::{CHAT, COMPOSER, SIDEBAR};
 use super::common::{OPEN, SELECT, STUDIO, page};
 use super::{
-    Screen, Step, accounts, edits, file_bar, lists, machines, notices, projects, providers, ranges, updates, worlds,
-    writing,
+    Screen, Step, accounts, comparisons, edits, file_bar, lists, machines, notices, projects, providers, ranges,
+    updates, worlds, writing,
 };
 
 pub(crate) fn screens() -> impl Iterator<Item = &'static Screen> {
     EXAMPLES
         .iter()
+        .chain(comparisons::EXAMPLES)
         .chain(edits::EXAMPLES)
         .chain(file_bar::EXAMPLES)
         .chain(machines::EXAMPLES)

@@ -23,7 +23,7 @@ use crate::attached::Attachments;
 use crate::changes::Changes;
 use crate::file_diff::FileDiff;
 use crate::file_view::FileView;
-use crate::review::Review;
+use crate::review::{ComparisonPanel, Review};
 use crate::sidebar_tabs::TabShown;
 use crate::tool_sign_in::ToolSigningIn;
 
@@ -45,6 +45,7 @@ pub struct Diff {
     pub comments: Entity<crate::file_comments::Comments>,
     /// A file opened from All files.
     pub viewer: Entity<FileView>,
+    pub(super) comparison: Entity<ComparisonPanel>,
     pub changes: Entity<Changes>,
     pub all_files: Entity<AllFiles>,
     pub(super) sidebar_tab: TabShown,
@@ -290,7 +291,8 @@ impl WorkspacePane {
     pub fn set_records(&mut self, shown: InWorkspace, cx: &mut Context<Self>) {
         let earlier = std::mem::replace(&mut self.shown, shown);
         let round = self.linked.round();
-        if std::mem::replace(&mut self.round, round) != round {
+        let reconnected = std::mem::replace(&mut self.round, round) != round;
+        if reconnected {
             self.came_back(cx);
         }
         let (id, now) = (self.workspace().id.clone(), self.shown.all().clone());
@@ -328,6 +330,11 @@ impl WorkspacePane {
             self.show_terminal(id, cx);
         }
         self.sync_composer_state(&now);
+        if let Some(diff) = &self.diff
+            && (reconnected || changes.comparison(&id))
+        {
+            diff.comparison.update(cx, |panel, cx| panel.synchronize(&self.shown, cx));
+        }
         if changes.workspace_changes(&id) {
             self.take_changed_files(cx);
         }

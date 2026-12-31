@@ -271,7 +271,7 @@ impl Render for WorkspacePane {
         self.keep_focus_drawn(window, cx);
         self.watch_usage(cx);
         let line_text = LineText::new(window, cx);
-        let changes = self.changes_sidebar(&line_text, window, cx);
+        let changes = self.changes_sidebar(window, cx);
         // By what's chosen, from the moment it is, rather than by how far the sidebar has slid. Hidden while there's no
         // diff yet, so the header shows the pull request meanwhile.
         let sidebar = if self.diff.is_some() { Side::Right.state(cx) } else { Sidebar::Hidden };

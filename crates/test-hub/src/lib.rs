@@ -56,7 +56,8 @@ const _: bool = release_guard::TESTING_ENABLED;
 pub use stand_ins::{GhStandIn, PAIRING_CODE};
 pub use test_worker::{
     AgentGate, AgentTurn, BuildAsked, Call, ExecutionCommand, ScriptedAgents, TerminalShows, WorkerAnswer,
-    WorkerHandle, WorkerReads, WorktreeFilesState, WorktreeTexts, scripted_capabilities,
+    WorkerHandle, WorkerReads, WorktreeFilesState, WorktreeTexts, file_diff_of_diff, scripted_capabilities,
+    summary_of_diff,
 };
 pub use tool_servers::ToolServersHandle;
 pub use wire::{Asked, Following, HangsUp, HeldList, SUBMIT, WireAction, WireRule, WireRules};

@@ -101,6 +101,29 @@ pub struct Stack {
     /// it is.
     #[n(3)]
     pub linear: Option<bool>,
+    /// Open pull requests in the stack, including this one if open, lowest first. `None` when unstacked or unread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(4)]
+    pub members: Option<Vec<StackMember>>,
+}
+
+#[rrpc::message]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct StackMember {
+    #[n(1)]
+    pub number: PullRequestNumber,
+    #[n(2)]
+    pub title: String,
+    #[n(3)]
+    pub url: String,
+    #[n(4)]
+    pub head: CommitId,
+    #[n(5)]
+    pub base: CommitId,
+    /// GitHub's combined status for the pull request, when it has checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(6)]
+    pub rollup: Option<ChecksRollup>,
 }
 
 /// The checks on the commit GitHub gives them on, which is the head, or the merge queue's test merge of it.

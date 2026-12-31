@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
     BranchName, GitHubRepository, GithubRepositoryName, PrState, PullRequest, PullRequestNumber, PullRequestsSnapshot,
-    Reference,
+    Reference, StackMember,
 };
 use serde_json::Value;
 
@@ -33,6 +33,7 @@ struct Looked {
     entries: Vec<Value>,
     stack_after: Option<String>,
     metadata: Option<Metadata>,
+    members: Option<Vec<StackMember>>,
     checks: Vec<ReportedCheck>,
     checks_after: Option<String>,
     /// What it was when looked at again, once every other part of the read was in.
@@ -143,6 +144,7 @@ impl Reading {
             entries: Vec::new(),
             stack_after: None,
             metadata: None,
+            members: None,
             checks: Vec::new(),
             checks_after: None,
             confirmed: None,
@@ -185,7 +187,7 @@ impl Reading {
             return Err(changed());
         }
         let mut metadata = Metadata::read(&looked.pr)?;
-        metadata.include(std::mem::take(&mut looked.entries))?;
+        looked.members = metadata.include(std::mem::take(&mut looked.entries))?;
         for lower in &metadata.dependencies {
             self.dependents.entry(*lower).or_default().insert(number);
             if !self.looked.contains_key(lower) {
@@ -239,9 +241,7 @@ impl Reading {
         }
         let mut now = Metadata::read(pr)?;
         now.dependencies.clone_from(&earlier.dependencies);
-        let entries =
-            |pr: &Value| (pr["stack"]["entries"]["totalCount"].clone(), pr["stack"]["entries"]["nodes"].clone());
-        if now != *earlier || entries(pr) != entries(&looked.pr) {
+        if now != *earlier || !same_entries(pr, &looked.pr)? {
             return Err(changed());
         }
         looked.confirmed = Some(pr.clone());
@@ -292,7 +292,7 @@ impl Reading {
         number: PullRequestNumber,
         looked: Looked,
     ) -> Result<(PullRequest, (PullRequestNumber, PullFacets)), ApiError> {
-        let Looked { pr, metadata, checks, confirmed, .. } = looked;
+        let Looked { pr, metadata, members, checks, confirmed, .. } = looked;
         let (metadata, confirmed) = (metadata.ok_or_else(incomplete)?, confirmed.ok_or_else(incomplete)?);
         let revision = pr["statusCheckRollup"]["commit"]["oid"].as_str().map(Into::into);
         // A merged or closed one may go into a branch since deleted, whose rules no longer matter.
@@ -304,7 +304,7 @@ impl Reading {
         let facets = PullFacets {
             summary: crate::references::summary(&confirmed)?,
             history: facets::history(&confirmed)?,
-            stack: facets::stack(&confirmed, &metadata)?,
+            stack: facets::stack(&confirmed, &metadata, members)?,
             checks: Checks { head: metadata.head.clone(), revision, reported: checks },
         };
         let name = (self.repository.as_ref())
@@ -312,4 +312,18 @@ impl Reading {
             .ok_or_else(incomplete)?;
         Ok((facets::observe(name, number, facets.clone(), rules, self.began_ms), (number, facets)))
     }
+}
+
+/// Confirmation asks only for what can change the order or dependencies, since checks can change during a read.
+fn same_entries(now: &Value, earlier: &Value) -> Result<bool, ApiError> {
+    fn place(entry: &Value) -> (&Value, &Value, &Value) {
+        let pr = &entry["pullRequest"];
+        (&entry["position"], &pr["number"], &pr["state"])
+    }
+    if earlier["stack"].is_null() {
+        return Ok(now["stack"].is_null());
+    }
+    let (a, b) = (&now["stack"]["entries"], &earlier["stack"]["entries"]);
+    Ok(a["totalCount"] == b["totalCount"]
+        && array(a, "nodes")?.iter().map(place).eq(array(b, "nodes")?.iter().map(place)))
 }

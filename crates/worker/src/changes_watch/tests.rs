@@ -259,6 +259,7 @@ impl Watched {
             ChangeSummaries::default(),
             asked,
             latest,
+            tokio::sync::watch::channel(()).1,
             move || {
                 count.fetch_add(1, Ordering::SeqCst);
             },

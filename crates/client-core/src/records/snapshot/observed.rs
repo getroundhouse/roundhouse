@@ -46,9 +46,25 @@ impl Snapshot {
     pub fn workspace_changes(&self, workspace: &WorkspaceId) -> Option<&Observed<ChangeSummary>> {
         Some(&self.workspace_detail(workspace)?.changes)
     }
+
+    /// The hub offers comparisons. A worker carried over from an earlier build can still answer `Unsupported`.
+    pub fn can_compare(&self, workspace: &WorkspaceId) -> bool {
+        self.workspace_detail(workspace).is_some_and(|detail| detail.can_compare == Some(true))
+    }
 }
 
 impl Changes<'_> {
+    /// A range follows its PRs across a reorder, and resets if the workspace moves to a different branch.
+    pub fn comparison(&self, id: &WorkspaceId) -> bool {
+        self.now.workspace(id).map(|w| &w.branch) != self.then.workspace(id).map(|w| &w.branch)
+            || self.workspace_branches(id)
+            || (self.detail_changed(id)
+                && (self.now.can_compare(id) != self.then.can_compare(id)
+                    || self.now.workspace_detail(id).and_then(|d| d.base_ref.as_ref())
+                        != self.then.workspace_detail(id).and_then(|d| d.base_ref.as_ref())
+                    || self.now.workspace_pull_request(id) != self.then.workspace_pull_request(id)))
+    }
+
     pub fn workspace_branches(&self, workspace: &WorkspaceId) -> bool {
         self.detail_changed(workspace)
             && self.now.workspace_detail(workspace).map(|v| &v.branches)
@@ -79,4 +95,29 @@ pub(super) fn read<'a, T, U>(observed: &'a Observed<T>, read: impl FnOnce(&'a T)
         Observed::NotKnown => Observed::NotKnown,
         Observed::Unknown => Observed::Unknown,
     }
+}
+
+#[cfg(test)]
+#[test]
+fn an_older_hub_still_shows_watched_changes_without_offering_comparisons() {
+    use protocol::client::workspaces::WorkspaceDetail;
+
+    use crate::records::HubRecords;
+
+    let mut held = HubRecords::default();
+    let mut detail = WorkspaceDetail::from(protocol::fixtures::workspace("w"));
+    let id = detail.id.clone();
+    assert!(!held.snapshot().can_compare(&id));
+
+    detail.can_compare = Some(true);
+    held.apply_detail(detail.clone().into());
+    assert!(held.snapshot().can_compare(&id));
+
+    detail.can_compare = None;
+    detail.changes = Observed::Current { value: ChangeSummary::new("base".into(), Vec::new()) };
+    let earlier = rrpc::encode(&detail).unwrap();
+    held.apply_detail(rrpc::decode::<WorkspaceDetail>(&earlier).unwrap().into());
+    let snapshot = held.snapshot();
+    assert!(!snapshot.can_compare(&id));
+    assert_eq!(snapshot.workspace_changes(&id), Some(&detail.changes));
 }

@@ -9,6 +9,7 @@ pub mod calls;
 pub mod chat_selection;
 pub mod chat_settings;
 pub mod chat_waits;
+pub mod comparison;
 pub mod conversation;
 pub mod diagnostics;
 pub mod drawn;

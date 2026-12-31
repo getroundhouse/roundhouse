@@ -45,9 +45,9 @@ On the right. It starts open when there's room.
 
 | Part | What it is |
 |---|---|
-| The pull request's bar | At the top: where the pull request stands, and the one thing to do next |
+| The pull request's bar | The status of the pull request you're reviewing, or the workspace's own pull request |
 | All files | A tab that lists every file in the worktree |
-| Changes | A tab that lists the files the workspace changes |
+| Changes | A tab that lists files in the selected comparison, with a [base picker and any stacked pull requests](../guides/review-its-changes.md#choose-what-to-compare) |
 
 `Cmd-Shift-B` hides it and shows it again.
 

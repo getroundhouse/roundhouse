@@ -2,11 +2,12 @@ use std::future::ready;
 use std::path::Path;
 
 use protocol::client::{ApiError, ErrorCode};
+use protocol::comparison::{BaseChoices, Compared};
 use protocol::model::{self, ByteRange, FilePath};
 use protocol::worker::worktree_reads::WorktreeReads;
 use protocol::worker::{
-    DiffFile, FileOpenAt, FilePages, FileRead, FileReadAt, FileReadRange, FolderRead, GitStatus, ListChangedFiles,
-    ListFiles, ReadBranches, SummarizeChanges, WorktreeThere,
+    Compare, CompareFile, DiffFile, FileOpenAt, FilePages, FileRead, FileReadAt, FileReadRange, FolderRead, GitStatus,
+    ListChangedFiles, ListFiles, ReadBases, ReadBranches, SummarizeChanges, WorktreeThere,
 };
 use rrpc::{Context, Feed, HandlerResult, Message, Result};
 
@@ -38,6 +39,23 @@ pub(super) async fn off_thread<T: Send + 'static>(
 impl WorktreeReads for Service {
     async fn there(&self, cx: Context, request: WorktreeThere) -> HandlerResult<Answer<bool>> {
         cx.reply(worktrees::there(&self.state, request).await)
+    }
+
+    fn bases(&self, _: Context, request: ReadBases) -> impl Future<Output = Result<Read<BaseChoices>>> {
+        let given = self.state.given();
+        read(async move { git::bases::choices(&given, Path::new(&request.path), &request.query).await })
+    }
+
+    fn compare(&self, _: Context, request: Compare) -> impl Future<Output = Result<Read<Compared>>> {
+        let given = self.state.given();
+        read(async move {
+            git::comparison::summarize(&given, Path::new(&request.path), &request.range, &request.fetch).await
+        })
+    }
+
+    fn compared_file(&self, _: Context, request: CompareFile) -> impl Future<Output = Result<Read<model::FileDiff>>> {
+        let given = self.state.given();
+        read(async move { git::comparison::file(&given, Path::new(&request.path), &request.file).await })
     }
 
     fn status(&self, _cx: Context, request: GitStatus) -> impl Future<Output = Result<Read<model::GitStatus>>> {
