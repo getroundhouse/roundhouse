@@ -20,6 +20,8 @@ To reproduce the smoke test in Git Bash, run `cargo build --locked -p daemon -p 
 
 [Plan](../../.github/workflows/ci.yml) selects checks for the proposed merge. The queue requires `checks` and can reuse a passing PR result for the exact Git tree. Otherwise it selects checks from the merge group's diff. [Windows](../../.github/workflows/windows.yml) runs separately so it stays advisory even when Stable checks the entire CI run on `main`.
 
+When GitHub requests CI for a merge group on `main`, [queue cleanup](../../.github/workflows/cancel-stale-ci.yml) cancels older merge-group CI runs whose commits have left the queue. GitHub can give a replacement group a different branch, so CI's per-branch concurrency setting alone cannot catch it.
+
 Rust and build input changes also require [`cargo rh check`](../publish/README.md#build-and-check). Edge rehearses [app](../../.github/workflows/release.yml) and [provider](../../.github/workflows/release-providers.yml) packaging independently. See [running one Edge target](../publish/README.md#run-one-edge-target).
 
 Run `node --test tools/ci/*.test.mjs` to check workflow logic and setup scripts. Run `cargo test --locked -p ci-tests` to check selection, command arguments and [reports](../ci-tests/src/report.rs).
