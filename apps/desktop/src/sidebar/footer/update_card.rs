@@ -22,8 +22,8 @@ pub(super) fn update_card(
 ) -> Option<AnyElement> {
     let question = app.update_question.as_ref().filter(|q| matches!(q, UpdateQuestion::Restart { .. }));
     if app.reconnecting_after_update() && !app.preparing_restart() && question.is_none() {
-        let about = match app.hub_updated(cx) {
-            Some((percent, release)) => updating_card(percent, release.as_deref(), window, cx),
+        let about = match app.hub_update(cx) {
+            Some((update, release)) => updating_card(update.percent, release.as_deref(), window, cx),
             None => card_text("Updating hub", "Reconnecting", window, cx),
         };
         return Some(UpdateCard { about, details: None, action: None }.into_any_element());
@@ -77,9 +77,10 @@ fn card_text(title: &str, detail: impl IntoElement, window: &Window, cx: &App) -
         .child(div().typeset(look::Type::Detail, window).text_color(look::colors(cx).text_muted).child(detail))
 }
 
-/// The hub is back and says how far it has got, though it can't do anything else yet.
-fn updating_card(percent: u8, release: Option<&str>, window: &Window, cx: &App) -> Stateful<Div> {
+/// The hub is back, though all it can do yet is say how far it has got, if it knows.
+fn updating_card(percent: Option<u8>, release: Option<&str>, window: &Window, cx: &App) -> Stateful<Div> {
     let hub = release.map_or("Roundhouse hub".to_owned(), |release| format!("Roundhouse hub {release}"));
+    let Some(percent) = percent else { return card_text("Updating hub", hub, window, cx) };
     let doing = h_flex().justify_between().child(hub).child(format!("{percent}%"));
     let lights = gpui_kit::base::Progress::new("hub-updated")
         .value(f32::from(percent))

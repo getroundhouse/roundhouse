@@ -5,7 +5,7 @@ use client_core::records::Snapshot;
 use client_core::{ClientError, Connection, Drafts, HearsStart, Hub, Introduction, OlderSide, RecordsFeed};
 use client_dial::PairedHub;
 use client_endpoint::{Pairing, Route};
-use client_ui::{CouldntStart, HubStart, NeedsUpdating, couldnt_start, needs_updating};
+use client_ui::{CouldntStart, HubStart, HubUpdate, NeedsUpdating, couldnt_start, needs_updating};
 use gpui_kit::{Context, Entity, Subscription, Task};
 use protocol::client::chat_lists::WorkspaceRow;
 use protocol::model::WorkspaceStatus;
@@ -31,9 +31,7 @@ pub(crate) fn over_the_network(runtime: Handle, vault: Arc<dyn Vault>) -> Connec
 pub(crate) enum LinkState {
     Connecting,
     /// The hub is there, and can't be used until it has finished updating.
-    Updating {
-        percent: u8,
-    },
+    Updating(HubUpdate),
     Ready,
     Unreachable(String),
     HubOlder(String),
@@ -44,10 +42,10 @@ pub(crate) enum LinkState {
 }
 
 impl LinkState {
-    /// How far the hub's update has got, as a percentage, while the phone waits for it.
-    pub(crate) fn updated(&self) -> Option<u8> {
+    /// The hub's update, while the phone waits for it.
+    pub(crate) fn update(&self) -> Option<HubUpdate> {
         match self {
-            Self::Updating { percent } => Some(*percent),
+            Self::Updating(update) => Some(*update),
             Self::Connecting | Self::Ready | Self::Unreachable(_) | Self::HubOlder(_) | Self::Refused(_) => None,
         }
     }
@@ -209,8 +207,7 @@ impl HubLink {
         }
         self.state = match state {
             client_core::link::LinkState::Connecting(_) | client_core::link::LinkState::CatchingUp => {
-                let updated = self.hub_start.read(cx).updated();
-                updated.map_or(LinkState::Connecting, |percent| LinkState::Updating { percent })
+                self.hub_start.read(cx).update().map_or(LinkState::Connecting, LinkState::Updating)
             }
             client_core::link::LinkState::Ready => LinkState::Ready,
             client_core::link::LinkState::Waiting(Failure::HubOlder(why)) => LinkState::HubOlder(why),

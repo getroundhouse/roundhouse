@@ -12,7 +12,11 @@ fn updating() -> Part {
                 scene("studio-restarting").id("quiet"),
             ]),
             part("Studio is back and still updating").width(1320).of([
-                says("Some updates change how a hub stores its data, which can take minutes. In place of Reconnecting, show how far Studio has got, with the lights an app download has. Say Updating here even if the hub never confirmed the update."),
+                says("Some updates change how a hub stores its data, which can take minutes. Say Updating here even if the hub never confirmed the update. In place of Reconnecting, show Studio’s release until some of the update is done."),
+                scene("studio-restarted-at-first").id("no-progress"),
+            ]),
+            part("Studio knows how far it has got").width(1320).of([
+                says("Add the percentage, with the lights an app download has."),
                 scene("studio-restarted").id("progress"),
             ]),
             part("The cause is unknown").width(1320).of([
@@ -25,9 +29,10 @@ fn updating() -> Part {
 
 fn on_a_phone() -> Part {
     section("On an iPhone").id("phone").of([
-        says("Say Updating and the percentage under the hub’s name. Keep the workspaces if they’re already open. Otherwise the fan takes the empty space."),
+        says("Say Updating under the hub’s name, with the percentage once some of the update is done. Keep the workspaces if they’re already open. Otherwise the fan takes the empty space."),
         across().gap(Space::XXLarge).align(Align::Start).of([
-            part("Opening the app").of([scene("phone/hub-updating").id("phone-opening")]),
+            part("Opening the app").of([scene("phone/hub-updating-at-first").id("phone-at-first")]),
+            part("Once some is done").of([scene("phone/hub-updating").id("phone-opening")]),
             part("Already open").of([scene("phone/hub-updating-open").id("phone-open")]),
         ]),
     ])
@@ -56,7 +61,7 @@ fn recovery() -> Part {
         says("Wait one second before showing the ring for an unexpected disconnect. Show it immediately for a confirmed update. Count from the original loss through retries and sidebar changes."),
         part("The hub is back and still updating")
             .width(1320)
-            .of([says("Say how far it has got in the tooltip and the hub menu."), scene("hub-updating-hidden").id("progress-hidden")]),
+            .of([says("Say how far it has got, once it knows, in the tooltip and the hub menu."), scene("hub-updating-hidden").id("progress-hidden")]),
         says("A hub that says its update is still going isn’t unreachable, however long that takes. Count again from when it stops answering."),
         says("At 30 seconds, if the hub is still unreachable, show Offline in amber. If records are arriving, let them finish. Warn if the connection drops again before the workspace catches up. Keep the warning until the records are current."),
         says("Keep retrying automatically. Try again now skips the wait. Show Stopped immediately for a stopped local hub. Offer Start the hub when the app can start it. Otherwise keep the instructions for starting the service."),
@@ -141,10 +146,16 @@ pub fn hub_updates() -> Board {
                     scene("hub-loading").id("fan-loading"),
                 ]),
             ]),
-            part("While the hub updates its data").width(1320).of([
-                says("Say “Updating hub” and a percentage once the update has taken a second, so a quick one never flashes by. The fan goes from fully lit to lit from left to right as far as the update has got."),
-                says("One percentage covers the whole update and never goes back. If a step can’t say how far it is, the percentage holds still and the ring keeps turning."),
-                scene("hub-updating").id("fan-updating"),
+            across().gap(Space::XXLarge).align(Align::Start).of([
+                part("While the hub updates its data").width(1320).of([
+                    says("Say “Updating hub” once the update has taken a second, so a quick one never flashes by. Keep the fan fully lit and leave out the percentage until some of the update is done, since a step can take minutes and not be able to say how far it is."),
+                    scene("hub-updating-at-first").id("fan-updating-at-first"),
+                ]),
+                part("Once some of the update is done").width(1320).of([
+                    says("Add the percentage, and light the fan from left to right as far as the update has got. One percentage covers the whole update and never goes back. If a later step can’t say how far it is, the percentage holds still and the ring keeps turning."),
+                    says("If the whole update is a single step that can’t say, open the app without ever showing a percentage."),
+                    scene("hub-updating").id("fan-updating"),
+                ]),
             ]),
             across().gap(Space::XXLarge).align(Align::Start).of([
                 part("When the app only knows it’s connecting")

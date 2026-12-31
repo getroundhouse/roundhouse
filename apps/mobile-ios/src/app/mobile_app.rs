@@ -297,7 +297,7 @@ impl MobileApp {
 
     #[cfg(feature = "testing")]
     pub fn shows_hub_updating(&self, cx: &App) -> bool {
-        self.link().is_some_and(|link| matches!(link.read(cx).state(), hub_link::LinkState::Updating { .. }))
+        self.link().is_some_and(|link| matches!(link.read(cx).state(), hub_link::LinkState::Updating(_)))
     }
 
     #[cfg(any(test, feature = "testing"))]

@@ -71,7 +71,7 @@ pub use composer_tray::{
     steps_tray,
 };
 pub use couldnt_start::{CouldntStart, couldnt_start};
-pub use hub_start::{HubStart, WaitingForHub, waiting_for_hub};
+pub use hub_start::{HubStart, HubUpdate, WaitingForHub, waiting_for_hub};
 pub use live_chips::{Destination, LinkedProposal, LiveChip};
 pub use message_editor::{MessageEditor, MessageOptions};
 pub use model_lookup::FollowedModels;

@@ -48,6 +48,8 @@ fn write(text: &str) {
 
 fn words(step: &Startup) -> Option<String> {
     match step {
+        // Some steps can take minutes and can't say how far they've got.
+        Startup::UpdatingDatabase { percent: 0 } => Some("Updating hub…".to_owned()),
         Startup::UpdatingDatabase { percent } => Some(format!("Updating hub… {percent}%")),
         Startup::Starting | Startup::Ready | Startup::Failed(_) | Startup::Unknown => None,
     }
@@ -59,6 +61,7 @@ mod tests {
 
     #[test]
     fn only_an_update_says_anything_while_a_command_waits() {
+        assert_eq!(words(&Startup::UpdatingDatabase { percent: 0 }).as_deref(), Some("Updating hub…"));
         assert_eq!(words(&Startup::UpdatingDatabase { percent: 43 }).as_deref(), Some("Updating hub… 43%"));
         assert_eq!(words(&Startup::Starting), None);
         assert_eq!(words(&Startup::Ready), None);

@@ -50,10 +50,12 @@ impl AppView {
     }
 
     fn waiting_for_hub(&self, cx: &Context<Self>) -> AnyElement {
-        let updated = self.progress.hub_updated(cx);
-        let heading = match updated {
-            Some(percent) => format!("Updating hub · {percent}%").into(),
-            None => SharedString::from(self.progress.stage.heading()),
+        let update = self.progress.hub_update(cx);
+        let updated = update.and_then(|update| update.percent);
+        let heading = match (update, updated) {
+            (_, Some(percent)) => format!("Updating hub · {percent}%").into(),
+            (Some(_), None) => "Updating hub".into(),
+            (None, None) => SharedString::from(self.progress.stage.heading()),
         };
         client_ui::waiting_for_hub(heading)
             .updated(updated)

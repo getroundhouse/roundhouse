@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use client_ui::HubUpdate;
 use gpui_kit::assets::IconName;
 use gpui_kit::{
     AnyElement, App, BackGesturePhase, Context, ElementId, InteractiveElement, IntoElement, ParentElement as _,
@@ -80,7 +81,8 @@ pub(crate) fn icon_button(id: impl Into<ElementId>, icon: IconName, label: &'sta
 pub(crate) fn connection(state: &LinkState) -> SharedString {
     match state {
         LinkState::Connecting => "Connecting…".into(),
-        LinkState::Updating { percent } => format!("Updating · {percent}%").into(),
+        LinkState::Updating(HubUpdate { percent: Some(percent) }) => format!("Updating · {percent}%").into(),
+        LinkState::Updating(HubUpdate { percent: None }) => "Updating…".into(),
         LinkState::Ready => "Connected".into(),
         LinkState::Unreachable(_) => "Can't reach it. Trying again".into(),
         LinkState::HubOlder(_) => "Can't connect. Trying again".into(),

@@ -20,6 +20,14 @@ const SHOW_UPDATE_AFTER: Duration = Duration::from_secs(1);
 pub struct HubStart {
     heard: Option<Startup>,
     update: Update,
+    percent: Option<u8>,
+}
+
+/// An update a hub has to finish before it can be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HubUpdate {
+    /// How much of it is done, once some of it is. A step can take minutes and not be able to say.
+    pub percent: Option<u8>,
 }
 
 #[derive(Default)]
@@ -65,6 +73,14 @@ impl HubStart {
             });
             self.update = Update::Quiet { _shows: shows };
         }
+        self.percent = match step {
+            Startup::UpdatingDatabase { percent: percent @ 1..=99 } => Some(percent),
+            // An update that's done in one step never had a number, and the app is about to open.
+            Startup::UpdatingDatabase { percent: 100.. } | Startup::Ready => self.percent.map(|_| 100),
+            Startup::Starting | Startup::UpdatingDatabase { .. } | Startup::Failed(_) | Startup::Unknown => {
+                self.percent
+            }
+        };
         self.heard = Some(step);
         cx.notify();
     }
@@ -85,19 +101,16 @@ impl HubStart {
         }
     }
 
-    /// How far the hub's update has got, as a percentage, once it has taken long enough to say so.
-    pub fn updated(&self) -> Option<u8> {
-        match (&self.update, &self.heard) {
-            (Update::Shown, Some(Startup::UpdatingDatabase { percent })) => Some(*percent),
-            (Update::Shown, Some(Startup::Ready)) => Some(100),
-            _ => None,
-        }
+    /// The hub's update, once it has taken long enough to say so.
+    pub fn update(&self) -> Option<HubUpdate> {
+        let updates = matches!(self.heard, Some(Startup::UpdatingDatabase { .. } | Startup::Ready));
+        (updates && matches!(self.update, Update::Shown)).then_some(HubUpdate { percent: self.percent })
     }
 
     #[cfg(any(test, feature = "testing"))]
     pub fn show_update(&mut self, percent: u8, cx: &mut Context<Self>) {
-        *self = Self { heard: Some(Startup::UpdatingDatabase { percent }), update: Update::Shown };
-        cx.notify();
+        self.update = Update::Shown;
+        self.hears(Startup::UpdatingDatabase { percent }, cx);
     }
 }
 
@@ -114,7 +127,7 @@ pub fn waiting_for_hub(heading: impl Into<SharedString>) -> WaitingForHub {
 }
 
 impl WaitingForHub {
-    /// How far the hub's update has got, as [`HubStart::updated`] has it.
+    /// How far the hub's update has got, where that's known, as [`HubUpdate`] has it.
     #[must_use]
     pub fn updated(self, percent: Option<u8>) -> Self {
         Self { updated: percent, ..self }
@@ -155,10 +168,14 @@ mod tests {
     use gpui_kit::{AppContext as _, Entity, TestAppContext};
     use protocol::client::startup::{Startup, StartupFailure};
 
-    use super::{HubStart, SHOW_UPDATE_AFTER};
+    use super::{HubStart, HubUpdate, SHOW_UPDATE_AFTER};
 
-    fn updated(start: &Entity<HubStart>, cx: &TestAppContext) -> Option<u8> {
-        cx.read_entity(start, |start, _| start.updated())
+    fn update(start: &Entity<HubStart>, cx: &TestAppContext) -> Option<HubUpdate> {
+        cx.read_entity(start, |start, _| start.update())
+    }
+
+    fn at(percent: impl Into<Option<u8>>) -> HubUpdate {
+        HubUpdate { percent: percent.into() }
     }
 
     #[gpui_kit::test]
@@ -166,18 +183,32 @@ mod tests {
         let (start, hears) = cx.update(HubStart::heard_by);
         hears.hear(&Startup::UpdatingDatabase { percent: 0 });
         cx.run_until_parked();
-        assert_eq!(updated(&start, cx), None);
+        assert_eq!(update(&start, cx), None);
         assert!(cx.read_entity(&start, |start, _| start.is_going()));
 
         cx.executor().advance_clock(SHOW_UPDATE_AFTER);
         cx.run_until_parked();
-        assert_eq!(updated(&start, cx), Some(0));
+        assert_eq!(update(&start, cx), Some(at(None)), "none of it is done");
         hears.hear(&Startup::UpdatingDatabase { percent: 43 });
         cx.run_until_parked();
-        assert_eq!(updated(&start, cx), Some(43));
+        assert_eq!(update(&start, cx), Some(at(43)));
         hears.hear(&Startup::Ready);
         cx.run_until_parked();
-        assert_eq!(updated(&start, cx), Some(100), "it holds until the app opens");
+        assert_eq!(update(&start, cx), Some(at(100)), "it holds until the app opens");
+    }
+
+    #[gpui_kit::test]
+    fn an_update_that_s_done_in_one_step_never_shows_a_number(cx: &mut TestAppContext) {
+        let (start, hears) = cx.update(HubStart::heard_by);
+        hears.hear(&Startup::UpdatingDatabase { percent: 0 });
+        cx.run_until_parked();
+        cx.executor().advance_clock(SHOW_UPDATE_AFTER);
+
+        for step in [Startup::UpdatingDatabase { percent: 100 }, Startup::Ready] {
+            hears.hear(&step);
+            cx.run_until_parked();
+            assert_eq!(update(&start, cx), Some(at(None)), "{step:?}");
+        }
     }
 
     #[gpui_kit::test]
@@ -189,7 +220,7 @@ mod tests {
 
         cx.executor().advance_clock(SHOW_UPDATE_AFTER);
         cx.run_until_parked();
-        assert_eq!(updated(&start, cx), None);
+        assert_eq!(update(&start, cx), None);
         assert!(cx.read_entity(&start, |start, _| start.is_going()));
     }
 
@@ -202,7 +233,7 @@ mod tests {
         cx.executor().advance_clock(SHOW_UPDATE_AFTER);
         hears.hear(&Startup::Starting);
         cx.run_until_parked();
-        assert_eq!(updated(&start, cx), None);
+        assert_eq!(update(&start, cx), None);
 
         hears.hear(&Startup::Failed(StartupFailure::DiskFull));
         cx.run_until_parked();

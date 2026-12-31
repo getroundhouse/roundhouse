@@ -9,7 +9,8 @@ use rrpc::Result;
 pub enum Startup {
     #[n(1)]
     Starting,
-    /// The hub is changing its database to suit this version, which can take minutes. The percentage never falls.
+    /// The hub is changing its database to suit this version, which can take minutes. The percentage never falls. It's
+    /// 0 until a step finishes or can say how far it has got.
     #[n(2)]
     UpdatingDatabase {
         #[n(1)]

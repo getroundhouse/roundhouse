@@ -1,5 +1,6 @@
 use client_core::records::Snapshot;
 use client_core::workspace_order::Sort;
+use client_ui::HubUpdate;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -23,9 +24,9 @@ impl MobileApp {
     pub(super) fn workspaces_screen(&self, followed: &Followed, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let link = followed.link.read(cx);
         let name = link.paired().hub_name.clone();
-        let updated = link.state().updated();
+        let update = link.state().update();
         let snapshot = link.snapshot();
-        let failure = snapshot.as_ref().and_then(Snapshot::directory_error).filter(|_| updated.is_none());
+        let failure = snapshot.as_ref().and_then(Snapshot::directory_error).filter(|_| update.is_none());
         let records = snapshot.filter(Snapshot::workspaces_loaded);
         let ready = link.is_ready();
         let settings = chrome::icon_button("settings", IconName::Settings, "Settings")
@@ -63,7 +64,7 @@ impl MobileApp {
         let none =
             !records.as_ref().is_some_and(|records| records.workspaces().iter().any(|workspace| listed(workspace)));
         let body = match records {
-            _ if none && updated.is_some() => updating(updated),
+            _ if none && let Some(update) = update => updating(update),
             Some(records) if self.open.searching => self.results(&records, followed, ready, window, cx),
             None if ready => chrome::empty("Loading workspaces", ""),
             None => chrome::empty(format!("Connecting to {name}"), "The workspaces show once it's connected."),
@@ -191,9 +192,9 @@ impl MobileApp {
     }
 }
 
-fn updating(percent: Option<u8>) -> AnyElement {
+fn updating(update: HubUpdate) -> AnyElement {
     client_ui::waiting_for_hub("Updating hub")
-        .updated(percent)
+        .updated(update.percent)
         .says(Some("The workspaces show once it’s done."))
         .into_any_element()
 }

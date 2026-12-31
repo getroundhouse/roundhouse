@@ -21,6 +21,7 @@ const fn window(name: &'static str, hub: Option<fn() -> TestHub>, steps: &'stati
 
 pub(super) const SCREENS: &[Screen] = &[
     window("hub-starting", None, &[Step::Connecting(ConnectionStage::Starting, Some("1.0.1"))]),
+    window("hub-updating-at-first", None, &[Step::HubUpdated(0, Some("1.0.1"))]),
     window("hub-updating", None, &[Step::HubUpdated(43, Some("1.0.1"))]),
     window(
         "hub-updating-hidden",
@@ -41,6 +42,11 @@ pub(super) const SCREENS: &[Screen] = &[
     window("studio-updating", Some(updating), &[CHAT, STUDIO, Step::WaitFor("update-card")]),
     window("studio-restarting", Some(updating), &[CHAT, STUDIO, Step::WaitFor("update-card"), RECONNECT]),
     window("studio-restarting-hidden", Some(updating), &[CHAT, STUDIO, Step::WaitFor("update-card"), HIDE, RECONNECT]),
+    window(
+        "studio-restarted-at-first",
+        Some(updating),
+        &[CHAT, STUDIO, Step::WaitFor("update-card"), Step::HubUpdated(0, None)],
+    ),
     window("studio-restarted", Some(updating), &[CHAT, STUDIO, Step::WaitFor("update-card"), UPDATED]),
     window("studio-reconnecting", Some(conversation), &[CHAT, STUDIO, RECONNECT]),
     window("studio-reconnecting-hidden", Some(conversation), &[CHAT, STUDIO, HIDE, RECONNECT]),

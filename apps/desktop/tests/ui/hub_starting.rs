@@ -52,12 +52,12 @@ fn opening_the_app_shows_how_far_the_hub_has_got_for_as_long_as_it_takes(cx: &mu
     let (_dir, source) = direct_source(&hub);
     let mut ui = Ui::open_window(cx, source.with_direct(connect), None);
     let shows = |ui: &mut Ui<'_>, stage: &str| ui.shows_label("connection-stage", stage);
-    does.send(updated(3)).unwrap();
+    does.send(updated(0)).unwrap();
     ui.wait("the app to hear the update", |ui| ui.cx.read_entity(&ui.view, AppView::hears_hub_start));
     assert!(shows(&mut ui, "Connecting"), "a quick update never shows");
 
     ui.cx.executor().advance_clock(Duration::from_secs(1));
-    assert!(shows(&mut ui, "Updating hub · 3%"));
+    assert!(shows(&mut ui, "Updating hub"), "it doesn't say how far until some of it is done");
     does.send(updated(43)).unwrap();
     ui.wait("the update to get further", |ui| shows(ui, "Updating hub · 43%"));
     wait_a_while(&mut ui, 90);
@@ -83,15 +83,18 @@ fn an_open_workspace_stays_while_a_hub_that_was_offline_comes_back_updating(cx: 
     assert!(ui.label("hub-switcher").unwrap().ends_with(", Offline"));
     assert!(!ui.has("update-card"));
 
-    does.send(updated(43)).unwrap();
+    does.send(updated(0)).unwrap();
     ui.wait("the hub to be back", |ui| ui.label("hub-switcher").unwrap().ends_with(", Reconnecting"));
     wait_a_while(&mut ui, 90);
     assert!(ui.label("hub-switcher").unwrap().ends_with(", Updating"));
-    assert!(ui.has("update-card") && ui.has("hub-updated"));
+    assert!(ui.has("update-card") && !ui.has("hub-updated"), "none of it is done");
     assert!(ui.has(look::Region::Composer.id()));
     ui.click("toggle-sidebar");
-    assert!(ui.label("compact-hub").unwrap().ends_with(" · Updating, 43%"));
+    assert!(ui.label("compact-hub").unwrap().ends_with(" · Updating"));
+    does.send(updated(43)).unwrap();
+    ui.wait("the update to get further", |ui| ui.label("compact-hub").unwrap().ends_with(" · Updating, 43%"));
     ui.click("toggle-sidebar");
+    assert!(ui.has("hub-updated"));
     does.send(Step::Serves).unwrap();
 
     ui.wait("the hub to serve it", |ui| ui.view().is_connected() && !ui.has("update-card"));

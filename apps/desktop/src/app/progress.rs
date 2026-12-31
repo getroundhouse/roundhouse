@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use client_core::link::LinkState;
-use client_ui::HubStart;
+use client_ui::{HubStart, HubUpdate};
 use gpui_kit::{App, Context, Entity, Global, SharedString, Subscription, Task};
 
 use super::{AppView, ConnectionFailure, HubSource, Linking, Updating};
@@ -99,9 +99,9 @@ impl Progress {
         matches!(self.delay, Delay::Elapsed)
     }
 
-    /// How far the hub's update has got, as a percentage, while the app waits for it.
-    pub(super) fn hub_updated(&self, cx: &App) -> Option<u8> {
-        self.hub_start.read(cx).updated()
+    /// The hub's update, while the app waits for it.
+    pub(super) fn hub_update(&self, cx: &App) -> Option<HubUpdate> {
+        self.hub_start.read(cx).update()
     }
 
     /// Whether the hub has been reached and is still starting, however long that takes.
@@ -178,7 +178,7 @@ impl AppView {
         if self.following.is_some() && !matches!(self.link.state(), LinkState::Connecting(_)) {
             return self.progress.forget_hub_start(cx);
         }
-        self.progress.updating |= self.progress.hub_updated(cx).is_some();
+        self.progress.updating |= self.progress.hub_update(cx).is_some();
         if self.progress.hears_hub_start(cx) && !matches!(self.linking, Linking::Connecting) {
             if self.progress.late() {
                 self.progress.wait(true, cx);
@@ -195,7 +195,7 @@ impl AppView {
     }
 
     fn with_progress(&self, status: &'static str, cx: &App) -> SharedString {
-        match self.progress.hub_updated(cx) {
+        match self.progress.hub_update(cx).and_then(|update| update.percent) {
             Some(percent) if self.reconnecting_after_update() => format!("{status}, {percent}%").into(),
             Some(_) | None => status.into(),
         }
@@ -255,7 +255,7 @@ impl AppView {
         self.progress.hears_hub_start(cx)
     }
 
-    /// Holds a hub's update at `percent`, over whatever page is open.
+    /// Holds a hub's update at `percent`, or before it's known at 0, over whatever page is open.
     pub fn show_hub_updated(&mut self, percent: u8, installed: Option<&str>, cx: &mut Context<Self>) {
         self.show_connecting_stage(ConnectionStage::Connecting, installed, cx);
         self.progress.updating = true;

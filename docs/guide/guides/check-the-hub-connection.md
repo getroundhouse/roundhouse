@@ -2,7 +2,7 @@
 
 On desktop, the hub switcher says **Reconnecting** while Roundhouse tries to reach the hub again. With the sidebar closed, a ring appears beside the sidebar button. You can keep typing. Once the hub catches up, press Send when you’re ready.
 
-If the switcher says **Updating** and a percentage shows, the hub is changing how it stores your workspaces and chats to suit a new version. A hub that holds a lot can take minutes. The app opens or catches up by itself once it's done. With the sidebar closed, open the ring beside the sidebar button to see how far it has got.
+If the switcher still says **Updating** once the hub has restarted, the hub is changing how it stores your workspaces and chats to suit a new version. A hub that holds a lot can take minutes. The app opens or catches up by itself once it's done. With the sidebar closed, open the ring beside the sidebar button to see how far it has got, if it knows.
 
 If the switcher says **Offline**, Roundhouse keeps trying. Open the switcher or the amber icon beside the sidebar button and choose **Try again now** to skip the wait.
 

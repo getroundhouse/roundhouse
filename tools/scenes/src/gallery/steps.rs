@@ -140,7 +140,8 @@ pub enum Step {
     QuitFromMenuBar,
     Quit,
     Connecting(desktop::app::ConnectionStage, Option<&'static str>),
-    /// The hub says its update has got to this percentage, after an app update that installed this version.
+    /// The hub says its update has got to this percentage, which is 0 before it knows, after an app update that
+    /// installed this version.
     HubUpdated(u8, Option<&'static str>),
     HubDidntStart(fn() -> StartupFailure),
     Offline,
