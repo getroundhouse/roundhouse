@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 use desktop::computer_access;
+use gpui_kit::test::ElementSnapshot;
 use gpui_kit::{ElementId, ScrollDelta, TestAppContext, point, px};
 use process::testing::WholeEnvironment;
 use protocol::capability::approvals::Asks;
@@ -269,7 +270,7 @@ fn another_client_sees_the_reason_before_approving_the_command(cx: &mut TestAppC
     ui.wait("the chat", |ui| ui.transcript().is_some());
     ui.activate_chat(&receiver.active_chat());
     assert_eq!(asked(&mut ui), seq);
-    assert!(ui.labelled("To check it works").iter().any(|reason| reason.visible()));
+    assert!(ui.labelled("To check it works").iter().any(ElementSnapshot::visible));
     assert!(ui.labelled("Command details").is_empty());
     ui.click(button("run", seq));
     receiver.wait_for_the_turn();
