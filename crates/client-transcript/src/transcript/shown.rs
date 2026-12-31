@@ -1,11 +1,16 @@
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use client_core::{ListWatch, RecordsFeed, TranscriptBookmark, TranscriptReader};
 use gpui_kit::{App, Context, Task, WeakEntity};
+use protocol::client::background::BackgroundWork;
 use protocol::client::chats::ChatsClient;
 use protocol::client::reader::Document;
 use protocol::client::window::Window;
+use protocol::event::TaskKind;
+use protocol::model::TaskId;
 
 use super::Transcript;
 use super::drawing::row_of;
@@ -65,11 +70,65 @@ impl Transcript {
         self.model.borrow().follow_chips();
         self.outline.resume(feed.chips().view());
         let work = ListWatch::new(self.hub.client::<ChatsClient>().background(self.chat_id.clone()));
-        *background = Some(observe(reader, work, cx, |t, work, cx| {
-            t.background = work;
-            t.work_changed(cx);
+        // Replacing the list or dropping its subscription cancels any rows still waiting to appear.
+        let mut pending = None;
+        let mut deadlines = Rc::new(HashMap::new());
+        *background = Some(observe(reader, work, cx, move |t, work, cx| {
+            drop(pending.take());
+            deadlines = Rc::new(command_deadlines(&work, &deadlines, cx.background_executor().now()));
+            pending = t.show_background(work, deadlines.clone(), cx);
         }));
     }
+
+    fn show_background(
+        &mut self,
+        work: Arc<BackgroundWork>,
+        deadlines: Rc<HashMap<TaskId, Instant>>,
+        cx: &mut Context<Self>,
+    ) -> Option<Task<()>> {
+        let show = move |t: &mut Self, cx: &mut Context<Self>| {
+            let now = cx.background_executor().now();
+            let next = deadlines.values().copied().filter(|at| *at > now).min();
+            t.background = if next.is_some() {
+                let tasks = work
+                    .tasks
+                    .iter()
+                    .filter(|task| deadlines.get(&task.id).is_none_or(|at| *at <= now))
+                    .cloned()
+                    .collect();
+                Arc::new(BackgroundWork { tasks, follows: work.follows.clone() })
+            } else {
+                work.clone()
+            };
+            t.work_changed(cx);
+            next.map(|at| at - now)
+        };
+        let mut wait = show(self, cx)?;
+        Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(wait).await;
+                let Ok(Some(next)) = this.update(cx, &show) else { break };
+                wait = next;
+            }
+        }))
+    }
+}
+
+/// Overlapping commands can finish in quick succession. Keep them out of the count that groups follows.
+fn command_deadlines(
+    work: &BackgroundWork,
+    previous: &HashMap<TaskId, Instant>,
+    now: Instant,
+) -> HashMap<TaskId, Instant> {
+    const GRACE: Duration = Duration::from_millis(1500);
+    let mut deadlines = HashMap::new();
+    for task in &work.tasks {
+        let (TaskKind::Command, Some(command)) = (task.kind, task.inferred_command) else { continue };
+        let at = now + GRACE.saturating_sub(Duration::from_millis(command.elapsed_ms));
+        // A follow can change without a new report from the worker. Never postpone a line or hide it again.
+        deadlines.insert(task.id.clone(), previous.get(&task.id).copied().unwrap_or(at).min(at));
+    }
+    deadlines
 }
 
 pub(super) enum Reading {
@@ -87,7 +146,7 @@ fn observe<S: 'static>(
     reader: &Rc<TranscriptReader>,
     watch: ListWatch<S>,
     cx: &mut Context<Transcript>,
-    apply: impl Fn(&mut Transcript, Arc<S>, &mut Context<Transcript>) + 'static,
+    mut apply: impl FnMut(&mut Transcript, Arc<S>, &mut Context<Transcript>) + 'static,
 ) -> Task<()> {
     let source = Rc::downgrade(reader);
     cx.spawn(async move |this, cx| {

@@ -178,7 +178,7 @@ impl Reader<'_> {
         });
         if let Some(process) = process_id {
             let mut state = self.shared.state.lock();
-            state.work(self.scope.parent.as_ref()).terminals.insert(id.clone(), Terminal::Started(process));
+            state.work(self.scope.parent.as_ref()).terminals.insert(id.clone(), Terminal::started(Some(process)));
         }
         self.started(id, call, raw).await;
     }

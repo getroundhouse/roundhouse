@@ -83,3 +83,34 @@ fn a_background_tasks_line_is_one_line_however_many_its_command_is_on(cx: &mut T
         assert!(pair[0].bottom() <= pair[1].top(), "a line over the next: {pair:?}");
     }
 }
+
+#[gpui_kit::test]
+fn refreshing_the_list_neither_postpones_nor_hides_a_running_command(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    use protocol::event::InferredCommand;
+
+    let (hub, chat) = one_chat(Turn::Working, vec![]);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let build = AgentTask {
+        inferred_command: Some(InferredCommand { elapsed_ms: 500 }),
+        ..undescribed("build", "cargo build")
+    };
+    ui.cx.update(|cx| look::hold_still(test_hub::NOW_MS + 60_000, cx));
+    hub.set_tasks(&chat, vec![build.clone(), undescribed("server", "npm start")]);
+    ui.wait("the explicit command", |ui| ui.has(line("server")));
+    assert!(!ui.has(line("build")));
+
+    ui.cx.executor().advance_clock(Duration::from_millis(999));
+    ui.cx.update(|cx| look::hold_still(test_hub::NOW_MS - 60_000, cx));
+    hub.set_tasks(&chat, vec![build.clone()]);
+    ui.wait("the server to finish", |ui| !ui.has(line("server")));
+    assert!(!ui.has(line("build")));
+    ui.cx.executor().advance_clock(Duration::from_millis(1));
+    ui.frame();
+    assert!(ui.has(line("build")));
+
+    hub.set_tasks(&chat, vec![build, undescribed("tests", "cargo test")]);
+    ui.wait("the new command", |ui| ui.has(line("tests")));
+    assert!(ui.has(line("build")));
+}

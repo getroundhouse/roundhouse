@@ -224,3 +224,44 @@ fn a_group_can_show_a_workspace_start_beside_pull_requests(cx: &mut TestAppConte
     ui.click(preview);
     ui.wait("the new workspace", |ui| ui.transcript().is_some() && ui.active_chat() == chat);
 }
+
+#[gpui_kit::test]
+fn brief_commands_never_group_three_follows_and_a_build_appears_after_a_second_and_a_half(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    use protocol::event::{AgentTask, InferredCommand};
+    use test_hub::events::undescribed;
+
+    let hub = TestHub::new();
+    let project = hub.project("signals");
+    let workspace = hub.workspace(&project, "ledger");
+    let repo = hub.link_to_github(&project);
+    let chat = hub.chat(&workspace, Turn::Working, Vec::new());
+    for (follow, _, _) in follow_chats::several(&chat, &workspace, &repo, 3, None) {
+        hub.add_wait(&follow);
+    }
+    let command = |id, text, elapsed_ms| AgentTask {
+        inferred_command: Some(InferredCommand { elapsed_ms }),
+        ..undescribed(id, text)
+    };
+    let build = command("build", "cargo build", 500);
+    hub.set_tasks(&chat, vec![build, command("read", "cat README.md", 0), command("list", "ls", 0)]);
+    let mut ui = open_on_the_chat(cx, &hub, &chat);
+    let stop = "follow-stop/follow-1241";
+    let line = "background-task-build";
+    ui.wait("the three separate follows", |ui| ui.has(stop));
+
+    ui.cx.executor().advance_clock(Duration::from_millis(999));
+    ui.frame();
+    assert!(ui.has(stop) && !ui.has(line));
+    ui.cx.executor().advance_clock(Duration::from_millis(1));
+    ui.frame();
+    assert!(ui.has(stop) && ui.has(line));
+
+    hub.set_tasks(&chat, Vec::new());
+    ui.wait("the build to finish", |ui| !ui.has(line));
+    ui.cx.executor().advance_clock(Duration::from_millis(500));
+    ui.frame();
+    assert!(ui.has(stop) && !ui.has("several/tasks/follows"));
+    assert!(!ui.has("background-task-read") && !ui.has("background-task-list"));
+}

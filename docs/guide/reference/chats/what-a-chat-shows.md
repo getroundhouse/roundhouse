@@ -176,7 +176,7 @@ An agent can start a chat in any ready workspace on the same hub. Chats in the s
 
 ## Work in the background
 
-When Codex starts other work while a command is still running, the command appears at the bottom of the chat. For example, if Codex starts a build and then reads a file, you can see the build running while Codex works.
+When Codex moves on to other work, a command still running appears at the bottom of the chat once it’s run for 1.5 seconds. Shorter commands and their results still appear in the conversation.
 
 A turn can end with a command, a subagent, a call to an MCP server's tool or a monitor still running. The chat shows up to four items on separate lines, counting tasks, pull request follows and workspace starts together. A follow of a whole stack counts once. A call to an MCP server's tool says the server, by the name you gave it if it's one of Roundhouse's, and the tool, such as `GitHub (Northwind): Create issue`.
 
