@@ -5,10 +5,7 @@ use client_core::records::Snapshot;
 use client_core::transcript_log::TranscriptLog;
 use client_ui::LiveChip;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, ParentElement, Pixels, Styled, WeakEntity, Window,
-    div, px,
-};
+use gpui_kit::{AnyElement, App, ClickEvent, Context, Div, Entity, ParentElement, Styled, WeakEntity, Window, div, px};
 use look::{InRegion as _, LineText, Region, Space};
 use protocol::model::{ChatId, Seq};
 
@@ -117,8 +114,6 @@ impl Transcript {
         &mut self,
         chat: AnyElement,
         line_text: LineText,
-        id: ElementId,
-        room_under: Pixels,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -126,7 +121,7 @@ impl Transcript {
         let pane = div().region(Region::Transcript).size_full();
         let lines = self.complete_outline();
         if !lines.iter().any(Line::is_prompt) {
-            return around.child(pane.child(chat).children(self.list.jump_button(id, room_under, None, window, cx)));
+            return around.child(pane.child(chat));
         }
         let reading = self.list.reading();
         let at = being_read(&lines, reading);
@@ -156,26 +151,16 @@ impl Transcript {
             .child(rail);
         // Copy reaches past a prompt's corner into the ticks. Give it the pointer while reading.
         let (behind, above) = if touch || open { (None, Some(rail)) } else { (Some(rail), None) };
-        let pull = pos.pull.map(|progress| if pos.latest { 1.0 } else { progress });
-        let latest = self.list.jump_button(id, room_under, pull, window, cx);
-        let (resting, pulling) = if pull.is_some() { (None, latest) } else { (latest, None) };
         around
             .child(input::wheel(hover))
             .children(behind)
             // Keep laying out the transcript, but skip painting it (including its moving marks) once folded.
             .child(
-                pane.child(
-                    div()
-                        .size_full()
-                        .opacity(1.0 - amount)
-                        .when(amount >= 1.0, Styled::invisible)
-                        .child(chat)
-                        .children(resting),
-                ),
+                pane.child(div().size_full().opacity(1.0 - amount).when(amount >= 1.0, Styled::invisible).child(chat)),
             )
             .children(folded)
             .children(above)
-            .children(pulling)
+            .children(pos.pull.map(|pull| input::latest(pull, pos.latest, window, cx)))
     }
 }
 

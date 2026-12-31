@@ -46,7 +46,6 @@ fn the_wheel_over_the_list_scrolls_the_list_and_not_the_chat(cx: &mut TestAppCon
     assert_eq!(scrolled_to(&ui), chat, "and the chat under it stays where it was");
 }
 
-/// Each is delivered as a live chat event while the window watches.
 #[gpui_kit::test]
 fn the_wheel_on_the_open_ticks_moves_the_marks_past_the_pointer(cx: &mut TestAppContext) {
     let turns = (0..30).fold(Turns::default(), |turns, i| turns.turn(&[&format!("turn {i}")]));

@@ -84,10 +84,10 @@ impl Render for Transcript {
         };
         let id = ElementId::Name(self.list_id.clone().into());
         let in_view = move |visible| find::in_view(finding, visible);
-        let rows = self.list.render(id.clone(), rows, in_view);
+        let rows = self.list.render(id, rows, in_view, room_under, window, cx);
         let bar = self.find_bar(cx);
         let review = self.review_change(room_under, cx);
-        let chat = self.with_outline(rows, line_text, id, room_under, window, cx).children(bar).children(review);
+        let chat = self.with_outline(rows.into_any_element(), line_text, window, cx).children(bar).children(review);
         // The list and pinned controls both know their positions now. The element takes a single listener.
         let (list, model, goal) = (self.list.clone(), self.model.clone(), self.goal.clone());
         let this = cx.weak_entity();

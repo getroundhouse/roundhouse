@@ -2,10 +2,13 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{
-    AnyElement, Entity, Hitbox, HitboxBehavior, IntoElement, MouseButton, MouseDownEvent, MouseExitEvent,
-    MouseMoveEvent, MouseUpEvent, ScrollEvent, Styled, TouchDragEvent, TouchPhase, Window, canvas,
+    AnyElement, App, Entity, Hitbox, HitboxBehavior, IntoElement, MouseButton, MouseDownEvent, MouseExitEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, ScrollEvent, Styled, TouchDragEvent, TouchPhase, Window,
+    canvas, div, point,
 };
+use look::{IconSizing as _, Space};
 
 use super::hover::Hover;
 use super::{Jumps, Line};
@@ -121,4 +124,53 @@ fn mouse(hit: Hitbox, jumps: Jumps, lines: Rc<[Line]>, window: &mut Window) {
             cx.stop_propagation();
         }
     });
+}
+
+pub(super) fn latest(progress: f32, armed: bool, window: &Window, cx: &App) -> AnyElement {
+    let colors = look::colors(cx);
+    let ink = colors.current;
+    let icon = Icon::new(IconName::ChevronDown).sized(crate::rows::RULE_ICON, window).text_color(if armed {
+        ink
+    } else {
+        colors.text_muted
+    });
+    let ring = canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            if progress <= 0.0 {
+                return;
+            }
+            let mut path = PathBuilder::stroke(look::EDGE * 2.0);
+            let radius = bounds.size.width / 2.0 - look::EDGE;
+            for i in 0..=64u8 {
+                let angle = std::f32::consts::TAU * f32::from(i) * progress / 64.0;
+                let p = bounds.center() + point(radius * angle.sin(), -radius * angle.cos());
+                if i == 0 {
+                    path.move_to(p);
+                } else {
+                    path.line_to(p);
+                }
+            }
+            if let Ok(path) = path.build() {
+                window.paint_path(path, ink);
+            }
+        },
+    )
+    .absolute()
+    .size_full();
+    div()
+        .absolute()
+        .bottom(Space::Small)
+        .left(Space::Large)
+        .size(look::ControlSize::Regular.height(window))
+        .flex()
+        .justify_center()
+        .items_center()
+        .rounded_full()
+        .bg(colors.pane)
+        .border(look::EDGE)
+        .border_color(colors.control_edge)
+        .child(ring)
+        .child(icon)
+        .into_any_element()
 }

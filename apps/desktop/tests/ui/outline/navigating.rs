@@ -62,6 +62,7 @@ fn the_wheel_over_the_ticks_goes_on_scrolling_the_chat_rather_than_opening_the_l
     assert!(ui.has("outline-list"), "until the pointer moves over the ticks");
 }
 
+/// Each is delivered as a live chat event while the window watches.
 #[gpui_kit::test]
 fn a_prompt_or_a_compaction_recorded_while_the_chat_shows_joins_its_outline(cx: &mut TestAppContext) {
     let (hub, chat) = chat_world(Turns::default().turn(&["first"]).turn(&["second"]));

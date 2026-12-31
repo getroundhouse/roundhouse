@@ -117,7 +117,7 @@ fn opacity(state: &Hover, shown: &Range<usize>, count: usize, ix: usize, kind: T
     1.0 - (above * falloff(ix - shown.start)).max(below * falloff(shown.end - 1 - ix))
 }
 
-#[expect(clippy::disallowed_methods, reason = "fade each mark with the visible fraction of its own row")]
+#[expect(clippy::disallowed_methods, reason = "fade each mark in proportion to how much of its row is visible")]
 fn ink(state: &Hover, ix: usize, kind: Tick, touch: bool, cx: &App) -> Hsla {
     let colors = look::colors(cx);
     match kind {

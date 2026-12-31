@@ -16,7 +16,7 @@ use gpui_kit::{
     Pixels, Point, Role, Size, StatefulInteractiveElement as _, Styled as _, Window, div, point, px, size,
 };
 use look::motion::Scrolling;
-use look::{InRegion as _, Off as _, Region, Shaped as _, Sizing as _};
+use look::{InRegion as _, Off as _, Region, Sizing as _};
 use protocol::model::Seq;
 use state::{Place, State};
 
@@ -199,7 +199,9 @@ impl TranscriptList {
         self.state.borrow().is_scrolled_up()
     }
 
-    /// `in_view` is less than where it shows the rows where something lies over it, such as Find's bar.
+    /// `in_view` is less than where it shows the rows where something lies over it, such as Find's bar. `room_under` is
+    /// what's left between the list and what's under it, such as the composer, which the button back to the latest row
+    /// counts as part of the room it needs.
     pub(crate) fn render(
         &self,
         id: ElementId,
@@ -209,6 +211,9 @@ impl TranscriptList {
             impl Fn(Of) -> Option<usize> + 'static,
         >,
         in_view: impl Fn(Bounds<Pixels>) -> Bounds<Pixels> + 'static,
+        room_under: Pixels,
+        window: &mut Window,
+        cx: &mut App,
     ) -> AnyElement {
         let Rows { draw: mut row, want, row_of } = rows;
         let (rows, view) = (self.row_count(), self.view);
@@ -232,7 +237,7 @@ impl TranscriptList {
         let selecting = Scrolled::new((id.clone(), "selecting"), scrolling, &self.selection, element);
         let bounce = ScrollBounce::new((id.clone(), "bounce"), self, selecting).on_scroll(move |_, cx| cx.notify(view));
         let viewport = div()
-            .id((id, "viewport"))
+            .id((id.clone(), "viewport"))
             // Read out as a log, where what's added is news.
             .role(Role::Log)
             .size_full()
@@ -248,16 +253,16 @@ impl TranscriptList {
             // Before the rows, so a block in one knows which gesture the wheel is part of when it hears it.
             .child(hears_the_wheel())
             .child(viewport)
+            .children(self.jump_button(id, room_under, window, cx))
             .into_any_element()
     }
 
     /// It sits on the composer's left edge, which reaches a little past the column's, so it's over the edge of the chat
     /// and out of the way of a prompt at the column's right.
-    pub(crate) fn jump_button(
+    pub(super) fn jump_button(
         &self,
         id: ElementId,
         room_under: Pixels,
-        pull: Option<f32>,
         window: &mut Window,
         cx: &mut App,
     ) -> Option<gpui_kit::Div> {
@@ -269,15 +274,20 @@ impl TranscriptList {
             window,
             cx,
         );
-        let shown = if pull.is_some() { 1.0 } else { shown };
         if shown <= 0.0 {
             return None;
         }
         let colors = look::colors(cx);
         let edge = colors.control_edge;
-        // Custom keeps the lighter edge on hover. The pane fill and icon stay put while disabled during fade-out.
+        // Its edge is lighter than a line, so it reads as something to press over whatever is under it rather than as
+        // a divider. A custom button's edge is its colour whatever state it's in, so the edge stays as the pointer
+        // lights it, where a secondary button's edge would turn to a line's colour.
         let style = ButtonCustomVariant::new(cx).color(edge).hover(colors.raised_hover).active(colors.raised_pressed);
         let list = self.clone();
+        // A regular button's square, as a button over the chat is, so it's easy to hit there. The kit draws a custom
+        // button's colour faintly as its fill, so the pane's colour is set on the button itself, which hover and press
+        // still change. Its edge and icon are set there too, over the kit's style for a button that's off, so it looks
+        // the same as it fades out, off so it isn't pressed again.
         let button = Button::new((id, "jump-to-latest"))
             .custom(style)
             .sized_square(look::ControlSize::Regular, window)
@@ -287,27 +297,16 @@ impl TranscriptList {
             .border(look::EDGE)
             .border_color(edge)
             .bg(colors.pane)
-            .text_color(if pull == Some(1.0) { colors.current } else { colors.text })
+            .text_color(colors.text)
             .on_click(move |_, _, cx| {
                 list.scroll_to_latest(Scrolling::set_off(cx));
                 cx.notify(list.view);
             })
-            .off_while(!wanted || pull.is_some());
-        // Reveal the square edge from the bottom as the finger pulls past the last tick.
-        let border = pull.map(|progress| {
-            let side = look::ControlSize::Regular.height(window);
-            let edge = div()
-                .absolute()
-                .bottom_0()
-                .size(side)
-                .corners(look::Corner::Control)
-                .border(look::EDGE * 2.0)
-                .border_color(colors.current);
-            div().absolute().bottom_0().w_full().h(side * progress).overflow_hidden().child(edge)
-        });
-        // Block clicks on the rows underneath, but let the wheel through.
-        let button =
-            div().relative().block_mouse_except_scroll().region(Region::LatestButton).child(button).children(border);
+            .off_while(!wanted);
+        // In a box only as big as the button, which takes the pointer from what's under it, such as a tool call's line,
+        // which a narrow pane has under it, so a click doesn't open the call too, but lets the wheel through to the
+        // chat. The box is also the button's region, which a picture of it is cut to.
+        let button = div().block_mouse_except_scroll().region(Region::LatestButton).child(button);
         // Rising to where it rests, with what the list leaves under it counted in.
         let bottom = LATEST_BUTTON_ROOM.size() - room_under - LATEST_BUTTON_RISE * (1.0 - shown);
         Some(

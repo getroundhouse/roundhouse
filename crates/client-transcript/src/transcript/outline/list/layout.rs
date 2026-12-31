@@ -72,9 +72,15 @@ struct Row {
 }
 
 impl Pane {
-    fn measure(&self, index: usize, pos: Position, window: &mut Window, cx: &mut App) -> Row {
+    fn measure(&self, index: usize, pos: Position, y: Pixels, window: &mut Window, cx: &mut App) -> Row {
         let active = !pos.latest && index == pos.focus;
-        let mut element = self.rows.row(&self.lines[index], active, window, cx);
+        let row = self.rows.row(&self.lines[index], active, window, cx);
+        let mut element = if self.touch && index != pos.focus {
+            let edge = self.bounds.size.height / 2.0 - y.abs();
+            div().opacity((edge / px(100.0)).clamp(0.25, 1.0)).child(row).into_any_element()
+        } else {
+            row
+        };
         let size = element.layout_as_root(size(AvailableSpace::MaxContent, AvailableSpace::MinContent), window, cx);
         Row { index, size, element }
     }
@@ -94,7 +100,7 @@ impl Pane {
             self.bound(pos, &mut visible, window, cx);
         }
         let hits = self.hits(&mut visible);
-        let fades = Fades::at(self.bounds, &visible, pos.count);
+        let fades = if self.touch { Fades::default() } else { Fades::at(self.bounds, &visible, pos.count) };
         let before = (!pos.latest).then_some(pos.focus);
         hover.update(cx, |h, cx| {
             let limit = Space::XLarge.size().min(self.bounds.size.height / 2.0).max(px(1.0));
@@ -117,7 +123,7 @@ impl Pane {
         for (mut row, y) in visible {
             // Selection changes only the colours. Redraw just those two rows in this frame.
             if !pos.latest && before != Some(pos.focus) && (Some(row.index) == before || row.index == pos.focus) {
-                row = self.measure(row.index, pos, window, cx);
+                row = self.measure(row.index, pos, pos.y, window, cx);
             }
             row.element.prepaint_at(point(self.right - row.size.width, y), window, cx);
             elements.push(row.element);
@@ -154,8 +160,8 @@ impl Pane {
 
     fn visible(&self, pos: Position, window: &mut Window, cx: &mut App) -> Vec<(Row, Pixels)> {
         let half = self.bounds.size.height / 2.0;
-        let mut measure = |i| self.measure(i, pos, window, cx);
-        let anchor = measure(pos.anchor);
+        let mut measure = |i, y| self.measure(i, pos, y, window, cx);
+        let anchor = measure(pos.anchor, pos.y);
         let room = (half - anchor.size.height / 2.0 - Space::Small.size()).max(px(0.0));
         let y = if self.touch { pos.y } else { pos.y.clamp(-room, room) };
         let anchor_top = y - anchor.size.height / 2.0;
@@ -167,7 +173,7 @@ impl Pane {
             if top < -half {
                 break;
             }
-            let row = measure(i);
+            let row = measure(i, top);
             top -= row.size.height;
             visible.push((row, top));
         }
@@ -178,7 +184,7 @@ impl Pane {
             if bottom > half {
                 break;
             }
-            let row = measure(i);
+            let row = measure(i, bottom);
             let y = bottom;
             bottom += row.size.height;
             visible.push((row, y));
@@ -216,13 +222,13 @@ impl Pane {
                 if down { pos.anchor.saturating_add(skip).min(pos.count - 1) } else { pos.anchor.saturating_sub(skip) };
             pos.y = px(0.0);
         }
-        let mut height = self.measure(pos.anchor, *pos, window, cx).size.height;
+        let mut height = self.measure(pos.anchor, *pos, pos.y, window, cx).size.height;
         while pos.y * dir < -height / 2.0 {
             let next = if down { pos.anchor + 1 } else { pos.anchor.saturating_sub(1) };
             if next == pos.anchor || next == pos.count {
                 break;
             }
-            let other = self.measure(next, *pos, window, cx).size.height;
+            let other = self.measure(next, *pos, pos.y, window, cx).size.height;
             pos.y += ((height + other) / 2.0 + Space::Small.size()) * dir;
             pos.anchor = next;
             height = other;

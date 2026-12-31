@@ -63,13 +63,11 @@ fn dragging_previews_until_lift_and_pulling_past_the_ticks_goes_to_the_last_repl
     assert!(!phone.has("outline-list"));
     let chosen = scrolled(&phone);
     assert!(chosen < end);
-    let latest = phone.bounds("latest-button");
     let past = point(start.x, ticks.bottom() + px(50.0));
     phone.touch(Started, start);
     phone.touch(Moved, past);
     settle(&mut phone);
     assert_eq!(scrolled(&phone), chosen);
-    assert_eq!(phone.bounds("latest-button"), latest, "the gesture uses the same button in the same place");
     assert!(clicks.borrow().contains(&OutlineClick::Tick));
     assert_eq!(clicks.borrow().last(), Some(&OutlineClick::Latest));
     phone.touch(Cancelled, past);
@@ -80,14 +78,6 @@ fn dragging_previews_until_lift_and_pulling_past_the_ticks_goes_to_the_last_repl
     phone.touch(Ended, past);
     settle(&mut phone);
     assert_eq!(scrolled(&phone), end);
-    assert!(!phone.has("latest-button"));
-    phone.touch(Started, start);
-    phone.touch(Moved, past);
-    settle(&mut phone);
-    assert_eq!(phone.bounds("latest-button"), latest, "pulling shows the button even at the end");
-    phone.touch(Cancelled, past);
-    settle(&mut phone);
-    assert!(!phone.has("latest-button"));
 }
 
 #[gpui_kit::test]
