@@ -15,6 +15,16 @@ use super::{
 /// Long enough for a fetch over a slow connection, and short enough that a hung remote doesn't stall making a worktree.
 pub(super) const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// A managed clone may have no local copy of the default branch, or one left behind after a fetch.
+/// Use the remote for its short name so both the new branch and its diff start from the fetched branch.
+pub(crate) async fn managed_base(given: &Environment, repo: &Path, name: String) -> Result<String, ApiError> {
+    if name.starts_with("refs/") || name.starts_with("origin/") {
+        return Ok(name);
+    }
+    let default = default_base(given, repo).await?;
+    Ok(if default.strip_prefix("origin/") == Some(&name) { default } else { name })
+}
+
 pub async fn prepare_workspace(
     given: &Environment,
     place: Place<'_>,
@@ -222,6 +232,7 @@ pub(super) async fn default_base(given: &Environment, repo: &Path) -> Result<Str
 /// for reading, since a fetch reads every worktree, before its time limit starts.
 async fn fetch_if_remote(worktrees: &Worktrees, base: &str, warnings: &mut Vec<String>) -> Result<(), ApiError> {
     let Some(remote_branch) = base.strip_prefix("origin/") else { return Ok(()) };
+    reject_option_like(remote_branch, "a remote branch")?;
     let reading = worktrees.reading().await?;
     match tokio::time::timeout(FETCH_TIMEOUT, reading.fetch(&["--quiet", "origin", remote_branch])).await {
         Ok(Ok(output)) if output.status.success() => {}

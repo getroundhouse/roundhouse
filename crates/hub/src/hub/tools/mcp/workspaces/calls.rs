@@ -31,7 +31,7 @@ pub(in crate::hub::tools::mcp) fn definition() -> Value {
     fields["project"] = schema::link("project");
     fields["project"]["description"] =
         json!("Use a project link from list_projects. Defaults to this workspace’s project.");
-    fields["base"] = json!({"type":"string", "description":"The branch or commit to start from, if not the repository's default branch."});
+    fields["base"] = json!({"type":"string", "description":"Omit to start from the repository's default branch. Otherwise give a branch or commit. Use origin/main for the remote branch or refs/heads/main for the local one."});
     fields["provider"] = json!({"type":"string", "description":"Where the workspace runs, such as local for the hub's own computer, if not the project's provider. An unknown name is refused with the ones the project can use."});
     let input = brief::input(fields);
     json!({

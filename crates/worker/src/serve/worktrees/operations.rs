@@ -36,6 +36,10 @@ pub(in super::super) async fn prepare(
     // One asked for again waits for the first, which can go on after its hub has lost the connection.
     let _alone = state.moves.alone(&place.path()).await;
     let repo = state.clones.made_for(&given, &source).await?;
+    let base_ref = match base_ref {
+        Some(name) if source.checkout().is_none() => Some(git::managed_base(&given, &repo, name).await?),
+        other => other,
+    };
     git::prepare_workspace(&given, place, &repo, &branch, base_ref.as_deref()).await
 }
 
