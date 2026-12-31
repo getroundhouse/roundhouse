@@ -234,7 +234,7 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     };
     hub.add_wait(&follow);
     let mut ui = Ui::open_on(cx, &hub);
-    ui.wait("the workspace", |ui| ui.pane().is_some() && ui.active_chat() == showing);
+    ui.wait("the selected chat", |ui| ui.transcript().is_some() && ui.active_chat() == showing);
     let close = |chat: &ChatId| SharedString::from(format!("close-chat-{chat}"));
     ui.hover(SharedString::from(format!("chat-{showing}")));
     assert!(ui.visible(close(&showing)), "the pointer is over the new tab");
