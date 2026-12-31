@@ -5,6 +5,7 @@ use protocol::capability::calls::Call;
 use protocol::model::{ApprovalId, MessageId, Seq, SubagentId, ToolUseId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::time::Instant;
 
 use super::notices::TurnError;
 use crate::registry::Launch;
@@ -33,7 +34,7 @@ pub(super) struct Work {
     pub(super) calls: HashMap<ToolUseId, Call>,
     pub(super) searches: HashMap<ToolUseId, String>,
     /// Commands shown in the chat, including those left by earlier turns.
-    pub(super) background: HashMap<ToolUseId, String>,
+    pub(super) background: HashMap<ToolUseId, BackgroundCommand>,
 }
 
 /// Codex's terminal session ID, distinct from the shell's OS PID.
@@ -41,22 +42,34 @@ pub(super) struct Work {
 #[serde(transparent)]
 pub(super) struct ProcessId(pub(super) String);
 
-pub(super) enum Terminal {
-    Started(ProcessId),
-    /// The command started with a request for approval. Codex gives its process ID only in the terminal list.
-    Approved,
+pub(super) struct Terminal {
+    /// For a command that needed approval, Codex gives its process ID only in the terminal list.
+    pub(super) process: Option<ProcessId>,
+    started: Instant,
+}
+
+impl Terminal {
+    pub(super) fn started(process: Option<ProcessId>) -> Self {
+        Self { process, started: Instant::now() }
+    }
+}
+
+pub(super) struct BackgroundCommand {
+    pub(super) command: String,
+    pub(super) started: Instant,
 }
 
 impl Work {
     /// Codex gives even a quick command a terminal. Another item starting on the same thread shows the overlap.
     pub(super) fn show_running(&mut self, starting: Option<&str>) -> bool {
         let before = self.background.len();
-        for id in self.terminals.keys() {
+        for (id, terminal) in &self.terminals {
             if Some(id.as_str()) != starting
                 && !self.background.contains_key(id)
                 && let Some(Call::Command(command)) = self.calls.get(id)
             {
-                self.background.insert(id.clone(), command.command.clone());
+                let running = BackgroundCommand { command: command.command.clone(), started: terminal.started };
+                self.background.insert(id.clone(), running);
             }
         }
         self.background.len() != before

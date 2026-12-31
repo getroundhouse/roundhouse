@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use connection_iroh::{Connection, RecvStream, SendStream};
+use connection_iroh::Connection;
 use protocol::client::v7::{ClientToHub, ClientV7, HubToClient};
 use protocol::model::ClientDevice;
-use rrpc::Error;
+use rrpc::{Error, Router};
 use rrpc_iroh::Iroh;
-use rrpc_runtime::{Compression, Limits};
+use rrpc_runtime::{Compression, ConnectionBuilder, Limits, ServerDrain};
 use tokio::time::{Instant, timeout_at};
 use tracing::warn;
 
@@ -74,16 +74,24 @@ impl ClientAccess {
     }
 }
 
+pub(super) fn builder(transport: Iroh, endpoint: Endpoint, drain: ServerDrain) -> ConnectionBuilder<ClientV7> {
+    let compression = match endpoint {
+        Endpoint::Loopback => Compression::Plain,
+        Endpoint::Relayed => Compression::Zstd,
+    };
+    rrpc_runtime::Connection::builder(transport)
+        .with_limits(Limits::default())
+        .with_compression(compression)
+        .with_server_drain(drain)
+}
+
+/// `start` answers the client's calls with the router it's given.
 pub(super) async fn client(
     hub: &Arc<Hub>,
     client: &AdmittedClient,
     connection: &Connection,
-    first: (SendStream, RecvStream),
+    start: impl FnOnce(Router) -> rrpc::Result<rrpc_runtime::Connection<ClientV7>>,
 ) {
-    let compression = match client.endpoint {
-        Endpoint::Loopback => Compression::Plain,
-        Endpoint::Relayed => Compression::Zstd,
-    };
     let in_use = hub.updates.clients.connection();
     let name = match client.endpoint {
         Endpoint::Loopback => hub.this_machine().await,
@@ -103,14 +111,8 @@ pub(super) async fn client(
         #[cfg(feature = "testing")]
         pause: None,
     };
-    let transport = Iroh::new(connection.clone()).with_accepted(first);
-    let builder = rrpc_runtime::Connection::<ClientV7>::builder(transport)
-        .with_limits(service.limits)
-        .with_compression(compression)
-        .with_server_drain(hub.client_commands.clone())
-        .serve(ClientToHub::server(service));
     let mut revoked = client.revoked();
-    let rpc = match builder.start() {
+    let rpc = match start(ClientToHub::server(service)) {
         Ok(rpc) => rpc,
         Err(error) => {
             warn!(name: "rpc.failed", %error, protocol = rrpc::protocol_id::<ClientV7>(), "Could not serve a client connection");

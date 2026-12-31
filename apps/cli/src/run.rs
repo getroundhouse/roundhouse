@@ -1,5 +1,5 @@
 use anyhow::Context;
-use client_core::{Connection, ControlConnection, Introduction};
+use client_core::Connection;
 use client_dial::ClientRuntime;
 use local_hub::service::{self, Definition, Manager};
 use local_hub::{ConnectError, Daemon, Starting};
@@ -9,21 +9,21 @@ use tokio::runtime::Handle;
 
 use crate::args::{Acts, Args, Cmd, HubCmd};
 use crate::hubs_build;
+use crate::introducing::cli;
 use crate::whose_hub::{self, Typed};
 
 /// Before starting a missing hub, check whether this machine's service belongs to someone else.
 fn connect(runtime: &Handle, paths: &Paths) -> anyhow::Result<Connection> {
-    let cli = Introduction { control: ControlConnection::Omit, .."cli".into() };
     let daemon =
         Daemon::find(crate::BUILD, |name| std::env::var_os(name)).context("finding the daemon next to this binary")?;
-    match local_hub::connect(runtime, paths, &daemon, cli.clone(), Starting::Never) {
+    match local_hub::connect(runtime, paths, &daemon, cli(), Starting::Never) {
         Err(ConnectError::NoneStarted) => {}
         connected => return connected.context("connecting to the hub"),
     }
     if let Some(served) = whose_hub::anothers_service(paths)? {
         anyhow::bail!(whose_hub::anothers_hub(&served, &Typed::here(), whose_hub::by_sudo().as_deref()));
     }
-    local_hub::connect_or_start(runtime, paths, &daemon, cli).context("connecting to the hub")
+    local_hub::connect_or_start(runtime, paths, &daemon, cli()).context("connecting to the hub")
 }
 
 /// `typed` is what was typed as this build takes it. What it can't take, the build its caller's hub is on may, as a
@@ -91,7 +91,7 @@ enum Running {
 }
 
 fn running_hub(runtime: &Handle, paths: &Paths, command: Running) -> anyhow::Result<()> {
-    let connected = local_hub::connect_running(runtime, paths, "cli");
+    let connected = local_hub::connect_running(runtime, paths, cli());
     let hub = match connected {
         Ok(hub) => hub,
         Err(client_core::ClientError::Io(e))

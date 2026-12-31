@@ -176,7 +176,7 @@ fn hub_on(
     let path = dirs.data.join("bin").display().to_string();
     let vars: Vec<(&str, &str)> = [("PATH", path.as_str())].into_iter().chain(given.iter().copied()).collect();
     let machine = crate::machine_environment::MachineEnvironment::only(&vars);
-    let endpoints = Arc::new(Endpoints::in_dir(&dirs.data, Arc::clone(&store)));
+    let endpoints = Arc::new(Endpoints::in_dir(&dirs.data));
     Hub::new(Build::UNSTAMPED, store, dirs, &endpoints, providers, github, machine, agents, HubStart::ByHand, timers)
 }
 

@@ -1,5 +1,6 @@
 use client_core::{ClientError, OlderSide};
 use local_hub::service::Manager;
+use protocol::client::startup::StartupFailure;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unconnected {
@@ -59,12 +60,17 @@ pub enum ConnectionFailure {
     /// This device's key couldn't be had, such as where the system's credential store is locked or isn't running, so
     /// no hub, this computer's included, can be reached. Waits for Try again, which asks the store again.
     NoKey(String),
+    /// The hub was reached as it started, and said why it couldn't.
+    DidntStart(StartupFailure),
     /// Any other failure talking to a remote hub, which is tried again by itself.
     RemoteOther(String),
 }
 
 impl ConnectionFailure {
     pub(super) fn of(local: bool, error: &ClientError) -> Self {
+        if let ClientError::DidntStart(why) = error {
+            return Self::DidntStart(why.clone());
+        }
         // Without this device's key no hub can be reached, this computer's included, so that's said the same of either.
         if local && !matches!(error, ClientError::NoKey(_)) {
             return Self::Local(error.to_string());
@@ -77,7 +83,9 @@ impl ConnectionFailure {
             _ if error.is_unauthorized() => Self::Revoked,
             ClientError::NoKey(detail) => Self::NoKey(detail.clone()),
             ClientError::Unexpected(detail) => Self::RemoteOther(detail.clone()),
-            ClientError::Rpc(_) | ClientError::Api(_) | ClientError::Io(_) => Self::RemoteOther(error.to_string()),
+            ClientError::Rpc(_) | ClientError::Api(_) | ClientError::Io(_) | ClientError::DidntStart(_) => {
+                Self::RemoteOther(error.to_string())
+            }
         }
     }
 
@@ -87,7 +95,7 @@ impl ConnectionFailure {
 
     pub(crate) fn switcher_label(&self) -> &'static str {
         match self {
-            Self::Local(_) | Self::Unreachable | Self::RemoteOther(_) => "Offline",
+            Self::Local(_) | Self::Unreachable | Self::DidntStart(_) | Self::RemoteOther(_) => "Offline",
             Self::Revoked => "Access revoked",
             Self::NoKey(_) => "No key",
             Self::RemoteProtocolBreak(_) => "Update required",
@@ -95,7 +103,7 @@ impl ConnectionFailure {
     }
 
     pub(crate) fn needs_attention(&self) -> bool {
-        matches!(self, Self::Revoked | Self::NoKey(_) | Self::RemoteProtocolBreak(_))
+        matches!(self, Self::Revoked | Self::NoKey(_) | Self::RemoteProtocolBreak(_) | Self::DidntStart(_))
     }
 }
 

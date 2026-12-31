@@ -1,4 +1,4 @@
-use super::super::migration::Migration::{self, Rust, Sql};
+use super::super::migration::Migration::{self, Rust, Sql, Walk};
 use super::{accounts, drafts, workspaces};
 
 /// What release 0.1.870 left once its migrations had run, as many as [`update_feed::FLOOR`] counts, as SQLite kept it,
@@ -110,7 +110,7 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(include_str!("model_preferences.sql")),
     Sql(include_str!("local_storage.sql")),
     Sql("ALTER TABLE diff_comments ADD COLUMN line_range TEXT;"),
-    Rust(super::command_output::install),
+    Walk(super::command_output::install),
     Sql(include_str!("sidebar.sql")),
     Sql("ALTER TABLE hub_settings ADD COLUMN update_channel TEXT NOT NULL DEFAULT 'stable';"),
     Sql(include_str!("computer_grants.sql")),
@@ -120,7 +120,7 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Rust(super::earlier::describe),
     Sql(include_str!("retry.sql")),
     Rust(super::reports::find_repeated),
-    Rust(super::call_groups::note),
+    Walk(super::call_groups::note),
     Sql(include_str!("settled.sql")),
     Rust(super::chat_scheduling::install),
     Sql("ALTER TABLE projects ADD COLUMN aws_role TEXT;"),

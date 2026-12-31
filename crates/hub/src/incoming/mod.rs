@@ -1,4 +1,6 @@
-//! Both hub endpoints accept workers during recovery. Client and pairing connections wait until the hub is ready.
+//! Both hub endpoints can listen before the hub's database is open. Workers are accepted during recovery. A listed
+//! client hears how the start goes, and makes every other call on the same connection once the hub is ready. Pairing
+//! connections, and clients that speak JSON, wait until then.
 //! Admission binds an authenticated key to a device or worker instance before its services run.
 
 mod clients;
@@ -13,6 +15,8 @@ mod workers;
 mod client_seven;
 #[cfg(test)]
 mod dual_client;
+#[cfg(test)]
+mod early;
 #[cfg(test)]
 mod model_choices;
 #[cfg(test)]

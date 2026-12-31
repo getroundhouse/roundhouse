@@ -14,7 +14,7 @@ impl MobileApp {
         let hub = link.paired();
         let why = match link.state() {
             LinkState::Unreachable(why) | LinkState::HubOlder(why) | LinkState::Refused(why) => Some(why.clone()),
-            LinkState::Connecting | LinkState::Ready => None,
+            LinkState::Connecting | LinkState::Updating(_) | LinkState::Ready => None,
         };
         let muted = look::colors(cx).text_muted;
         let heading = |text: &'static str| {

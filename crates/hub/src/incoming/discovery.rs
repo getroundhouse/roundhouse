@@ -34,19 +34,22 @@ impl Discovery {
     pub(super) fn new(dir: &Path, list: &Path) -> Self {
         Self { dir: dir.join("discovery"), list: list.to_owned(), keys: watch::Sender::new(PairedKeys::new()) }
     }
+
+    pub(super) async fn restore(&self) {
+        let (dir, list) = (self.dir.clone(), self.list.clone());
+        let keys = on_disk(move || discovery::authorized(&dir, &list)).await.unwrap_or_default();
+        self.keys.send_replace(keys);
+    }
 }
 
 impl Incoming {
     pub(crate) async fn restore_discovery(&self) {
-        let Self::Network(endpoints) = self else { return };
-        let saved = &endpoints.discovery;
-        let (dir, list) = (saved.dir.clone(), saved.list.clone());
-        let keys = on_disk(move || discovery::authorized(&dir, &list)).await.unwrap_or_default();
-        saved.keys.send_replace(keys);
+        let Self::Network { endpoints, .. } = self else { return };
+        endpoints.discovery.restore().await;
     }
 
     pub(crate) async fn forget_discovery(&self, key: &str) {
-        let Self::Network(endpoints) = self else { return };
+        let Self::Network { endpoints, .. } = self else { return };
         let saved = &endpoints.discovery;
         let Ok(id) = key.parse() else { return };
         saved.keys.send_if_modified(|keys| keys.remove(&id).is_some());
@@ -55,7 +58,7 @@ impl Incoming {
     }
 
     pub(crate) async fn enroll(&self, dialed: &Connection, check: Option<[u8; 16]>) -> bool {
-        let Self::Network(endpoints) = self else { return false };
+        let Self::Network { endpoints, .. } = self else { return false };
         let saved = &endpoints.discovery;
         let Ok(key) = DiscoveryKey::derive(dialed) else { return false };
         let (dir, device) = (saved.dir.clone(), dialed.remote_id());

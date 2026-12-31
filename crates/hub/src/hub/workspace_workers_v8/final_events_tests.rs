@@ -245,7 +245,7 @@ async fn a_restart_leaves_a_workers_chat_going_for_the_next_hub_to_read_on() {
     });
     waiting::task::until(waiting::LIMIT, "the hub to listen for the worker it left", || {
         dir.path().join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE).exists() && {
-            let Incoming::Network(endpoints) = &next.hub.incoming else { panic!("expected network endpoints") };
+            let Incoming::Network { endpoints, .. } = &next.hub.incoming else { panic!("expected network endpoints") };
             endpoints.is_bound(crate::incoming::Endpoint::Loopback)
         }
     })

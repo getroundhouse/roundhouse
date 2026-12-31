@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::{Error, Response, Result, Task};
@@ -118,11 +118,40 @@ pub struct Router {
     pub spec: Spec,
     ordering: HashMap<&'static str, KeyFn>,
     routes: HashMap<&'static str, Handler>,
+    rest: Option<Arc<OnceLock<Router>>>,
+}
+
+/// Serves the services its router left out, once the host can answer them.
+#[must_use]
+pub struct Rest(Arc<OnceLock<Router>>);
+
+impl Rest {
+    pub fn serve(self, router: Router) {
+        // Serving takes the only `Rest`, so nothing has been served yet.
+        let _ = self.0.set(router);
+    }
 }
 
 impl Router {
     pub fn new(spec: Spec) -> Self {
-        Self { spec, ordering: HashMap::new(), routes: HashMap::new() }
+        Self { spec, ordering: HashMap::new(), routes: HashMap::new(), rest: None }
+    }
+
+    /// Answer the services registered so far while the host gets ready to answer the others. Until it serves those,
+    /// calls to them are refused with [`Error::Unavailable`] and never start.
+    pub fn rest_later(mut self) -> (Self, Rest) {
+        let rest = Arc::default();
+        self.rest = Some(Arc::clone(&rest));
+        (self, Rest(rest))
+    }
+
+    /// A router can serve only part of its spec.
+    fn serving(&self, name: &str) -> Result<&Self> {
+        if self.routes.contains_key(name) {
+            return Ok(self);
+        }
+        let rest = self.rest.as_ref().ok_or(Error::Unsupported)?;
+        rest.get().ok_or(Error::Unavailable)?.serving(name)
     }
 
     pub fn ordered(&mut self, name: &'static str, key: KeyFn) {
@@ -130,12 +159,8 @@ impl Router {
     }
 
     pub fn order(&self, name: &str, input: &[u8]) -> Result<Option<Vec<u8>>> {
-        // A router can serve only part of its spec. Refuse the call before the pipeline
-        // mistakes a missing service for an unordered method on an ordered stream.
-        if !self.routes.contains_key(name) {
-            return Err(Error::Unsupported);
-        }
-        self.ordering.get(name).map(|key| key(input)).transpose()
+        // Refuse the call before the pipeline mistakes a missing service for an unordered method on an ordered stream.
+        self.serving(name)?.ordering.get(name).map(|key| key(input)).transpose()
     }
 
     pub fn register(
@@ -147,6 +172,6 @@ impl Router {
     }
 
     pub async fn dispatch(&self, name: &str, cx: Context, input: Vec<u8>) -> Result<Response> {
-        self.routes.get(name).ok_or(Error::Unsupported)?(cx, input).await
+        self.serving(name)?.routes.get(name).ok_or(Error::Unsupported)?(cx, input).await
     }
 }

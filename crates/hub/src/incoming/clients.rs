@@ -15,7 +15,7 @@ use super::Endpoint;
 use super::routing::CLOSED_WITHIN;
 use crate::hub::{Counted, Hub};
 use crate::remote::DeviceLink;
-use crate::server;
+use crate::server::{self, Early};
 
 /// How long a client that has dialed over iroh has to open its stream, which a client does as it connects.
 const STREAM_WITHIN: Duration = Duration::from_secs(10);
@@ -137,18 +137,37 @@ impl Hub {
     }
 }
 
+/// Serves a client whose connection has answered since before the hub was ready.
+pub(super) async fn serve_early(hub: Arc<Hub>, connection: Connection, endpoint: Endpoint, early: Early) {
+    // It gave up waiting, so it isn't recorded as a device that was here.
+    if connection.close_reason().is_some() {
+        return;
+    }
+    let Some(client) = admitted(&hub, &connection, endpoint).await else { return };
+    server::serve_early(&hub, &client, &connection, early).await;
+    finish(&hub, client, &connection).await;
+}
+
 pub(super) async fn serve(hub: Arc<Hub>, connection: Connection, endpoint: Endpoint, protocol: ClientProtocol) {
     let Ok(Ok((send, recv))) = tokio::time::timeout(STREAM_WITHIN, connection.accept_bi()).await else {
         connection.close(0u32.into(), b"no stream opened");
         return;
     };
-    let Some(mut client) = AdmittedClient::listed(&hub, &connection_iroh::remote_key(&connection), endpoint).await
-    else {
-        connection.close(protocol::dialing::NOT_LISTED.into(), b"not listed");
-        return;
-    };
+    let Some(mut client) = admitted(&hub, &connection, endpoint).await else { return };
     server::serve_dialed(&hub, &mut client, protocol, &connection, (send, recv)).await;
-    client.disconnected(&hub).await;
+    finish(&hub, client, &connection).await;
+}
+
+async fn admitted(hub: &Arc<Hub>, connection: &Connection, endpoint: Endpoint) -> Option<AdmittedClient> {
+    let client = AdmittedClient::listed(hub, &connection_iroh::remote_key(connection), endpoint).await;
+    if client.is_none() {
+        connection.close(protocol::dialing::NOT_LISTED.into(), b"not listed");
+    }
+    client
+}
+
+async fn finish(hub: &Hub, client: AdmittedClient, connection: &Connection) {
+    client.disconnected(hub).await;
     if connection.close_reason().is_some() {
         return;
     }

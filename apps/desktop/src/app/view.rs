@@ -1,3 +1,4 @@
+use client_ui::CouldntStart;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -5,6 +6,7 @@ use gpui_kit::{
     Styled, Window, div,
 };
 use look::Typeset as _;
+use protocol::client::startup::StartupFailure;
 
 use super::{AppView, corner, hubs, performance, title_bar, window_buttons};
 use crate::menus::System;
@@ -171,6 +173,12 @@ pub(super) fn failed(reason: &str, cx: &mut Context<AppView>) -> AnyElement {
         .says(reason.to_string())
         .answer(try_again(cx))
         .into_any_element()
+}
+
+/// This computer's hub, which said why before it exited.
+pub(super) fn couldnt_start(why: &StartupFailure, cx: &mut Context<AppView>) -> AnyElement {
+    let CouldntStart { heading, says } = client_ui::couldnt_start(THIS_MACHINE, None, why);
+    look::empty(look::EmptyKind::Failed, heading).says(says).answer(try_again(cx)).into_any_element()
 }
 
 /// This computer's hub, which the app can't reach without its key either, so there's no other hub to switch to.

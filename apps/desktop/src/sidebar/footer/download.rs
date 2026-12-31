@@ -18,7 +18,7 @@ pub(super) fn compact(cx: &App) -> bool {
 pub(super) struct FanDots(pub(super) u8);
 
 impl RenderOnce for FanDots {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let percent = self.0;
         let title = "Downloading update";
         let label = if compact(cx) { "Downloading" } else { title };
@@ -28,16 +28,12 @@ impl RenderOnce for FanDots {
             .gap(Space::XSmall)
             .child(div().min_w_0().truncate().child(label))
             .child(div().flex_none().emphasis().child(format!("{percent}%")));
-        let fraction =
-            transition("update-lights", f32::from(percent) / 100.0, Transition::new(look::motion::PANEL), window, cx);
-        let track =
-            canvas(|_, _, _| {}, move |bounds, (), window, cx| dots(bounds, fraction, window, look::colors(cx)));
         let bar = v_flex()
             .w_full()
             .pr(Space::Small)
             .text_color(look::colors(cx).text_muted)
             .child(words)
-            .child(track.w_full().h(Space::XSmall));
+            .child(Lights(percent));
         // The line leaves 5px above the letters. Lift the group by half that to center the letters and dots together.
         Progress::new("update-download")
             .value(f32::from(percent))
@@ -49,7 +45,21 @@ impl RenderOnce for FanDots {
     }
 }
 
-/// A row of lights like the fan's. Keep the dots round as the sidebar grows by fitting more into the row.
+/// A row of lights like the fan's, lit as far as an update has got.
+#[derive(IntoElement)]
+pub(super) struct Lights(pub(super) u8);
+
+impl RenderOnce for Lights {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let reached = f32::from(self.0) / 100.0;
+        let fraction = transition("update-lights", reached, Transition::new(look::motion::PANEL), window, cx);
+        canvas(|_, _, _| {}, move |bounds, (), window, cx| dots(bounds, fraction, window, look::colors(cx)))
+            .w_full()
+            .h(Space::XSmall)
+    }
+}
+
+/// Keep the dots round as the sidebar grows by fitting more into the row.
 fn dots(bounds: Bounds<Pixels>, fraction: f32, window: &mut Window, c: &look::Colors) {
     let side = bounds.size.height;
     let across = ((bounds.size.width - side) / Space::Small.size()).round().max(1.0);

@@ -34,6 +34,7 @@ image-view.workspace = true
 look = { workspace = true, features = ["testing"] }
 mobile-ios = { workspace = true, features = ["testing"] }
 models.workspace = true
+parking_lot.workspace = true
 ring.workspace = true
 serde_json.workspace = true
 sound.workspace = true

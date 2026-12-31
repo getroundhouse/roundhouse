@@ -18,6 +18,7 @@ mod readers;
 mod related_records;
 mod roundhouse_link;
 mod sidebar;
+mod startup;
 mod status;
 // Goes at client protocol 8. Clients on 6 can send JSON calls on independent streams.
 mod streams;
@@ -36,7 +37,8 @@ mod workspaces;
 
 mod connection;
 use connection::{Closer, Connection, Outgoing};
-pub(crate) use connection::{serve_dialed, serve_local};
+pub(crate) use connection::{serve_dialed, serve_early, serve_local};
+pub(crate) use startup::Early;
 
 mod account_limits;
 mod activity;

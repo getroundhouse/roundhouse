@@ -3,14 +3,11 @@
 use client_core::records::Snapshot;
 use client_core::refusals::couldnt_call;
 use gpui_kit::component::v_flex;
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Stateful, Styled as _,
-    TestSupportExt as _, Window, div,
+    AnyElement, Context, Div, IntoElement as _, ParentElement as _, SharedString, Stateful, Styled as _, Window, div,
 };
-use look::Typeset as _;
 
-use super::view::{failed, without_a_key};
+use super::view::{couldnt_start, failed, without_a_key};
 use super::{AppView, ConnectionFailure, Linking, UpdateQuestion, corner, window_buttons};
 
 impl AppView {
@@ -23,9 +20,10 @@ impl AppView {
             return None;
         }
         let page = match self.linking() {
-            Linking::Connecting => self.waiting_for_hub(window, cx),
+            Linking::Connecting => self.waiting_for_hub(cx),
             Linking::Failed(ConnectionFailure::NoKey(detail)) if self.hub.remote.is_none() => without_a_key(detail, cx),
             Linking::Failed(ConnectionFailure::Local(reason)) => failed(reason, cx),
+            Linking::Failed(ConnectionFailure::DidntStart(why)) if self.hub.remote.is_none() => couldnt_start(why, cx),
             Linking::Failed(ConnectionFailure::Unreachable) if self.hub.remote.is_none() => {
                 look::empty(look::EmptyKind::Failed, "Can’t reach the hub")
                     .says("Roundhouse will keep trying.")
@@ -51,33 +49,17 @@ impl AppView {
         )
     }
 
-    fn waiting_for_hub(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
-        let stage = self.progress.stage.heading();
-        let status = v_flex()
-            .items_center()
-            .gap(look::Space::XSmall)
-            .child(
-                gpui_kit::base::Progress::new("connection-stage")
-                    .indeterminate(true)
-                    .accessibility_label(stage)
-                    .child(div().typeset(look::Type::Heading, window).child(stage)),
-            )
-            .when_some(self.progress.installed.as_ref(), |column, version| {
-                column.child(
-                    div()
-                        .id("installed-version")
-                        .text_color(look::colors(cx).text_muted)
-                        .child(format!("Roundhouse {version} installed"))
-                        .test_support(),
-                )
-            });
-        v_flex()
-            .size_full()
-            .items_center()
-            .justify_center()
-            .gap(look::Space::Large)
-            .child(look::WaitingMark)
-            .child(status)
+    fn waiting_for_hub(&self, cx: &Context<Self>) -> AnyElement {
+        let update = self.progress.hub_update(cx);
+        let updated = update.and_then(|update| update.percent);
+        let heading = match (update, updated) {
+            (_, Some(percent)) => format!("Updating hub · {percent}%").into(),
+            (Some(_), None) => "Updating hub".into(),
+            (None, None) => SharedString::from(self.progress.stage.heading()),
+        };
+        client_ui::waiting_for_hub(heading)
+            .updated(updated)
+            .says(self.progress.installed.as_ref().map(|version| format!("Roundhouse {version} installed")))
             .into_any_element()
     }
 

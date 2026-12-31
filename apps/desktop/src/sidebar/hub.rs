@@ -236,12 +236,12 @@ fn hub_row(
 
 fn note_for(hub: Option<&HubKey>, is_selected: bool, cx: &App) -> Option<(SharedString, look::NoteKind)> {
     if let Some(view) = hubs::view_of(hub, cx).as_ref().map(|v: &Entity<AppView>| v.read(cx)) {
-        if let Some((label, signal)) = view.switcher_status(cx) {
+        if let Some((label, signal)) = view.detailed_status(cx) {
             let kind = match signal {
                 HubSignal::Error => look::NoteKind::Failure,
                 HubSignal::Working | HubSignal::Warning | HubSignal::Detail => look::NoteKind::Detail,
             };
-            return Some((label.into(), kind));
+            return Some((label, kind));
         }
         if !is_selected {
             let count = needing_a_look(view, cx);

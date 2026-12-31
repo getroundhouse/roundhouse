@@ -42,7 +42,7 @@ impl Chat {
         let mut db = lock(&self.store.writer);
         let noted = standings(&db);
         let tx = db.transaction().unwrap();
-        note_all(&tx, None).unwrap();
+        note_all(&tx, None, |_, _| {}).unwrap();
         assert_eq!(noted, standings(&tx), "what each event changed is all there was to change");
     }
 

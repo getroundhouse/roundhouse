@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::running::Shared;
-use super::state::{ProcessId, Terminal, ThreadId};
+use super::state::{ProcessId, ThreadId};
 use crate::AgentError;
 
 #[expect(
@@ -35,9 +35,9 @@ async fn this_turn(shared: &Shared, thread: Option<&ThreadId>) -> Result<Vec<Pro
     let mut processes = Vec::new();
     let mut approved = Vec::new();
     for (id, terminal) in &shared.state.lock().work(None).terminals {
-        match terminal {
-            Terminal::Started(process) => processes.push(process.clone()),
-            Terminal::Approved => approved.push(id.clone()),
+        match &terminal.process {
+            Some(process) => processes.push(process.clone()),
+            None => approved.push(id.clone()),
         }
     }
     if !approved.is_empty() {

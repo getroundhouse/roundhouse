@@ -5,14 +5,16 @@ use client_core::link::{Link, LinkState};
 use gpui_kit::{Context, Task};
 use protocol::client::HubStatus;
 
-use super::{AppView, ConnectionFailure, HubSource, Linking, StoppedHub, Unconnected, hub_source, progress};
+use super::progress::{ConnectionStage, Progress};
+use super::{AppView, ConnectionFailure, HubSource, Linking, StoppedHub, Unconnected, hub_source};
 
 impl AppView {
     pub(super) fn start_link(
         hub: &mut HubSource,
         cx: &mut Context<Self>,
-    ) -> (Link<HubSource>, client_core::Hub, Task<()>) {
-        let starting = progress::Progress::watch_start(hub, cx);
+    ) -> (Progress, Link<HubSource>, client_core::Hub, Task<()>) {
+        let progress = Progress::start(hub, cx);
+        let starting = Progress::watch_start(hub, cx);
         let link = Link::start(hub.clone());
         let linked = link.hub();
         super::quitting::wait_for(&linked, cx);
@@ -25,7 +27,7 @@ impl AppView {
                 }
             }
         });
-        (link, linked, following)
+        (progress, link, linked, following)
     }
 
     /// Skip backoff, or reconnect when a workspace read failed on an otherwise healthy connection.
@@ -76,7 +78,7 @@ impl AppView {
                 self.set_linking(failed, cx);
             }
         } else {
-            self.progress.stage = progress::ConnectionStage::Loading;
+            self.progress.stage = ConnectionStage::Loading;
         }
         cx.notify();
         true
@@ -91,21 +93,24 @@ impl AppView {
         if let Some(status) = connected {
             self.connected(status.as_ref(), cx);
         }
+        if !matches!(state, LinkState::Connecting(_)) {
+            self.progress.forget_hub_start(cx);
+        }
         // Keep the previous page until the directory can restore the selection.
         if state.is_ready() && self.waiting_for_directory(cx) {
             return;
         }
         match &state {
-            LinkState::CatchingUp => self.progress.stage = progress::ConnectionStage::Loading,
-            LinkState::Connecting(_) if matches!(self.progress.stage, progress::ConnectionStage::Starting) => {}
+            LinkState::CatchingUp => self.progress.stage = ConnectionStage::Loading,
+            LinkState::Connecting(_) if matches!(self.progress.stage, ConnectionStage::Starting) => {}
             LinkState::Ready | LinkState::Connecting(_) | LinkState::Stopped(_) | LinkState::Waiting(_) => {
-                self.progress.stage = progress::ConnectionStage::Connecting;
+                self.progress.stage = ConnectionStage::Connecting;
             }
         }
         if !state.is_connected() {
             self.forget_the_hub(cx);
         }
-        if failed_to_start(&state) {
+        if self.hub.remote.is_none() && failed_to_start(&state) {
             crate::updates::keep_without_the_hub(self.hub.build_version, cx);
         }
         let next =
@@ -113,7 +118,7 @@ impl AppView {
                 // The outgoing app holds its own hub stopped for the new version.
                 Some(Linking::Connecting)
             } else {
-                shown(state, self.progress.late())
+                shown(state, self.progress.late(), self.progress.hears_hub_start(cx))
             };
         match next {
             Some(Linking::Ready) => {
@@ -178,10 +183,12 @@ impl AppView {
     }
 }
 
-/// Keep the current screen through catch-up. A slow catch-up only warrants a warning if the link drops again.
-fn shown(state: LinkState<Unconnected>, late: bool) -> Option<Linking> {
+/// Keep the current screen through catch-up. A slow catch-up only warrants a warning if the link drops again. A hub
+/// that says how its start goes has been reached, whatever went wrong on the attempt before.
+fn shown(state: LinkState<Unconnected>, late: bool, hub_starting: bool) -> Option<Linking> {
     let problem = match state {
         LinkState::CatchingUp => return None,
+        LinkState::Connecting(_) if hub_starting => return Some(Linking::Connecting),
         LinkState::Ready => return Some(Linking::Ready),
         LinkState::Stopped(problem) => Some(problem),
         LinkState::Connecting(None) => None,
@@ -198,11 +205,14 @@ fn shown(state: LinkState<Unconnected>, late: bool) -> Option<Linking> {
     })
 }
 
-/// A paired hub's failure says nothing of this computer's hub, and a connection that went is tried again by itself.
+/// Of this computer's hub. A connection that went is tried again by itself.
 fn failed_to_start(state: &LinkState<Unconnected>) -> bool {
     matches!(
         state,
-        LinkState::Stopped(Unconnected::Failed(ConnectionFailure::Local(_)) | Unconnected::Stopped(StoppedHub::Own))
+        LinkState::Stopped(
+            Unconnected::Failed(ConnectionFailure::Local(_) | ConnectionFailure::DidntStart(_))
+                | Unconnected::Stopped(StoppedHub::Own)
+        )
     )
 }
 
@@ -232,21 +242,37 @@ mod tests {
             for trying in
                 [LinkState::Connecting(None), LinkState::Waiting(lost.clone()), LinkState::Connecting(Some(lost))]
             {
-                assert!(matches!(shown(trying.clone(), false), Some(Linking::Connecting)));
-                assert!(matches!(shown(trying, true), Some(Linking::Failed(ConnectionFailure::Unreachable))));
+                assert!(matches!(shown(trying.clone(), false, false), Some(Linking::Connecting)));
+                assert!(matches!(shown(trying, true, false), Some(Linking::Failed(ConnectionFailure::Unreachable))));
             }
         }
-        assert!(shown(LinkState::CatchingUp, true).is_none());
+        assert!(shown(LinkState::CatchingUp, true, false).is_none());
+    }
+
+    #[test]
+    fn a_hub_that_says_how_its_start_goes_replaces_what_the_last_attempt_found() {
+        let stopped = Unconnected::Stopped(StoppedHub::Service(Manager::Launchd));
+        let trying = || LinkState::Connecting(Some(stopped.clone()));
+        assert!(matches!(shown(trying(), false, false), Some(Linking::Stopped(_))));
+        assert!(matches!(shown(trying(), false, true), Some(Linking::Connecting)));
+        assert!(matches!(shown(LinkState::Connecting(None), true, true), Some(Linking::Connecting)), "it isn't late");
+        assert!(matches!(shown(LinkState::Waiting(stopped), false, true), Some(Linking::Stopped(_))), "it has gone");
     }
 
     #[test]
     fn a_problem_that_needs_action_appears_immediately() {
         let stopped = Unconnected::Stopped(StoppedHub::Service(Manager::Launchd));
-        assert!(matches!(shown(LinkState::Waiting(stopped), false), Some(Linking::Stopped(_))));
+        assert!(matches!(shown(LinkState::Waiting(stopped), false, false), Some(Linking::Stopped(_))));
         let failed = Unconnected::Failed(ConnectionFailure::Local("couldn't start".into()));
-        assert!(matches!(shown(LinkState::Stopped(failed), false), Some(Linking::Failed(ConnectionFailure::Local(_)))));
+        assert!(matches!(
+            shown(LinkState::Stopped(failed), false, false),
+            Some(Linking::Failed(ConnectionFailure::Local(_)))
+        ));
         let revoked = Unconnected::Failed(ConnectionFailure::Revoked);
-        assert!(matches!(shown(LinkState::Waiting(revoked), false), Some(Linking::Failed(ConnectionFailure::Revoked))));
+        assert!(matches!(
+            shown(LinkState::Waiting(revoked), false, false),
+            Some(Linking::Failed(ConnectionFailure::Revoked))
+        ));
     }
 
     /// Only this computer's hub, stopped for a person, has failed to start. Only then does the app's update go by

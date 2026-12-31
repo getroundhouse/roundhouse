@@ -9,7 +9,7 @@ use protocol::client::{
     ApiError, ClientFrame, ClientRequest, ClientResponse, ErrorCode, HubFrame, HubNotice, HubStart, HubStatus,
     ReplyOutcome,
 };
-use protocol::event::{AgentTask, ChatEvent, EventBody, TaskKind, TaskTool};
+use protocol::event::{AgentTask, ChatEvent, EventBody, InferredCommand, TaskKind, TaskTool};
 use protocol::frame;
 use protocol::model::{LimitWindow, ModelLabel, ModelName, Place, RecordKey, Rev};
 use protocol::tail::{StreamDelta, Tail};
@@ -47,6 +47,7 @@ mod replies_heard;
 mod repos;
 mod restarts;
 mod started_by;
+mod startup;
 mod subagents;
 mod subscribe;
 mod switches;
@@ -276,6 +277,15 @@ fn a_background_task_that_names_no_call_no_command_and_no_subagent_has_none() {
     assert_eq!((&task.call, task.command.as_deref()), (&Some("toolu_1".into()), Some("ls")));
     assert_eq!(task.part_of, Some("a1".into()));
     assert_eq!(serde_json::to_string(&task).unwrap(), newer);
+}
+
+#[test]
+fn only_an_inferred_background_command_carries_its_elapsed_time() {
+    let mut task = AgentTask::new("t1", TaskKind::Command);
+    keeps_its_form(&task, r#"{"id":"t1","description":null,"kind":"command"}"#);
+
+    task.inferred_command = Some(InferredCommand { elapsed_ms: 1234 });
+    keeps_its_form(&task, r#"{"id":"t1","description":null,"kind":"command","inferred_command":{"elapsed_ms":1234}}"#);
 }
 
 /// The task is as a list from an older worker or in a log has it, or as one that isn't a call to an MCP server's.

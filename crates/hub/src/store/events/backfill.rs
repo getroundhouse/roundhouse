@@ -2,19 +2,30 @@ use protocol::event::EventBody;
 use protocol::model::{ChatId, SubagentId};
 use rusqlite::Transaction;
 
-use crate::store::{ByColumn, Columns, StoreError, columns, json_at, place_of, seq_of};
+use crate::store::{ByColumn, Columns, OneValue, StoreError, columns, json_at, place_of, seq_of};
 
 pub(in crate::store) fn rebuild(tx: &Transaction<'_>, id: &ChatId) -> Result<(), StoreError> {
     tx.execute("DELETE FROM transcript_sources WHERE session_id=?", [id.as_str()])?;
     tx.execute("DELETE FROM transcript_calls WHERE session_id=?", [id.as_str()])?;
     tx.execute("DELETE FROM transcript_documents WHERE session_id=?", [id.as_str()])?;
-    replay(tx, Some(id))
+    replay(tx, Some(id), |_, _| {})
 }
 
 columns! { struct Entry { session_id, subagent, seq, place, original_bytes, body } }
 
-pub(in crate::store) fn replay(tx: &Transaction<'_>, chat: Option<&ChatId>) -> Result<(), StoreError> {
+/// Tells `at` how many events it has read, of how many.
+pub(in crate::store) fn replay(
+    tx: &Transaction<'_>,
+    chat: Option<&ChatId>,
+    mut at: impl FnMut(u64, u64),
+) -> Result<(), StoreError> {
     let filter = if chat.is_some() { "WHERE session_id=?" } else { "" };
+    let of = tx.query_row(
+        &format!("SELECT count(*) FROM events {filter}"),
+        rusqlite::params_from_iter(chat.map(ChatId::as_str)),
+        OneValue::read,
+    )?;
+    let mut done = 0;
     let mut query = tx.prepare(&format!("SELECT {} FROM events {filter} ORDER BY session_id,seq", Entry::LIST))?;
     let mut rows = query.query(rusqlite::params_from_iter(chat.map(ChatId::as_str)))?;
     let c = Entry::at(0);
@@ -38,6 +49,8 @@ pub(in crate::store) fn replay(tx: &Transaction<'_>, chat: Option<&ChatId>) -> R
         // Keep an unreadable event's place without inferring links from it.
         let body = body.unwrap_or(EventBody::Unknown);
         super::positions::index(tx, &id, seq, place_of(row, c.place)?, subagent.as_ref(), &body)?;
+        done += 1;
+        at(done, of);
     }
     Ok(())
 }

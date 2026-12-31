@@ -45,8 +45,15 @@ pub(in crate::store) fn note(db: &Connection, chat: &ChatId, seq: Seq) -> Result
     Ok(())
 }
 
-/// Everything recorded so far, in one chat or in all of them.
-pub(in crate::store) fn note_all(db: &Connection, chat: Option<&ChatId>) -> Result<(), StoreError> {
+/// How many items are noted before `note_all` says how far it's got.
+const NOTED_AT_ONCE: usize = 1000;
+
+/// Everything recorded so far, in one chat or in all of them. Tells `at` how many items it has noted, of how many.
+pub(in crate::store) fn note_all(
+    db: &Connection,
+    chat: Option<&ChatId>,
+    mut at: impl FnMut(u64, u64),
+) -> Result<(), StoreError> {
     columns! { struct Of { session_id, child } }
     let mut select =
         db.prepare(&format!("SELECT {} FROM transcript_documents WHERE ?1 IS NULL OR session_id=?1", Of::LIST))?;
@@ -57,9 +64,18 @@ pub(in crate::store) fn note_all(db: &Connection, chat: Option<&ChatId>) -> Resu
             Ok(Document { chat: row.at::<String>(c.session_id)?.into(), child })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    // Every chat's, even for one chat, whose caller doesn't ask how far it's got.
+    let of = db.query_row("SELECT count(*) FROM transcript_items WHERE context_only=0", [], OneValue::read)?;
+    let mut done = 0;
     for document in documents {
         let view = open(db, &document)?;
-        view.keep(&view.entries("transcript_items WHERE context_only=0 AND doc=?", [view.doc])?)?;
+        for entries in
+            view.entries("transcript_items WHERE context_only=0 AND doc=?", [view.doc])?.chunks(NOTED_AT_ONCE)
+        {
+            view.keep(entries)?;
+            done += entries.len() as u64;
+            at(done, of);
+        }
     }
     Ok(())
 }

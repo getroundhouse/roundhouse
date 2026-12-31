@@ -205,7 +205,7 @@ async fn answer(shared: &Shared, waiting: &Waiting, decision: &Decision) -> Resu
                 let mut state = shared.state.lock();
                 let work = state.work(waiting.parent.as_ref());
                 if work.calls.contains_key(call) {
-                    work.terminals.entry(call.clone()).or_insert(Terminal::Approved);
+                    work.terminals.entry(call.clone()).or_insert_with(|| Terminal::started(None));
                 }
             }
             shared.rpc.write(&json!({"id":id,"result":{"decision":decision}})).await

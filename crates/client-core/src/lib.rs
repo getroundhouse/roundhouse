@@ -60,10 +60,10 @@ pub use approval::{Answered, Approval, Given, ToolUseAnswer, ToolUseAsked, claim
 pub use attachments::{FileToSend, NotAttached};
 pub use client::{
     ApplicationChannel, ChatError, ChipFeed, ChipKey, ChipView, ClientError, Commands, Connection, ControlConnection,
-    Ended, Ends, FollowError, FollowedTerminals, FollowedWorkspace, Introduction, Invitation, ListWatch, OlderSide,
-    OpenFile, OpenTerminal, Opening, Pointer, Prepared, RecordsFeed, Reply, Restart, Result, Scheduled, SelectBy,
-    Serves, Streams, Subscription, SubscriptionItem, ToolServerSaving, TranscriptBookmark, TranscriptReader, Transport,
-    View, Work, hub_is_missing, new_access_id, new_account_sign_in_id, new_attachment_id, new_device_id,
+    Ended, Ends, FollowError, FollowedTerminals, FollowedWorkspace, HearsStart, Introduction, Invitation, ListWatch,
+    OlderSide, OpenFile, OpenTerminal, Opening, Pointer, Prepared, RecordsFeed, Reply, Restart, Result, Scheduled,
+    SelectBy, Serves, Streams, Subscription, SubscriptionItem, ToolServerSaving, TranscriptBookmark, TranscriptReader,
+    Transport, View, Work, hub_is_missing, new_access_id, new_account_sign_in_id, new_attachment_id, new_device_id,
     new_github_sign_in_id, new_message_id, new_request_id, new_terminal_id, new_tool_server_id, new_tool_sign_in_id,
     new_workspace_request, restart_hub, transcripts,
 };

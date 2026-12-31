@@ -35,6 +35,20 @@ pub struct AgentTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(8)]
     pub tool: Option<TaskTool>,
+    /// Present only when the adapter inferred background work from overlapping activity. Agents that report
+    /// background work directly and older workers leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(9)]
+    pub inferred_command: Option<InferredCommand>,
+}
+
+/// The command was still running when the agent moved on.
+#[rrpc::message]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InferredCommand {
+    /// Time running when this list was made, so the reader needn't share the worker's clock.
+    #[n(1)]
+    pub elapsed_ms: u64,
 }
 
 impl AgentTask {
@@ -48,6 +62,7 @@ impl AgentTask {
             subagent: None,
             part_of: None,
             tool: None,
+            inferred_command: None,
         }
     }
 }

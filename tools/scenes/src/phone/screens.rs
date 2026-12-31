@@ -1,7 +1,6 @@
 use spec_screens::{mcp_output, repeated_calls};
 use test_hub::TestHub;
 
-use super::worlds::outline;
 use super::{goal_worlds, worlds};
 
 /// Sizes in points, with the safe area as iOS 27 gives an app.
@@ -46,6 +45,8 @@ pub(super) enum Hub {
     Unpaired,
     Holds(fn() -> TestHub),
     NeverAnswers,
+    /// Its update has got to this percentage.
+    Updating(u8),
     Unreachable,
     Older,
 }
@@ -56,20 +57,29 @@ pub(super) enum Step {
     OpenChat(&'static str),
     OpenSubagent(&'static str),
     Type(&'static str),
-    PasteScreenshot { caption: &'static str },
+    PasteScreenshot {
+        caption: &'static str,
+    },
     WaitFor(&'static str),
-    BrowseOutline { latest: bool },
+    BrowseOutline {
+        latest: bool,
+    },
     PressLong(&'static str),
     PressLongNumbered(&'static str),
     Choose(&'static str),
     TapStarting(&'static str),
     LoseTheHub,
+    /// The hub restarts, and comes back saying its update has got to this percentage.
+    UpdateTheHub(u8),
     Model(Model),
     Recordings(u64),
     Microphones(Option<&'static str>),
     OnMobileData,
     UntilReady,
-    Dictate { said: &'static str, shows: &'static str },
+    Dictate {
+        said: &'static str,
+        shows: &'static str,
+    },
 }
 
 impl Step {
@@ -104,12 +114,6 @@ pub(super) const SCREENS: &[Screen] = &[
         hub: Hub::Holds(worlds::hub),
         steps: &[Step::Tap("hubs"), Step::WaitFor("popup-menu")],
     },
-    Screen { name: "connecting", hub: Hub::NeverAnswers, steps: &[] },
-    Screen { name: "unreachable", hub: Hub::Unreachable, steps: &[] },
-    Screen { name: "hub-older", hub: Hub::Older, steps: &[Step::Tap("hub")] },
-    Screen { name: "hub-lost", hub: Hub::Holds(worlds::hub), steps: &[Step::LoseTheHub] },
-    outline("outline-list", false),
-    outline("outline-latest", true),
     Screen { name: "chat", hub: Hub::Holds(worlds::hub), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
     Screen {
         name: "chat-typing",

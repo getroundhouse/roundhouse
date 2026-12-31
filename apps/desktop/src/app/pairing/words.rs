@@ -45,7 +45,7 @@ pub(super) fn connect_failure(link: &PairingLink, error: &ClientError) -> (Strin
             format!("That pairing link has expired or was already used. Create a new link on {hub} and paste it here."),
             true,
         ),
-        ClientError::Rpc(_) | ClientError::Api(_) | ClientError::Io(_) => {
+        ClientError::Rpc(_) | ClientError::Api(_) | ClientError::Io(_) | ClientError::DidntStart(_) => {
             (format!("Couldn’t connect to {hub}: {error}"), false)
         }
         ClientError::Unexpected(detail) => (format!("Couldn’t connect to {hub}: {detail}"), false),

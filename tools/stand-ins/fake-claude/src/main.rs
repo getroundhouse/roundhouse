@@ -5,7 +5,8 @@
 //! a test acts lasts until a file the test makes exists. An unknown `NAME:` command exits with code 2, and any other
 //! prompt is answered with nothing.
 //!   say:TEXT        Stream TEXT in chunks, then send the finished message.
-//!   burst:N         Same, sending N numbered chunks as fast as possible.
+//!   burst:N:SIZE:FILE  Stream N numbered chunks in one message. After each SIZE chunks, wait for FILE.K,
+//!                   where K is the number sent so far.
 //!   whole:TEXT      As `say`, in one chunk.
 //!   prose:N:SEED    Say N paragraphs of made-up prose, the same for the same SEED.
 //!   slow-until:FILE:TEXT  Stream `TEXT0 TEXT1 ` and on until FILE exists. A prompt arriving meanwhile makes

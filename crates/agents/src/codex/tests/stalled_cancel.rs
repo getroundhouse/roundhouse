@@ -105,7 +105,7 @@ async fn a_cancel_that_cant_pause_the_goal_ends_the_process() {
 
 #[tokio::test(start_paused = true)]
 async fn a_cancel_that_cant_stop_the_turns_commands_ends_the_process() {
-    for (stuck, command) in [(TERMINATE, None), (LIST, Some(Terminal::Approved))] {
+    for (stuck, command) in [(TERMINATE, None), (LIST, Some(Terminal::started(None)))] {
         let (mut codex, _said) = working().await;
         if let Some(command) = command {
             codex.shared.state.lock().work(None).terminals.insert("serve".into(), command);

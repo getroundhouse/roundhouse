@@ -52,7 +52,7 @@ fn a_new_database_starts_as_the_floors_release_left_one() {
     let (new, left) = (dir.path().join("new.db"), dir.path().join("left.db"));
     let backups = dir.path().join("backups");
 
-    migrate_through(&mut open_connection(&new).unwrap(), Some(&backups), &[]).unwrap();
+    migrate_through(&mut open_connection(&new).unwrap(), Some(&backups), &[], &mut |_| {}).unwrap();
     made_from(&left, LEFT_BY_THE_FLOOR);
 
     assert_eq!(schema_version(&open_connection(&new).unwrap()).unwrap(), STARTS_AT.migrations);

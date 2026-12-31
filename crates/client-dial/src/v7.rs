@@ -3,11 +3,12 @@ use std::time::Instant;
 
 use client_core::diagnostics::Network;
 use client_core::runtime::spawn_owned;
-use client_core::{ApplicationChannel, Result};
+use client_core::{ApplicationChannel, ClientError, HearsStart, Result};
 use client_endpoint::{ClientKey, Closer, Route, not_listed};
 use protocol::client::hub::{HubClient, HubStatus, Nearby};
+use protocol::client::startup::Startup;
 use protocol::client::v7::{ClientToHub, ClientV7};
-use rrpc::Error;
+use rrpc::{Error, Update};
 use rrpc_iroh::Iroh;
 use rrpc_runtime::{Compression, Connection, Session};
 use tokio::runtime::Handle;
@@ -16,9 +17,48 @@ use crate::discovery::Discovery;
 use crate::paired::{PairedHub, WITHIN, reach};
 use crate::wire::{Link, network};
 
+/// Reads the hub's status, once it has started if it's starting. Returns by when the rest of the dial has to finish,
+/// which waiting for the hub doesn't count towards.
+pub(super) async fn admit(
+    channel: &ApplicationChannel,
+    hears: Option<&HearsStart>,
+    deadline: Instant,
+) -> Result<(HubStatus, Instant)> {
+    match opening_read(channel.status(), deadline).await {
+        Err(Error::Unavailable) => {
+            started(channel, hears).await?;
+            let deadline = Instant::now() + WITHIN;
+            Ok((opening_read(channel.status(), deadline).await?, deadline))
+        }
+        status => Ok((status?, deadline)),
+    }
+}
+
+/// Waits for as long as the connection lasts, since updating a large database takes minutes.
+async fn started(channel: &ApplicationChannel, hears: Option<&HearsStart>) -> Result<()> {
+    let mut watch = channel.startup().watch().await?;
+    let mut step = watch.initial.clone();
+    loop {
+        if let Some(hears) = hears {
+            hears.hear(&step);
+        }
+        match step {
+            Startup::Ready => return Ok(()),
+            Startup::Failed(why) => return Err(ClientError::DidntStart(why)),
+            Startup::Starting | Startup::UpdatingDatabase { .. } | Startup::Unknown => {}
+        }
+        step = loop {
+            match watch.next().await? {
+                Update::Value(next) | Update::Replace(next) => break next,
+                Update::Progress => {}
+            }
+        };
+    }
+}
+
 /// Recovery can queue an authenticated connection for longer than one subscription open.
 /// Repeat only the opening snapshot on this wire, and only within the original dial budget.
-pub(super) async fn admit(status: rrpc::Read<HubStatus, HubStatus>, deadline: Instant) -> rrpc::Result<HubStatus> {
+async fn opening_read(status: rrpc::Read<HubStatus, HubStatus>, deadline: Instant) -> rrpc::Result<HubStatus> {
     let open = ClientToHub::spec().open_timeout;
     loop {
         let start = Instant::now();
@@ -134,11 +174,14 @@ pub fn connect_v7(runtime: &Handle, hub: &PairedHub, key: &ClientKey, route: Rou
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc;
     use std::time::Instant;
 
+    use client_core::ApplicationChannel;
     use protocol::client::hub::HubClient;
+    use protocol::client::startup::Startup;
     use protocol::client::v7::ClientToHub;
-    use rrpc::{Error, Link, Opening, Pending, Request, Result, Task};
+    use rrpc::{Delivery, Error, Incoming, Link, Opening, Pending, Request, Result, Task};
 
     struct OpeningRead(Instant);
 
@@ -158,6 +201,49 @@ mod tests {
     async fn the_opening_read_submits_the_dial_deadline() {
         let deadline = Instant::now() + waiting::LIMIT;
         let client = rrpc::Client::new(ClientToHub::spec(), OpeningRead(deadline));
-        assert_eq!(super::admit(HubClient::new(client).status(), deadline).await, Err(Error::Unsupported));
+        assert_eq!(super::opening_read(HubClient::new(client).status(), deadline).await, Err(Error::Unsupported));
+    }
+
+    struct NoMore;
+
+    impl Incoming for NoMore {
+        fn ready(&self) -> bool {
+            true
+        }
+
+        fn next(&mut self) -> Task<'_, Delivery> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    /// Says it's ready, but never gives its status. Tells by when each read of it has to be answered.
+    struct Starting(mpsc::Sender<Instant>);
+
+    impl Link for Starting {
+        fn enqueue(&self, _: Request) -> Result<Pending<Vec<u8>>> {
+            panic!("admission must be a read")
+        }
+
+        fn exchange(&self, request: Request) -> Task<'_, Opening> {
+            let answer = if request.method.name == "HubStartup.current" {
+                assert_eq!(request.deadline, None, "it waits for as long as the hub takes");
+                let next: Option<Box<dyn Incoming>> = Some(Box::new(NoMore));
+                rrpc::encode(Startup::Ready).map(|initial| Opening::Accepted { initial, through: 0, next })
+            } else {
+                self.0.send(request.deadline.unwrap()).unwrap();
+                Err(Error::Unavailable)
+            };
+            Box::pin(async { answer })
+        }
+    }
+
+    #[tokio::test]
+    async fn waiting_for_the_hub_to_start_takes_none_of_the_dials_time() {
+        let (read, reads) = mpsc::channel();
+        let client = rrpc::Client::new(ClientToHub::spec(), Starting(read));
+        let deadline = Instant::now() + super::WITHIN / 2;
+        assert!(super::admit(&ApplicationChannel::new(client.into()), None, deadline).await.is_err());
+        assert_eq!(reads.recv(), Ok(deadline));
+        assert!(reads.recv().unwrap() >= deadline + super::WITHIN / 2);
     }
 }

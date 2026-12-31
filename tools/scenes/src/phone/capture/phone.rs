@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use client_core::ClientError;
@@ -16,10 +15,11 @@ use gpui_kit::{
 use image::RgbaImage;
 use mobile::{MemoryVault, MobileApp, Vault as _};
 use models::ModelFile;
+use parking_lot::Mutex;
 use spec_screens::Picture;
 use test_hub::TestHub;
 
-use super::connection::{DirectConnect, connecting_to, kept, older, unreachable};
+use super::connection::{DirectConnect, Finds, Holding, connecting_to, kept, older, unreachable};
 use crate::phone::screens::{Device, Hub, Model, SCRIPT, Screen, Step};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
@@ -46,7 +46,8 @@ pub(super) struct Phone {
     pub(super) cx: HeadlessAppContext,
     pub(super) handle: AnyWindowHandle,
     app: Entity<MobileApp>,
-    reachable: Arc<AtomicBool>,
+    finds: Arc<Mutex<Finds>>,
+    _holding: Holding,
     network: mobile::Told,
     _hub: Option<TestHub>,
     _runtime: client_dial::ClientRuntime,
@@ -61,6 +62,22 @@ fn window_on(device: Device) -> WindowOptions {
         focus: false,
         show: false,
         ..Default::default()
+    }
+}
+
+/// What the app finds when it connects, how connecting fails if it finds nothing, and the hub if there is one.
+fn reaching(hub: &Hub) -> (Finds, fn(&PairedHub) -> ClientError, Option<TestHub>) {
+    match hub {
+        Hub::Unpaired => (Finds::TheHub, unreachable, None),
+        Hub::Holds(build) => (Finds::TheHub, unreachable, Some(build())),
+        Hub::NeverAnswers => {
+            let hub = TestHub::new();
+            hub.wire().held_list.hold();
+            (Finds::TheHub, unreachable, Some(hub))
+        }
+        Hub::Older => (Finds::Nothing, older, None),
+        Hub::Updating(percent) => (Finds::AnUpdate(*percent), unreachable, None),
+        Hub::Unreachable => (Finds::Nothing, unreachable, None),
     }
 }
 
@@ -81,31 +98,10 @@ impl Phone {
     fn open(hub: &Hub, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Phone {
         let dir = tempfile::Builder::new().prefix("phone-gallery-").tempdir().unwrap();
         let vault = Arc::new(MemoryVault::default());
-        let reachable = Arc::new(AtomicBool::new(true));
-        let mut fails: fn(&PairedHub) -> ClientError = unreachable;
-        let mut live_hub = None;
-        match hub {
-            Hub::Unpaired => {}
-            Hub::Holds(build) => {
-                vault.save(&kept()).unwrap();
-                live_hub = Some(build());
-            }
-            Hub::NeverAnswers => {
-                vault.save(&kept()).unwrap();
-                let hub = TestHub::new();
-                hub.wire().held_list.hold();
-                live_hub = Some(hub);
-            }
-            Hub::Older => {
-                reachable.store(false, Ordering::Relaxed);
-                fails = older;
-                vault.save(&kept()).unwrap();
-            }
-            Hub::Unreachable => {
-                reachable.store(false, Ordering::Relaxed);
-                vault.save(&kept()).unwrap();
-            }
+        if !matches!(hub, Hub::Unpaired) {
+            vault.save(&kept()).unwrap();
         }
+        let (finds, fails, live_hub) = reaching(hub);
         let mut cx = HeadlessAppContext::with_platform(
             text_system.clone(),
             Arc::new(mobile::Assets),
@@ -125,7 +121,8 @@ impl Phone {
         // The app loads the highlighter on a separate thread, and draws code plain until it has.
         look::preload_highlighting();
         let connector = live_hub.as_ref().map(|hub| Arc::new(hub.connector_with_seven()) as DirectConnect);
-        let connect = connecting_to(connector, reachable.clone(), fails);
+        let finds = Arc::new(Mutex::new(finds));
+        let (holding, connect) = connecting_to(connector, finds.clone(), fails);
         let options = window_on(device);
         let runtime = client_dial::ClientRuntime::new("gallery-phone").unwrap();
         let startup = startup(&runtime, vault);
@@ -139,7 +136,8 @@ impl Phone {
             *scrollbar = scrollbar.clone().with_motion(motion);
         });
         let network = mobile::Told::on_wifi();
-        let mut phone = Phone { cx, handle, app, reachable, network, _hub: live_hub, _runtime: runtime, dir };
+        let mut phone =
+            Phone { cx, handle, app, finds, _holding: holding, network, _hub: live_hub, _runtime: runtime, dir };
         phone.wait_for_hub(hub);
         phone
     }
@@ -152,8 +150,16 @@ impl Phone {
             }
             // The workspace subscription answers while the connection is still catching up.
             Hub::NeverAnswers => self.wait_for(&id_of("workspace-search")),
+            Hub::Updating(_) => self.wait_for_update(),
             Hub::Unpaired | Hub::Older | Hub::Unreachable => {}
         }
+    }
+
+    fn wait_for_update(&mut self) {
+        self.until("the app to show the update", |phone| {
+            phone.cx.advance_clock(Duration::from_secs(1));
+            phone.cx.update(|cx| phone.app.read(cx).shows_hub_updating(cx))
+        });
     }
 
     #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]
@@ -209,7 +215,8 @@ impl Phone {
                 phone.cx.update(|cx| matches!(mobile::readiness(cx), dictation::Readiness::Ready))
             }),
             Step::Dictate { said, shows } => self.dictate(said, shows),
-            Step::LoseTheHub => self.lose_the_hub(),
+            Step::LoseTheHub => self.lose_the_hub(Finds::Nothing),
+            Step::UpdateTheHub(percent) => self.update_the_hub(*percent),
         }
         if matches!(step, Step::OpenChat(_) | Step::Tap("back")) {
             // A tap leaves no pointer hovering over a control in the chat or the list it came from.
@@ -219,11 +226,16 @@ impl Phone {
         }
     }
 
-    fn lose_the_hub(&mut self) {
-        self.reachable.store(false, Ordering::Relaxed);
+    fn lose_the_hub(&mut self, then: Finds) {
+        *self.finds.lock() = then;
         let app = self.app.clone();
         self.cx.update(|cx| app.update(cx, MobileApp::connect_again));
         self.until("the app to find the hub gone", |phone| phone.cx.update(|cx| !phone.app.read(cx).is_connected(cx)));
+    }
+
+    fn update_the_hub(&mut self, percent: u8) {
+        self.lose_the_hub(Finds::AnUpdate(percent));
+        self.wait_for_update();
     }
 
     /// What isn't here can't be downloaded, since there's nowhere to download it from, but for a stalled download.

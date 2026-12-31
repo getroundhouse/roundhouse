@@ -152,7 +152,7 @@ impl Server {
                     // Every queued request owns one of the permits that bound this channel.
                     requests.try_send(work).map_err(|_| Error::Internal)?;
                 }
-                Err(error @ (Error::Unsupported | Error::Overloaded | Error::Expired)) => {
+                Err(error @ (Error::Unsupported | Error::Unavailable | Error::Overloaded | Error::Expired)) => {
                     let deadline = start + self.limits.io_timeout.min(remaining);
                     let refusal = Returning::Refused { ticket, deadline, error };
                     answers.send(refusal).await.map_err(|_| Error::Disconnected)?;

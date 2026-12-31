@@ -50,6 +50,7 @@ mod gallery;
 mod goals;
 mod home;
 mod home_order;
+mod hub_starting;
 mod hub_switching;
 mod hub_updates;
 mod image_zoom;
