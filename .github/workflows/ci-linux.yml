@@ -54,22 +54,12 @@ jobs:
       - &runs-on-cache
         name: Connect the build cache
         uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
-      # Checksum freshness covers Rust sources, but build scripts' rerun-if-changed still checks mtimes. Blobless full
-      # history lets restore-mtimes stamp unchanged files and directories with their commit time so build scripts
-      # (such as gpui-kit-assets, look, video and boards) don't trigger a cascading rebuild over main's warm tree.
-      - &checkout-history
+      - &checkout
         name: Check out the selected commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.sha }}
           persist-credentials: false
-          fetch-depth: 0
-          filter: blob:none
-      - &restore-mtimes
-        name: Restore file timestamps
-        uses: ./.github/actions/restore-mtimes
-        with:
-          base: ${{ github.event.merge_group.base_sha || '' }}
       - &linux-packages
         name: Install Linux packages
         run: .github/install-linux-packages.sh
@@ -105,6 +95,9 @@ jobs:
           restore-keys: |
             ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-
             ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-
+      - &restore-mtimes
+        name: Set build input timestamps
+        uses: ./.github/actions/restore-mtimes
       - name: Check formatting
         if: ${{ !inputs.warm }}
         run: cargo fmt --all --check
@@ -156,13 +149,13 @@ jobs:
     timeout-minutes: 60
     steps:
       - *runs-on-cache
-      - *checkout-history
-      - *restore-mtimes
+      - *checkout
       - *linux-packages
       - *mold
       - *zig
       - *toolchain
       - *restore-tree
+      - *restore-mtimes
       - name: Check release builds
         run: cargo rh check
         env:
@@ -184,8 +177,7 @@ jobs:
       nextest: ${{ steps.nextest.outcome }}
     steps:
       - *runs-on-cache
-      - *checkout-history
-      - *restore-mtimes
+      - *checkout
       - *linux-packages
       - *mold
       - *zig
@@ -196,6 +188,7 @@ jobs:
       - name: Set up nextest
         uses: ./.github/actions/nextest
       - *restore-tree
+      - *restore-mtimes
       # The build of Chrome the real browser's test starts, cached by Stable's version.
       # With Google's listing out of reach, an earlier build is restored, and the tests start that.
       - name: Resolve the Chrome version

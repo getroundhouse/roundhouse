@@ -1,10 +1,5 @@
-name: Restore git commit mtimes
-description: Sets unchanged tracked files and directories to their last git commit time so build.rs rerun-if-changed stays fresh on warm caches
-inputs:
-  base:
-    description: Base commit SHA whose diff from HEAD stays at checkout time (defaults to HEAD^1 on merge commits)
-    required: false
-    default: ''
+name: Set build input timestamps
+description: Mark files and directories that changed since the restored Cargo build as newer than its output
 runs:
   using: node24
   main: index.mjs
