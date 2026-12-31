@@ -32,6 +32,8 @@ async fn asking_for_a_runs_account_neither_starts_a_worker_nor_asks_a_replacemen
     let agent = hub.store.chat_selection(&chat.id).unwrap().agent;
     let link = hub.running_worker(&workspace.id).unwrap().id();
     let provider = hub.provider(&workspace.provider).unwrap();
+    // Setup starts another worker if it loses the one it's running on.
+    hub.setups_finished().await;
     hub.close_worker(&workspace, provider.as_ref()).await;
     let starts = asked.provider.workers_started();
     let lookup = || hub.account_of(&workspace.id, agent, link);
