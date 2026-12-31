@@ -43,11 +43,14 @@ pub(super) fn wheel(hover: Entity<Hover>) -> AnyElement {
     .into_any_element()
 }
 
-pub(super) fn rail(jumps: Jumps, lines: Rc<[Line]>) -> AnyElement {
+pub(super) fn rail(jumps: Jumps, lines: Rc<[Line]>, height: gpui_kit::Pixels) -> AnyElement {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hit, window, cx| {
-            jumps.hover.update(cx, |h, _| h.rail = bounds);
+            jumps.hover.update(cx, |h, _| {
+                h.rail = bounds;
+                h.rail.size.height = height;
+            });
             touch(hit.clone(), jumps.clone(), lines.clone(), window);
             mouse(hit, jumps, lines, window);
         },

@@ -3,33 +3,18 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui_kit::{App, Bounds, Context, Global, Pixels, Point, Subscription, Task, Window, px};
+use gpui_kit::{App, Bounds, Context, Pixels, Point, Subscription, Task, Window, px};
 use look::motion::{self, ScrollingOn};
 
 use super::Line;
+use super::feedback::{Feedback, OutlineClick, feel};
 use super::position::Position;
 use super::ticks::{MOST_TICKS, shown};
 
 const OPEN_DELAY: Duration = Duration::from_millis(150);
-/// Enough time to cross a gap beside a short prompt on the way to a longer one.
+/// Give a pointer that strays outside the outline a moment to come back.
 const CLOSE_DELAY: Duration = Duration::from_millis(200);
 const HOLD: Duration = Duration::from_millis(250);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OutlineClick {
-    Prepare,
-    Tick,
-    Latest,
-}
-
-pub struct OutlineFeedback(pub Box<dyn Fn(OutlineClick)>);
-impl Global for OutlineFeedback {}
-
-fn feel(click: OutlineClick, cx: &App) {
-    if let Some(feedback) = cx.try_global::<OutlineFeedback>() {
-        (feedback.0)(click);
-    }
-}
 
 struct Press {
     touch: bool,
@@ -51,6 +36,8 @@ struct Fold {
 #[derive(Default)]
 pub(super) struct Hover {
     pub pos: Position,
+    /// Fraction of the edge fade showing above and below the list.
+    pub cut: (f32, f32),
     pub open: bool,
     pub hits: Vec<(usize, Bounds<Pixels>)>,
     pub rail: Bounds<Pixels>,
@@ -64,7 +51,7 @@ pub(super) struct Hover {
     fold: Option<Fold>,
     waiting: Option<Task<()>>,
     over: bool,
-    last_click: Option<Instant>,
+    feedback: Feedback,
     rail_x: Option<Pixels>,
     wheel_remainder: Pixels,
     _escape: Option<Subscription>,
@@ -173,18 +160,33 @@ impl Hover {
         }
     }
 
+    pub(super) fn shows_end(&self) -> bool {
+        self.pos.first + self.pos.slots() == self.pos.count && (!self.open || self.cut.1 <= 0.0)
+    }
+
     pub(super) fn pressed(&self) -> bool {
         self.press.is_some()
     }
 
     fn aim(&mut self, y: Pixels, touch: bool, cx: &mut Context<Self>) {
+        if !touch && self.shows_end() && y >= self.pos.half() {
+            // Entering from a visible prompt must leave the folded list still.
+            if !self.open || self.hits.is_empty() {
+                self.pos.aim(self.pos.half(), false, cx.reduce_motion(), self.pane.size.height);
+            }
+            self.pos.focus = self.pos.count - 1;
+            self.pos.latest = true;
+            self.pending_scroll = px(0.0);
+            self.glide = None;
+            return;
+        }
         let before = self.pos;
         self.pos.aim(y, touch, cx.reduce_motion(), self.pane.size.height);
         if self.open && self.fold.is_none() && !cx.reduce_motion() {
             let target = self.pos.y;
             if self.pos.anchor != before.anchor {
                 let last = self.glide.take().map_or_else(|| cx.background_executor().now(), |(_, last)| last);
-                if let Some((_, bounds)) = self.hits.iter().find(|(i, _)| *i == self.pos.anchor) {
+                if let Some(bounds) = self.row(self.pos.anchor) {
                     self.pos.y = bounds.center().y - self.pane.center().y;
                     self.glide = Some((target, last));
                 }
@@ -194,15 +196,7 @@ impl Hover {
             }
         }
         if touch {
-            let now = cx.background_executor().now();
-            if self.pos.latest != before.latest {
-                feel(if self.pos.latest { OutlineClick::Latest } else { OutlineClick::Tick }, cx);
-            } else if before.focus != self.pos.focus
-                && self.last_click.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_millis(80))
-            {
-                feel(OutlineClick::Tick, cx);
-                self.last_click = Some(now);
-            }
+            self.feedback.moved(before, self.pos, cx);
         }
     }
 
@@ -220,7 +214,7 @@ impl Hover {
         });
         self.touch = touch;
         self.pending_scroll = px(0.0);
-        self.last_click = None;
+        self.feedback = Feedback::default();
         if touch {
             feel(OutlineClick::Prepare, cx);
         }
@@ -303,6 +297,12 @@ impl Hover {
             self.pos.first = self.pos.first.saturating_add_signed(isize::try_from(steps).unwrap_or_default()).min(last);
             self.aim(point.y - self.rail.center().y, false, cx);
         } else {
+            // Start from the drawn position, even when an end of the list stopped a glide early.
+            if !self.touch
+                && let Some(row) = self.row(self.pos.anchor)
+            {
+                self.pos.y = row.center().y - self.pane.center().y;
+            }
             self.wheel_remainder = px(0.0);
             self.glide = None;
             self.pending_scroll += delta;
@@ -310,8 +310,17 @@ impl Hover {
         cx.notify();
     }
 
+    fn row(&self, i: usize) -> Option<Bounds<Pixels>> {
+        self.hits.iter().find(|(ix, _)| *ix == i).map(|(_, bounds)| *bounds)
+    }
+
+    pub(super) fn visibility(&self, i: usize) -> f32 {
+        let Some(row) = self.row(i) else { return 0.0 };
+        (row.intersect(&self.pane).size.height / row.size.height).clamp(0.0, 1.0)
+    }
+
     pub(super) fn hit(&self, point: Point<Pixels>) -> Option<usize> {
-        self.hits.iter().find(|(_, b)| b.contains(&point)).map(|hit| hit.0)
+        self.hits.iter().find(|(_, b)| b.dilate(look::Space::XSmall.size()).contains(&point)).map(|hit| hit.0)
     }
 
     fn mouse_drag(&mut self, point: Point<Pixels>, cx: &mut Context<Self>) {
@@ -322,7 +331,7 @@ impl Hover {
                 press.y = px(0.0);
             }
             if let Some(i) = self.hit(point) {
-                self.pos.focus = i;
+                self.pos.focus_row(i);
                 cx.notify();
             }
         }
@@ -340,7 +349,11 @@ impl Hover {
             return;
         }
         let hit = self.open.then(|| self.hit(point)).flatten();
-        let over = rail || hit.is_some();
+        // Keep the whole path from the ticks to every visible prompt open, including gaps between rows.
+        // Only the actual rows can change the selection.
+        let area = self.hits.iter().fold(self.rail, |area, (_, row)| area.union(row));
+        let over = rail
+            || (self.open && self.pane.contains(&point) && area.dilate(look::Space::Large.size()).contains(&point));
         if !rail {
             self.glide = None;
             self.rail_x = None;
@@ -359,9 +372,9 @@ impl Hover {
                 cx.notify();
             }
         } else if let Some(i) = hit
-            && i != self.pos.focus
+            && (i != self.pos.focus || self.pos.latest)
         {
-            self.pos.focus = i;
+            self.pos.focus_row(i);
             cx.notify();
         }
         if self.over == over && self.waiting.is_some() {

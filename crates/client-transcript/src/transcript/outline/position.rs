@@ -34,6 +34,13 @@ impl Position {
         self.first = self.anchor.saturating_sub(slot).min(new.len().saturating_sub(MOST_TICKS));
     }
 
+    /// A tall pane can show more prompts than there are ticks. Keep the pointed row on the strip.
+    pub(super) fn focus_row(&mut self, index: usize) {
+        self.latest = false;
+        self.focus = index;
+        self.first = self.first.clamp(index.saturating_sub(self.slots() - 1), index);
+    }
+
     pub(super) fn slots(self) -> usize {
         self.count.min(MOST_TICKS)
     }

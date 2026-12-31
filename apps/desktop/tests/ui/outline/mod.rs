@@ -4,6 +4,8 @@ mod jumps;
 
 mod navigating;
 
+mod scrolling;
+
 mod steps;
 
 mod worlds;
