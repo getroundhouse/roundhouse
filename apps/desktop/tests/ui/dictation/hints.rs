@@ -5,7 +5,7 @@ use protocol::model::{DecisionDraft, SoFar};
 use test_hub::events::{finished_turn, first_turn, text, user_prompt};
 use test_hub::{TestHub, Turn};
 
-use super::support::{hearing, hold_option_space, let_go, ready_with, say};
+use super::support::{ended, hearing, hold_option_space, let_go, ready_with, say};
 use crate::support::Ui;
 
 #[gpui_kit::test]
@@ -31,11 +31,14 @@ fn composer_dialog_and_question_answers_pass_their_surrounding_terms_as_hints(cx
     say(&mut ui, &engine, "use sqlite in tokio.");
     ui.wait("the dialog's live text", |ui| ui.has("dictation-live"));
     let_go(&mut ui);
+    // Escape cancels a recording until it ends, even after the last words appear.
+    ended(&mut ui);
     ui.wait("the dialog's dictated text", |ui| ui.dialog_text() == "Use sqlite in tokio.");
     assert!(engine.last_hints().words().iter().any(|h| h == &repo_name));
     ui.press("escape");
 
     // 2. Workspace composer hints the workspace, repository and identifiers from the chat (`Tokio`).
+    ui.wait_for_editable_draft();
     ui.click("dictate");
     say(&mut ui, &engine, "use sqlite in tokio.");
     hearing(&mut ui, "use");
