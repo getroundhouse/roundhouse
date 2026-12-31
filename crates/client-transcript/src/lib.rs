@@ -57,7 +57,9 @@ pub use selection::{KEY_CONTEXT, Way};
 #[cfg(feature = "testing")]
 pub use server_card::examples::report_request;
 pub use step_keys::{SelectStepBack, SelectStepOn, StepBack, StepOn, Steps};
-pub use transcript::{Headings, SetupAction, Transcript, TranscriptEvent, chat_disconnected};
+pub use transcript::{
+    Headings, OutlineClick, OutlineFeedback, SetupAction, Transcript, TranscriptEvent, chat_disconnected,
+};
 pub use videos::{Still, VideoPlayer, VideoSource, still};
 
 /// Such as its workspace, whose words the field favours after its own hint words.

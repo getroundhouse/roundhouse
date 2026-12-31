@@ -253,3 +253,14 @@ fn a_step_with_shift_stops_at_the_prompts_with_words_loaded_around_it() {
         assert_eq!(selecting_stops(&lines, loaded, tail, row), want, "{name}");
     }
 }
+
+#[test]
+fn inserting_earlier_prompts_keeps_the_same_bubbles_under_the_tick_and_pointer() {
+    let before = at_rows(&(10..40).collect::<Vec<_>>());
+    let after = at_rows(&(7..41).collect::<Vec<_>>());
+    let mut pos = position::Position { first: 5, anchor: 11, focus: 9, ..Default::default() };
+    pos.follow(&before, &after);
+    assert_eq!(after[pos.anchor].seq(), before[11].seq());
+    assert_eq!(after[pos.focus].seq(), before[9].seq());
+    assert_eq!(pos.anchor - pos.first, 6);
+}

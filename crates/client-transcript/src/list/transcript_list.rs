@@ -136,7 +136,6 @@ impl TranscriptList {
         self.state.borrow().shown.clone()
     }
 
-    #[cfg(any(test, feature = "testing"))]
     pub fn viewport(&self) -> Bounds<Pixels> {
         self.state.borrow().viewport
     }
@@ -247,7 +246,6 @@ impl TranscriptList {
             .child(bounce)
             .vertical_scrollbar(self);
         div()
-            .region(Region::Transcript)
             .relative()
             .size_full()
             .min_h_0()

@@ -61,6 +61,9 @@ pub(super) enum Step {
         caption: &'static str,
     },
     WaitFor(&'static str),
+    BrowseOutline {
+        latest: bool,
+    },
     PressLong(&'static str),
     PressLongNumbered(&'static str),
     Choose(&'static str),

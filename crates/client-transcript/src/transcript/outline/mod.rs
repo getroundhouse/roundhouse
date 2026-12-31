@@ -1,12 +1,14 @@
-//! A tick at the right of the chat for each prompt shows how far a long chat goes and where you are in it. The ticks
-//! themselves aren't clicked, so they can stay small.
+//! Browse the folded chat without moving its reading position.
 
 #[cfg(test)]
 use protocol::model::{CompactionLine, PromptLine};
 
 mod hover;
+mod input;
+pub use hover::{OutlineClick, OutlineFeedback};
 mod list;
 mod milestones;
+mod position;
 mod steps;
 #[cfg(test)]
 mod tests;

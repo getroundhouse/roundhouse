@@ -1,6 +1,5 @@
 #![cfg(test)]
 
-use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, TestAppContext, point, px};
 use protocol::model::{CompactionLine, Seq, SettledAt};
 use test_hub::events::{taken, text, user_prompt};
@@ -134,14 +133,8 @@ fn after_a_jump_the_list_opens_again_only_once_the_pointer_moves_over_the_ticks(
     let first = loaded_prompt_rows(&mut ui, &log)[0];
     open_the_list(&mut ui);
 
-    // Where the row covers the ticks, so once the list has gone the pointer rests on them.
-    let (row, ticks) = (ui.bounds(row_id("outline-prompt", first)), ui.bounds("outline"));
-    let on_the_ticks = point(ticks.origin.x + px(2.0), ticks.origin.y + px(8.0));
-    assert!(row.contains(&on_the_ticks), "the row covers the ticks there: {row:?} {ticks:?}");
-    let offset = on_the_ticks - row.origin;
-    let target = row_id("outline-prompt", first);
-    ui.cx.update_window(ui.handle, |_, window, cx| window.click_at(target, offset, cx)).unwrap();
-    ui.frame();
+    ui.click(row_id("outline-tick", first));
+    assert!(selected(&mut ui, row_id("outline-tick", first)));
     for _ in 0..3 {
         wait_out_the_list(&mut ui);
     }
@@ -183,7 +176,7 @@ fn jump_to_line(ui: &mut Ui<'_>, target: ElementId) {
     open_the_list(ui);
     for up in [true, false] {
         for _ in 0..40 {
-            if ui.visible(target.clone()) {
+            if ui.visible(target.clone()) && ui.bounds("outline-list").contains(&ui.bounds(target.clone()).center()) {
                 break;
             }
             let by = if up { px(60.0) } else { px(-60.0) };

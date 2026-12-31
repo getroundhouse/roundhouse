@@ -78,6 +78,12 @@ fn workspaces_in(hub: TestHub) -> (TestHub, WorkspaceId) {
     (hub, focus)
 }
 
+pub(super) fn long_chat() -> TestHub {
+    let (hub, focus) = workspaces();
+    hub.chat(&focus, Turn::Idle, crate::gallery::long_chats::many_turns());
+    hub
+}
+
 pub(super) fn hub() -> TestHub {
     finished_chat(workspaces())
 }
