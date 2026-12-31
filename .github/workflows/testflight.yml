@@ -27,7 +27,10 @@ concurrency:
 jobs:
   build:
     name: App · iOS / Build
-    runs-on: homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/sticky=testflight:80gb
+    runs-on: >-
+      homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/sticky=testflight:80gb/priority=${{ case(
+        github.event_name == 'schedule', 5,
+        10) }}
     timeout-minutes: 60
     env:
       CARGO_TERM_COLOR: always

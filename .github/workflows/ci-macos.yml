@@ -36,7 +36,13 @@ jobs:
       contents: read
       id-token: write
     # A cold build needs more than the 40 GiB free on the default root disk when the sticky disk is unavailable.
-    runs-on: homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/disk=130/sticky=cargo:100gb
+    runs-on: >-
+      homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/disk=130/sticky=cargo:100gb/priority=${{ case(
+        inputs.repetitions > 0, 5,
+        github.event_name == 'push', 30,
+        github.event_name == 'merge_group', 20,
+        github.event.pull_request.user.login == 'renovate[bot]', 0,
+        10) }}
     timeout-minutes: ${{ inputs.repetitions && 150 || 60 }}
     env:
       # GitHub's CI=true turns off incremental compilation.
