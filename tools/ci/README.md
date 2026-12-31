@@ -38,9 +38,15 @@ License and dependency checks read manifests for other targets. Cargo holds the 
 
 To reproduce a restore, copy the cached index, archives and Git databases into a fresh `CARGO_HOME`. Compare fetching all targets with `cargo fetch --locked --target aarch64-unknown-linux-gnu`. Start each run from a fresh copy.
 
-## Home Lab caches
+## Self-hosted runner priority
 
-Run [Home Lab checkout](https://github.com/zlangbert/homelab-ci-action#checkout) before [Rust setup](../../.github/actions/homelab-rust/action.yml) so it can read the checkout's toolchain pin. The sticky disk keeps the checkout and `target/`. Temporary files stay on the VM so Windows can unpack tools without crossing a symlink.
+The `priority` label gives a job a head start of 0 to 60 minutes without interrupting running jobs. CI on `main` gets 30 because its sticky disks seed other builds. Merge groups get 20, including changes from Renovate once queued.
+
+Ordinary PRs and manual builds get 10. Automatic Edge and TestFlight builds and manual stress tests get 5. Renovate PRs get 0, even when a person reruns them.
+
+## Self-hosted runner caches
+
+Run the [checkout action](https://github.com/zlangbert/homelab-ci-action#checkout) before [Rust setup](../../.github/actions/homelab-rust/action.yml) so it can read the checkout's toolchain pin. The sticky disk keeps the checkout and `target/`. Temporary files stay on the VM so Windows can unpack tools without crossing a symlink.
 
 **Cold build or full disk.** Look for `Sticky workspace` or `Continuing cold` in the checkout log. A missing PR number after merge or a change in disk size can prevent reuse. Check which volume held the checkout before resizing it.
 

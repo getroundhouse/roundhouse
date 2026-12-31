@@ -74,7 +74,7 @@ jobs:
             const pathsOf = (files) => files.flatMap((f) =>
               f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
 
-            // Main takes priority on one of two VMs. A source refresh needs several more jobs to pay for it.
+            // A source refresh gets a head start on one of two VMs and needs several more jobs to pay for it.
             async function shouldWarmMac(paths) {
               if (paths.some(isMacPushCacheFile)) return true;
               if (process.env.GITHUB_RUN_ATTEMPT !== '1' || !paths.some((p) => p.endsWith('.rs') && !isDocOrSite(p))) {
@@ -217,7 +217,7 @@ jobs:
   macos:
     name: Workspace
     needs: plan
-    permissions: &homelab
+    permissions: &self-hosted
       contents: read
       id-token: write
     # A skipped caller would appear as just "Workspace" in the Mac cache history.
@@ -246,9 +246,13 @@ jobs:
   guide:
     name: Repository / Build guide
     needs: plan
-    permissions: *homelab
+    permissions: *self-hosted
     if: needs.plan.outputs.guide == 'true' && github.event_name != 'push'
-    runs-on: homelab=${{ github.run_id }}/os=linux/arch=arm64/image=linux-ci/cpu=8/ram=8/sticky=guide:32gb
+    runs-on: >-
+      homelab=${{ github.run_id }}/os=linux/arch=arm64/image=linux-ci/cpu=8/ram=8/sticky=guide:32gb/priority=${{ case(
+        github.event_name == 'merge_group', 20,
+        github.event.pull_request.user.login == 'renovate[bot]', 0,
+        10) }}
     timeout-minutes: 15
     steps:
       - *checkout

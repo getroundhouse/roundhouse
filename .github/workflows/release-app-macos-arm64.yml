@@ -38,7 +38,11 @@ jobs:
       sizes: ${{ steps.sizes.outputs.sizes }}
       state: ${{ steps.sizes.outputs.state }}
     # Keep release builds on a separate disk since each job prunes unused Cargo outputs, including CI's test builds.
-    runs-on: homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/sticky=release:80gb
+    runs-on: >-
+      homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/sticky=release:80gb/priority=${{ case(
+        github.event_name == 'push', 5,
+        github.event.pull_request.user.login == 'renovate[bot]', 0,
+        10) }}
     timeout-minutes: 45
     concurrency:
       group: release-build-macos-${{ github.ref }}

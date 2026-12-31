@@ -1,5 +1,5 @@
-name: Home Lab Rust
-description: Prepare the checkout's Rust toolchain and compiler caches on Home Lab runners
+name: Set up Rust on a self-hosted runner
+description: Prepare the checkout's Rust toolchain and compiler caches on self-hosted runners
 inputs:
   extra-caches:
     description: Sticky cache entries in addition to rustup, one per line
@@ -21,7 +21,7 @@ runs:
     - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       with:
         version: v0.23.0
-        # Home Lab reports both tiers and stops the server before the disk unmounts.
+        # The next action reports both tiers and stops the server before the disk unmounts.
         disable_annotations: true
     - uses: zlangbert/homelab-ci-action/sccache@2a49f5812a2760a27feec03d07fb763cfd1ac006 # v1.11.0
       with:

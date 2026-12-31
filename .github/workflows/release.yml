@@ -68,7 +68,7 @@ jobs:
   # GitHub needs the secret names even when the called job uses the release environment.
   macos-arm64:
     name: App · macos-arm64
-    permissions: &homelab
+    permissions: &self-hosted
       contents: read
       id-token: write
     uses: ./.github/workflows/release-app-macos-arm64.yml
@@ -97,7 +97,7 @@ jobs:
 
   win-amd64:
     name: App · win-amd64
-    permissions: *homelab
+    permissions: *self-hosted
     uses: ./.github/workflows/release-app-win-amd64.yml
     secrets: *package-secrets
 

@@ -27,7 +27,11 @@ jobs:
     uses: ./.github/workflows/release-build-app-windows.yml
     with:
       arch: amd64
-      runner: homelab=${{ github.run_id }}/os=windows/arch=amd64/cpu=4/ram=8/sticky=release:80gb
+      runner: >-
+        homelab=${{ github.run_id }}/os=windows/arch=amd64/cpu=4/ram=8/sticky=release:80gb/priority=${{ case(
+          github.event_name == 'push', 5,
+          github.event.pull_request.user.login == 'renovate[bot]', 0,
+          10) }}
 
   publish:
     name: Edge
