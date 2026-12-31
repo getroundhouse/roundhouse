@@ -171,9 +171,20 @@ pub(crate) fn run_command(
     if let Some(rest) = command.strip_prefix("think-until:") {
         return turn.say(Block::Thinking, until(rest), UNTIL_POLL, rx, queued, eof);
     }
-    if let Some(count) = command.strip_prefix("burst:") {
-        let chunks = Vec::from_fn(count.parse().unwrap(), |i| format!("{i} "));
-        return turn.say(Block::Text, chunks, Duration::ZERO, rx, queued, eof);
+    if let Some(rest) = command.strip_prefix("burst:") {
+        let (count, rest) = rest.split_once(':').unwrap();
+        let (size, file) = rest.split_once(':').unwrap();
+        let size: usize = size.parse().unwrap();
+        let mut writing = turn.start_writing(Block::Text);
+        for i in 0..count.parse::<usize>().unwrap() {
+            turn.write(&mut writing, format!("{i} "));
+            let sent = i + 1;
+            if sent.is_multiple_of(size) && pause_until_made(Path::new(&format!("{file}.{sent}")), rx, queued, eof) {
+                return true;
+            }
+        }
+        turn.finish_writing(writing);
+        return false;
     }
     if let Some(rest) = command.strip_prefix("prose:") {
         let (paragraphs, seed) = rest.split_once(':').unwrap();

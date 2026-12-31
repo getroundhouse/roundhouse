@@ -245,32 +245,7 @@ pub(crate) fn patient_with_workers() -> Timers {
 }
 
 pub(crate) fn wait_until(what: &str, condition: impl FnMut() -> bool) {
-    wait_while_progressing(what, || (), condition);
-}
-
-/// Gives up once `progress` has stayed the same for `TIMEOUT`, so it fails when the work stops, not when it's slow.
-pub(crate) fn wait_while_progressing<P: PartialEq>(
-    what: &str,
-    mut progress: impl FnMut() -> P,
-    mut condition: impl FnMut() -> bool,
-) {
-    let mut last = progress();
-    loop {
-        let held = waiting::thread::wait_ok(|| {
-            if condition() {
-                return Ok(true);
-            }
-            let now = progress();
-            if now == last {
-                return Err(format!("timed out waiting for {what}"));
-            }
-            last = now;
-            Ok(false)
-        });
-        if held {
-            return;
-        }
-    }
+    waiting::thread::wait(what, condition);
 }
 
 pub(crate) fn prompt_and_wait(client: &Connection, chat: &ChatId, text: &str) -> Seq {
@@ -307,18 +282,8 @@ impl TestDaemon {
     }
 
     pub(crate) fn wait_for_turn_end(&self, client: &Connection, chat_id: &ChatId, count: usize) -> Vec<ChatEvent> {
-        self.wait_for_turn_end_while_progressing(client, chat_id, count, || ())
-    }
-
-    pub(crate) fn wait_for_turn_end_while_progressing<P: PartialEq>(
-        &self,
-        client: &Connection,
-        chat_id: &ChatId,
-        count: usize,
-        progress: impl FnMut() -> P,
-    ) -> Vec<ChatEvent> {
         let mut events = Vec::new();
-        wait_while_progressing(&format!("{count} turn(s) to end"), progress, || {
+        wait_until(&format!("{count} turn(s) to end"), || {
             events = self.events(chat_id);
             let ended = events.iter().filter(|e| matches!(e.body, EventBody::TurnEnded { .. })).count();
             ended >= count && test_hub::listed_chat(client, chat_id).activity.status == ChatStatus::Idle
