@@ -3,12 +3,14 @@
 #[cfg(test)]
 use protocol::model::{CompactionLine, PromptLine};
 
+mod feedback;
 mod hover;
 mod input;
-pub use hover::{OutlineClick, OutlineFeedback};
+pub use feedback::{OutlineClick, OutlineFeedback};
 mod list;
 mod milestones;
 mod position;
+mod rail;
 mod steps;
 #[cfg(test)]
 mod tests;

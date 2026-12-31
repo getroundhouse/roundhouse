@@ -34,7 +34,7 @@ In the middle, the workspace that's selected. The app opens on the one it was le
 | The header | The workspace's title, with its branch and its base. In a narrow window, hover over the title to see them |
 | The tabs | A tab for each chat, after the file tab, the subagent tab and the proposal tab when they're open, then one for each terminal, and the `+` that opens a new chat or a new terminal |
 | The chat | The conversation: your prompts, and what the agent said and did |
-| The outline | Short ticks at the chat's right, one for each prompt |
+| The outline | Ticks for prompts and other milestones at the right of the chat. With a pointer, the bent tick jumps to the end |
 | The composer | Where you type a prompt |
 
 The composer's bottom row has a `+` that attaches files and turns on plan mode, a [model picker](../guides/choose-a-model.md) with numbered levels, bars for your plan's limits, a ring for the context, and Send.

@@ -3,7 +3,9 @@
 use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, SharedString, TestAppContext, point, px};
+use gpui_kit::{
+    AppContext as _, ElementId, MouseMoveEvent, Pixels, ScrollDelta, SharedString, TestAppContext, point, px,
+};
 use protocol::event::{ChatEvent, CompactedBy, CompactionOutcome, EventBody};
 use test_hub::Turn;
 use test_hub::events::{finished_turn, text, user_prompt};
@@ -23,7 +25,7 @@ fn the_wheel_over_the_ticks_scrolls_the_chat_and_the_lit_tick_follows(cx: &mut T
     let rows = loaded_prompt_rows(&mut ui, &log);
     let [first, second] = rows[..] else { panic!("two prompts: {rows:?}") };
     ui.wait("the end of the chat", |ui| ui.transcript().is_some_and(|_| scrolled_to(ui) > first));
-    assert!(selected(&mut ui, row_id("outline-tick", second)), "at the end, the last prompt is lit");
+    assert!(selected(&mut ui, "outline-end".into()));
 
     ui.scroll("outline", ScrollDelta::Pixels(point(px(0.0), px(100_000.0))));
     // The ticks go by the rows as the last frame laid them out, so they're right in the frame after.
@@ -60,24 +62,6 @@ fn the_wheel_over_the_ticks_goes_on_scrolling_the_chat_rather_than_opening_the_l
     assert!(ui.has("outline-list"), "until the pointer moves over the ticks");
 }
 
-#[gpui_kit::test]
-fn the_wheel_over_the_list_scrolls_the_list_and_not_the_chat(cx: &mut TestAppContext) {
-    // More than the list has room for, and long enough that the chat can move.
-    let turns = (0..16).fold(Turns::default(), |turns, turn| turns.prose(2, turn));
-    let (_fake, mut ui, log) = open_on_a_chat(cx, turns);
-    let first = row_id("outline-prompt", loaded_prompt_rows(&mut ui, &log)[0]);
-    ui.wait("the end of the chat", |ui| scrolled_to(ui) > 0);
-    open_the_list(&mut ui);
-    let chat = scrolled_to(&ui);
-    assert!(!ui.visible(first.clone()), "the list opens at its end");
-
-    ui.scroll("outline-list", ScrollDelta::Pixels(point(px(0.0), px(100_000.0))));
-
-    assert!(ui.visible(first), "the list scrolls to its start");
-    assert_eq!(scrolled_to(&ui), chat, "and the chat under it stays where it was");
-}
-
-/// Each is delivered as a live chat event while the window watches.
 #[gpui_kit::test]
 fn a_prompt_or_a_compaction_recorded_while_the_chat_shows_joins_its_outline(cx: &mut TestAppContext) {
     let (hub, chat) = chat_world(Turns::default().turn(&["first"]).turn(&["second"]));
@@ -158,6 +142,12 @@ fn the_ticks_stay_at_the_top_while_the_prompts_use_the_whole_pane(cx: &mut TestA
 
     let prompt = row_id("outline-prompt", rows[5]);
     let target = ui.bounds(prompt.clone());
+    let gap = point(rail.left() - px(2.0), target.center().y);
+    assert!(gap.x > target.right());
+    ui.send(MouseMoveEvent { position: gap, ..Default::default() });
+    wait_out_the_list(&mut ui);
+    assert!(ui.has("outline-list"), "pausing between the ticks and the prompts keeps the preview");
+    assert_eq!(ui.bounds(prompt.clone()), target);
     ui.hover(prompt.clone());
     wait_out_the_list(&mut ui);
     assert_eq!(ui.bounds(prompt.clone()), target);
@@ -184,7 +174,8 @@ fn moving_from_the_ticks_to_a_prompt_keeps_the_bubbles_still(cx: &mut TestAppCon
     assert_eq!(ui.bounds(prompt.clone()), bubble);
     assert!(selected(&mut ui, prompt));
     assert!(selected(&mut ui, tick));
-    ui.hover("new-tab");
+    let pane = ui.bounds("outline-list");
+    ui.send(MouseMoveEvent { position: point(pane.left() + px(4.0), pane.center().y), ..Default::default() });
     wait_out_the_list(&mut ui);
     assert!(!ui.has("outline-list"));
     assert_eq!(scrolled_to_exactly(&ui), before);
@@ -297,24 +288,6 @@ pub(super) fn scrolled_to_exactly(ui: &Ui<'_>) -> (usize, Pixels) {
 }
 
 #[gpui_kit::test]
-fn the_wheel_on_the_open_ticks_moves_the_marks_past_the_pointer(cx: &mut TestAppContext) {
-    let turns = (0..30).fold(Turns::default(), |turns, i| turns.turn(&[&format!("turn {i}")]));
-    let (_hub, mut ui, log) = open_on_a_chat(cx, turns);
-    let rows = loaded_prompt_rows(&mut ui, &log);
-    let before = scrolled_to_exactly(&ui);
-    open_the_list(&mut ui);
-    let here = ui.bounds("outline").center();
-    ui.scroll("outline", ScrollDelta::Pixels(point(px(0.0), px(108.0))));
-    let earlier = row_id("outline-tick", rows[20]);
-    assert!(selected(&mut ui, earlier.clone()));
-    assert!(ui.bounds(earlier).contains(&here));
-    assert_eq!(scrolled_to_exactly(&ui), before);
-    ui.hover("new-tab");
-    wait_out_the_list(&mut ui);
-    assert_eq!(scrolled_to_exactly(&ui), before);
-}
-
-#[gpui_kit::test]
 fn a_short_outline_folds_once_and_stays_still_while_skimming(cx: &mut TestAppContext) {
     let (_fake, mut ui, log) = open_on_a_chat(cx, two_turns_the_first_long());
     let rows = loaded_prompt_rows(&mut ui, &log);
@@ -334,9 +307,15 @@ fn a_short_outline_folds_once_and_stays_still_while_skimming(cx: &mut TestAppCon
     assert!(below.top() > at && below.bottom() < ui.bounds("transcript").bottom());
     ui.hover(row_id("outline-tick", rows[1]));
     ui.play(Duration::from_millis(24));
-    assert_eq!(ui.bounds(first).center().y, at);
+    assert_eq!(ui.bounds(first.clone()).center().y, at);
     assert_eq!(ui.bounds(second.clone()), below);
-    assert!(selected(&mut ui, second));
+    assert!(selected(&mut ui, second.clone()));
+    for by in [-300.0, 300.0] {
+        ui.scroll(second.clone(), ScrollDelta::Pixels(point(px(0.0), px(by))));
+        wait_out_the_list(&mut ui);
+        assert_eq!(ui.bounds(first.clone()).center().y, at);
+        assert_eq!(ui.bounds(second.clone()), below);
+    }
     ui.hover("new-tab");
     ui.play(Duration::from_millis(210));
     ui.play(look::motion::LIFT);

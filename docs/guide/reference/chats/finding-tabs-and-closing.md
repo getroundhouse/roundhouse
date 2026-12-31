@@ -4,12 +4,12 @@ How to find your way around a long chat, and between chats.
 
 ## The outline
 
-The ticks on the right mark your prompts in order. The white tick marks the prompt you're reading. Open the outline to fold the replies away and browse the prompts together, even those too far back for the chat to have loaded.
+The ticks on the right mark your prompts in order. The white tick marks your reading position. Open the outline to fold the replies away and browse the prompts together, even those too far back for the chat to have loaded.
 
-- **With a pointer**, rest on the ticks at the top right. Move along them to skim. Click a tick, a prompt or its number to jump. Move into empty space or press Escape to return to where you were reading.
+- **With a pointer**, rest on the ticks at the top right. Move along them to skim or cross over to scroll through the prompts. The ticks for visible prompts brighten. Click a tick, a prompt or its number to jump. Move left of the prompts or press Escape to return to where you were reading.
 - **On a touchscreen**, drag along the ticks and lift to jump. Or tap the ticks, scroll through the prompts and tap one. Tap empty space to go back.
 - **To go further**, hold down near either end of the ticks. Move back inside to step through the prompts one at a time.
-- **A jump puts the prompt at the bottom** so you can see what led up to it. To see the latest reply instead, drag a finger past the lower end of the ticks until the down arrow fills, then lift. You can also use **Jump to latest** at the bottom left of the chat.
+- **A jump puts the prompt at the bottom** so you can see what led up to it. To reach the end of the latest reply, click the bent tick below the last prompt tick. It stays white while you're at the end. On a touchscreen, drag a finger past the lower end of the ticks until the down arrow lights up, then lift. You can also use **Jump to latest** at the bottom left of the chat.
 
 ![The conversation folded to show numbered prompts beside the ticks](../../../spec/screens/outline-list.png)
 

@@ -116,6 +116,7 @@ fn a_chat_with_one_long_turn_jumps_back_up_to_its_prompt(cx: &mut TestAppContext
     let [only] = rows[..] else { panic!("one prompt: {rows:?}") };
     ui.wait("the end of the chat", |ui| scrolled_to(ui) > only);
 
+    let end = scrolled_to_exactly(&ui);
     jump_to(&mut ui, only);
 
     // The rows before it, where the agent started, draw nothing.
@@ -125,6 +126,18 @@ fn a_chat_with_one_long_turn_jumps_back_up_to_its_prompt(cx: &mut TestAppContext
         "the chat is at its start, since the prompt can't reach the bottom"
     );
     assert!(selected(&mut ui, row_id("outline-tick", only)), "and its tick is lit");
+    assert!(!selected(&mut ui, "outline-end".into()));
+
+    ui.hover("outline-end");
+    wait_out_the_list(&mut ui);
+    assert!(ui.has("outline-list"));
+    assert!(selected(&mut ui, "outline-end".into()));
+    assert_eq!(scrolled_to_exactly(&ui), (0, px(0.0)));
+    ui.click("outline-end");
+    ui.bring_the_next_frame();
+    assert!(!ui.has("outline-list"));
+    assert_eq!(scrolled_to_exactly(&ui), end);
+    assert!(selected(&mut ui, "outline-end".into()));
 }
 
 #[gpui_kit::test]
