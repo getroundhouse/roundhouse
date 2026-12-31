@@ -3,7 +3,7 @@ use protocol::capability::approvals::{Decision, Remember};
 use protocol::capability::background::Hears;
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::{CommandOutput, Ended};
-use protocol::event::{AgentRunState, AgentTask, ContentBlock, EventBody, TaskKind, TurnOutcome};
+use protocol::event::{AgentRunState, AgentTask, ContentBlock, EventBody, InferredCommand, TaskKind, TurnOutcome};
 use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
@@ -62,8 +62,50 @@ async fn overlapping_commands_stay_listed_across_turns_and_each_result_closes_ju
     assert_eq!(claims().background.background_commands.unwrap().hears, Hears::WhenItLooks);
 }
 
-fn task(call: &str) -> AgentTask {
-    AgentTask { command: Some("echo hello".into()), call: Some(call.into()), ..AgentTask::new(call, TaskKind::Command) }
+fn check_commands(listed: &[AgentTask], calls: &[&str]) {
+    assert_eq!(listed.len(), calls.len());
+    for (task, &call) in listed.iter().zip(calls) {
+        let command = AgentTask {
+            command: Some("echo hello".into()),
+            inferred_command: Some(task.inferred_command.unwrap()),
+            call: Some(call.into()),
+            ..AgentTask::new(call, TaskKind::Command)
+        };
+        assert_eq!(task, &command);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_list_counts_from_the_commands_own_start_even_after_the_turn_ends() {
+    use std::time::Duration;
+
+    use super::handoff::partly_taken::open;
+    use super::handoff::script::heard;
+    use super::stalled_cancel::checkpoint;
+
+    let (codex, mut output) = open(true).await;
+    codex.say(turn("thread", "one", "inProgress")).await;
+    codex.say(terminal("thread", "one", "build", "1")).await;
+    codex.say(checkpoint()).await;
+    heard(&mut output, "test/said").await;
+
+    for (after_ms, action, ages) in [
+        (500, terminal("thread", "one", "tests", "2"), vec![500]),
+        (300, turn("thread", "one", "completed"), vec![800, 300]),
+        (100, command("thread", "one", "tests", true), vec![900]),
+    ] {
+        tokio::time::advance(Duration::from_millis(after_ms)).await;
+        codex.say(action).await;
+        loop {
+            let next = waiting::task::for_signal("a new task list", output.recv()).await.unwrap();
+            if let AgentOutput::Event { body: EventBody::AgentTasks { tasks, .. }, .. } = next {
+                let commands: Vec<_> = tasks.iter().map(|task| task.inferred_command.unwrap()).collect();
+                let expected: Vec<_> = ages.into_iter().map(|elapsed_ms| InferredCommand { elapsed_ms }).collect();
+                assert_eq!(commands, expected);
+                break;
+            }
+        }
+    }
 }
 
 fn task_lists<'a>(events: &[&'a EventBody]) -> Vec<(usize, &'a [AgentTask])> {
@@ -90,10 +132,10 @@ fn check_tasks(events: &[&EventBody]) {
         .collect();
     assert_eq!(lists.len(), 4, "{events:?}");
     assert_eq!(ends.len(), 2);
-    assert_eq!(lists[0].1, [task("tests")]);
+    check_commands(lists[0].1, &["tests"]);
     assert!(lists[1].0 < ends[0], "the turn ends with its tasks known");
-    assert_eq!(lists[1].1, [task("build"), task("tests")]);
-    assert_eq!(lists[2].1, [task("build")]);
+    check_commands(lists[1].1, &["build", "tests"]);
+    check_commands(lists[2].1, &["build"]);
     assert!(lists[2].0 < ends[1] && ends[1] < lists[3].0);
     assert!(lists[3].1.is_empty());
     assert!(matches!(events.last(), Some(EventBody::AgentState { state: AgentRunState::Idle })));
@@ -127,7 +169,7 @@ async fn a_command_appears_when_codex_moves_on_and_leaves_as_soon_as_it_finishes
     let result = events.iter().position(|event| matches!(result_of(event), Some(("build", ..)))).unwrap();
     let end = events.iter().position(|event| matches!(event, EventBody::TurnEnded { .. })).unwrap();
     assert_eq!(lists.len(), 2);
-    assert_eq!(lists[0].1, [task("build")]);
+    check_commands(lists[0].1, &["build"]);
     assert!(lists[0].0 < thought);
     assert!(lists[1].1.is_empty());
     assert!(result < lists[1].0 && lists[1].0 < end);

@@ -1,4 +1,4 @@
-use protocol::event::{AgentTask, EventBody, TaskKind};
+use protocol::event::{AgentTask, EventBody, InferredCommand, TaskKind};
 
 use super::control;
 use super::running::Shared;
@@ -25,7 +25,10 @@ pub(super) async fn publish(shared: &Shared) {
             let part_of = parent.as_ref().filter(|id| state.subagents.at_work(id));
             tasks.extend(work.background.iter().map(|(id, command)| AgentTask {
                 call: Some(id.clone()),
-                command: Some(command.clone()),
+                command: Some(command.command.clone()),
+                inferred_command: Some(InferredCommand {
+                    elapsed_ms: u64::try_from(command.started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                }),
                 part_of: part_of.cloned(),
                 ..AgentTask::new(id.to_string(), TaskKind::Command)
             }));

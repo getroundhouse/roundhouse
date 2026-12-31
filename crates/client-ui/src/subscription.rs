@@ -57,7 +57,7 @@ impl<S: Message + Sync> SubscriptionHandle<S> {
 pub fn follow_list<S: 'static, V: 'static>(
     list: ListWatch<S>,
     cx: &mut Context<V>,
-    changed: impl Fn(&mut V, rrpc::Result<Option<Arc<S>>>, &mut Context<V>) + 'static,
+    mut changed: impl FnMut(&mut V, rrpc::Result<Option<Arc<S>>>, &mut Context<V>) + 'static,
 ) -> Task<()> {
     cx.spawn(async move |this, cx| {
         while this.update(cx, |view, cx| changed(view, list.fresh(), cx)).is_ok()
