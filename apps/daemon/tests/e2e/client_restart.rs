@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use std::fmt::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use client_core::{TranscriptReader, View};
@@ -76,80 +77,102 @@ fn the_streaming_prefix_gives_way_to_exactly_one_copy_of_every_chunk() {
 
 #[test]
 fn clients_attaching_during_a_burst_never_see_a_chunk_twice_or_miss_one() {
-    // Each attach is one chance to catch a race, and the attaches go up with the chunks rather than with time.
     // Stay within the preview budget so every snapshot starts with the first chunk.
-    const CHUNKS: u32 = 20_000;
+    const CHUNKS: usize = 20_000;
+    const BATCH: usize = 5_000;
     let daemon = TestDaemon::start();
     let client = daemon.client();
     let (_, chat) = daemon.workspace(&client);
-    let expected: String = (0..CHUNKS).map(|i| i.to_string() + " ").collect();
-    let clients = Vec::from_fn(4, |_| daemon.client());
+    let clients = Vec::from_fn(4, |_| (daemon.client(), AtomicUsize::new(0)));
+    let mut expected = String::new();
+    let mut checkpoints = Vec::new();
+    for i in 0..CHUNKS {
+        write!(expected, "{i} ").unwrap();
+        if (i + 1).is_multiple_of(BATCH) {
+            checkpoints.push((i + 1, expected.len()));
+        }
+    }
 
-    // A chunk could land both in a client's snapshot and in the live stream after it, or in neither, so a client's
-    // tail must always be an exact prefix of the text being written.
-    let start = Gate::new(&daemon, "start");
-    client.chat_prompt(&chat.id, &format!("hang-until:{start};burst:{CHUNKS}"), None).unwrap();
-    crate::support::calls::wait_for_tool(&daemon, &chat.id);
-    let furthest = AtomicUsize::new(0);
-    let (stop, stopped) = flume::bounded::<()>(0);
-    let (snapshots_mid_stream, attaches) = std::thread::scope(|scope| {
-        let stop = stop;
+    let file = daemon.path("burst");
+    client.chat_prompt(&chat.id, &format!("burst:{CHUNKS}:{BATCH}:{}", file.display()), None).unwrap();
+    {
+        let hub = daemon.hub();
+        let open = hub.hub().open_transcript(&chat.id, View::Own);
+        wait_until("the first chunk", || !writing(&open).is_empty());
+    }
+
+    let mid_stream = std::thread::scope(|scope| {
         let attachers: Vec<_> = clients
             .iter()
-            .map(|attacher| scope.spawn(|| attach_during_burst(attacher, &chat.id, &expected, &furthest, &stopped)))
+            .map(|(attacher, snapshot)| scope.spawn(|| attach_during_burst(attacher, &chat.id, &expected, snapshot)))
             .collect();
-        start.open();
-        let events =
-            daemon.wait_for_turn_end_while_progressing(&client, &chat.id, 1, || furthest.load(Ordering::Relaxed));
-        assert_eq!(assistant_text(&events), expected, "the durable message is the whole text");
-        drop(stop);
-        attachers
-            .into_iter()
-            .map(|attacher| attacher.join().unwrap())
-            .fold((0, 0), |totals, one| (totals.0 + one.0, totals.1 + one.1))
+        // Even if the hub coalesces a whole batch, each client must attach at its end before the agent can go on.
+        for (sent, bytes) in checkpoints {
+            wait_until(&format!("all clients to attach after {sent} chunks"), || {
+                clients.iter().all(|(_, snapshot)| snapshot.load(Ordering::Relaxed) == bytes)
+            });
+            Gate::new(&daemon, &format!("burst.{sent}")).open();
+        }
+        attachers.into_iter().map(|attacher| attacher.join().unwrap()).sum::<usize>()
     });
-    // Otherwise this test proved nothing.
-    assert!(snapshots_mid_stream >= 10, "only {snapshots_mid_stream} of {attaches} attaches landed mid-stream");
+    assert!(mid_stream >= 10, "only {mid_stream} attaches saw the text grow");
+    let events = daemon.wait_for_turn_end(&client, &chat.id, 1);
+    assert_eq!(assistant_text(&events), expected, "the durable message is the whole text");
 }
 
 fn attach_during_burst(
     client: &client_core::Connection,
     chat: &ChatId,
     expected: &str,
-    furthest: &AtomicUsize,
-    stopped: &flume::Receiver<()>,
-) -> (u32, u32) {
-    let mut mid_stream = 0;
-    let mut attaches = 0;
+    snapshot: &AtomicUsize,
+) -> usize {
     let doc = Document { chat: chat.clone(), child: None };
-    while !stopped.is_disconnected() {
+    let prefix = |writing: protocol::client::reader::Writing| {
+        assert!(!writing.partial);
+        let text: String = writing.tail.messages.iter().flat_map(|m| &m.blocks).map(|b| b.text.as_str()).collect();
+        assert!(expected.starts_with(&text), "diverged from the numbered chunks at length {}", text.len());
+        text
+    };
+    let mut mid_stream = 0;
+    let mut minimum = 1;
+    loop {
         let mut watch =
             client.snapshot(|api: TranscriptsClient| api.follow(doc.clone(), Window::LATEST).watch()).unwrap();
-        attaches += 1;
-        let Some(first) = watch.initial.writing.take() else { continue };
-        let prefix = |writing: protocol::client::reader::Writing| {
-            assert!(!writing.partial);
-            let text: String = writing.tail.messages.iter().flat_map(|m| &m.blocks).map(|b| b.text.as_str()).collect();
-            assert!(expected.starts_with(&text));
-            furthest.fetch_max(text.len(), Ordering::Relaxed);
-            text
-        };
-        let seen = prefix(first);
-        if seen.is_empty() {
-            continue;
-        }
-        mid_stream += 1;
-        let next = test_hub::block_on(waiting::task::for_signal("the first live update", watch.next())).unwrap();
-        let rrpc::Update::Value(delta) = next else { panic!("a live transcript update") };
-        match delta.change {
-            Change::Writing(Some(writing)) | Change::Replace { writing: Some(writing), .. } => {
-                assert!(prefix(writing).starts_with(&seen));
+        let seen = prefix(watch.initial.writing.take().expect("the agent is still writing"));
+        assert!(seen.len() >= minimum, "expected at least {minimum} bytes on attach, got {}", seen.len());
+        snapshot.store(seen.len(), Ordering::Relaxed);
+
+        // Loading history can repeat the snapshot. Keep the watch until it carries new text or the message is saved.
+        let growth = test_hub::block_on(waiting::task::for_signal("more chunks or the saved message", async {
+            let mut loaded = false;
+            loop {
+                let rrpc::Update::Value(delta) = watch.next().await.unwrap() else {
+                    panic!("a live transcript update")
+                };
+                let writing = match delta.change {
+                    Change::Writing(writing) => writing,
+                    Change::Replace { writing, .. } => {
+                        loaded = true;
+                        writing
+                    }
+                    Change::Patch { writing, .. } if loaded => writing,
+                    other => panic!("unexpected update {other:?}"),
+                };
+                let writing = writing?;
+                let next = prefix(writing);
+                assert!(next.starts_with(&seen));
+                if next.len() > seen.len() {
+                    return Some(next.len());
+                }
             }
-            Change::Writing(None) | Change::Replace { writing: None, .. } => {}
-            other => panic!("unexpected first update {other:?}"),
-        }
+        }));
+        let Some(bytes) = growth else {
+            assert_eq!(seen, expected);
+            return mid_stream;
+        };
+        minimum = bytes;
+        mid_stream += 1;
     }
-    (mid_stream, attaches)
 }
 
 fn check_turn(open: &TranscriptReader, saved: &[ChatEvent]) {
