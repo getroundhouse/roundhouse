@@ -66,7 +66,7 @@ jobs:
       - name: Build test helpers
         id: helpers
         if: ${{ !cancelled() && steps.git.outcome == 'success' }}
-        run: cargo build --workspace --example chrome_for_tests --example agents_for_tests --locked
+        run: cargo build --workspace --example chrome_for_tests --example agents_for_tests --bin ci-tests --locked
       - name: Prepare agent harnesses
         id: agents
         if: &helpers-ready ${{ !cancelled() && steps.helpers.outcome == 'success' }}
@@ -81,10 +81,10 @@ jobs:
         env:
           REPETITIONS: ${{ inputs.repetitions || 1 }}
           FILTER: ${{ inputs.filter }}
-        run: cargo run --locked -p ci-tests -- run macos --repetitions "$REPETITIONS" --filter="$FILTER"
+        run: target/debug/ci-tests run macos --repetitions "$REPETITIONS" --filter="$FILTER"
       - name: Test opening apps
         if: ${{ !cancelled() && inputs.apps && steps.helpers.outcome == 'success' }}
-        run: cargo run --locked -p ci-tests -- run macos-apps
+        run: target/debug/ci-tests run macos-apps
       - name: Check for leftover hubs and workers
         if: *helpers-ready
         run: .github/hubs-left-running.sh

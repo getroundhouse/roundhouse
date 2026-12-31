@@ -6,7 +6,9 @@
 
 **Change how tests run in the [nextest profiles](../../.config/nextest.toml).** Profiles set concurrency, timeouts, retries and JUnit output. Leave `default-filter` unset. Use a filter in an override to apply a setting to specific tests, such as limiting how many Chrome tests run together.
 
-For example, `cargo nextest run --profile windows` applies Windows settings alone. To see which tests Windows CI selects, run `cargo run --locked -p ci-tests -- list windows` on Windows. See [local commands](../../docs/reference/commands.md#run-cis-tests-locally) for building and running a suite.
+For example, `cargo nextest run --profile windows` applies Windows settings alone. To see which tests Windows CI selects, [build the runner](../../docs/reference/commands.md#run-cis-tests-locally) and run `target/debug/ci-tests.exe list windows` on Windows.
+
+**Run the built `ci-tests` binary directly.** `cargo run` passes its package variables to the Cargo process that Nextest starts. The `ring` build script tracks `CARGO_MANIFEST_DIR` and `CARGO_PKG_*`, so switching between Clippy and tests rebuilds `ring` and its dependents.
 
 - [Linux](../../.github/workflows/ci-linux.yml) runs the whole workspace.
 - [macOS](../../.github/workflows/ci-macos.yml) builds the workspace. The [Mac selection](../ci-tests/src/macos/selection.rs) covers tests near platform-specific code, desktop UI tests and agent contracts. It excludes galleries. Regular CI can also run `macos-apps` when changes affect opening apps.
