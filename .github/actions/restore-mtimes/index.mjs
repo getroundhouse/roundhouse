@@ -18,12 +18,9 @@ function hasCommit(rev) {
   }
 }
 
-function resolveBase() {
-  const explicit = (process.env.INPUT_BASE ?? '').trim();
-  if (explicit && hasCommit(explicit)) return explicit;
-  // GitHub checks out pull_request runs at a synthetic merge commit whose first parent is the base branch.
-  if (hasCommit('HEAD^2')) return 'HEAD^1';
-  return '';
+function builtFrom() {
+  const commit = /-([0-9a-f]{40})$/.exec((process.env.INPUT_TREE ?? '').trim())?.[1];
+  return commit && hasCommit(commit) ? commit : '';
 }
 
 function ancestorDirs(filePath) {
@@ -81,17 +78,21 @@ function readCommitTimes(tracked) {
 const started = performance.now();
 const tracked = new Set(git(['ls-files', '-z']).split('\0').filter(Boolean));
 
-// Keep paths changed on this PR/merge-group (and their parent directories, for build scripts that watch directories)
-// at checkout time so Cargo always treats them as newer than main's cached build artifacts.
-const base = resolveBase();
+const tree = builtFrom();
+if (!tree) {
+  console.log('Left every file at its checkout time, since no restored build names a commit in this history');
+  process.exit(0);
+}
+
+// Keep paths that differ from the commit the restored build was made from (and their parent directories, for build
+// scripts that watch directories) at checkout time, so Cargo treats them as newer than that build. Their commit time
+// can be older than the build, since the merge queue dates a commit before it lands.
 const changedFiles = new Set();
 const changedDirs = new Set();
-if (base) {
-  for (const path of git(['diff', '--no-renames', '--name-only', '-z', base, 'HEAD']).split('\0')) {
-    if (!path) continue;
-    changedFiles.add(path);
-    for (const dir of ancestorDirs(path)) changedDirs.add(dir);
-  }
+for (const path of git(['diff', '--no-renames', '--name-only', '-z', tree, 'HEAD']).split('\0')) {
+  if (!path) continue;
+  changedFiles.add(path);
+  for (const dir of ancestorDirs(path)) changedDirs.add(dir);
 }
 
 const mtimes = await readCommitTimes(tracked);

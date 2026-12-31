@@ -1,8 +1,10 @@
 name: Restore git commit mtimes
-description: Sets unchanged tracked files and directories to their last git commit time so build.rs rerun-if-changed stays fresh on warm caches
+description: >-
+  Sets tracked files and directories that haven't changed since a restored target/ was built to their last git commit
+  time, so build.rs rerun-if-changed stays fresh
 inputs:
-  base:
-    description: Base commit SHA whose diff from HEAD stays at checkout time (defaults to HEAD^1 on merge commits)
+  tree:
+    description: Key of the restored target/, which ends in the commit it was built from. Empty when none was restored
     required: false
     default: ''
 runs:

@@ -65,11 +65,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           filter: blob:none
-      - &restore-mtimes
-        name: Restore file timestamps
-        uses: ./.github/actions/restore-mtimes
-        with:
-          base: ${{ github.event.merge_group.base_sha || '' }}
       - &linux-packages
         name: Install Linux packages
         run: .github/install-linux-packages.sh
@@ -100,11 +95,17 @@ jobs:
             target/
           # Named for the runner, since a target/ fits only the image it was built on. Every Cargo.toml and
           # .cargo/config.toml too, since a profile, a feature or a flag changes what's built without changing
-          # Cargo.lock.
-          key: ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ inputs.sha }}
+          # Cargo.lock. The commit comes last, where restore-mtimes reads it. Raise the number after `tree` to drop every
+          # saved target/, as when one holds a stale build.
+          key: ${{ github.job }}-tree-2-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ inputs.sha }}
           restore-keys: |
-            ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-
-            ${{ github.job }}-tree-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-
+            ${{ github.job }}-tree-2-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-
+            ${{ github.job }}-tree-2-linux-arm64-runs-on-arm64-16-${{ steps.toolchain.outputs.hash }}-
+      - &restore-mtimes
+        name: Restore file timestamps
+        uses: ./.github/actions/restore-mtimes
+        with:
+          tree: ${{ steps.tree.outputs.cache-matched-key }}
       - name: Check formatting
         if: ${{ !inputs.warm }}
         run: cargo fmt --all --check
@@ -157,12 +158,12 @@ jobs:
     steps:
       - *runs-on-cache
       - *checkout-history
-      - *restore-mtimes
       - *linux-packages
       - *mold
       - *zig
       - *toolchain
       - *restore-tree
+      - *restore-mtimes
       - name: Check release builds
         run: cargo rh check
         env:
@@ -185,7 +186,6 @@ jobs:
     steps:
       - *runs-on-cache
       - *checkout-history
-      - *restore-mtimes
       - *linux-packages
       - *mold
       - *zig
@@ -196,6 +196,7 @@ jobs:
       - name: Set up nextest
         uses: ./.github/actions/nextest
       - *restore-tree
+      - *restore-mtimes
       # The build of Chrome the real browser's test starts, cached by Stable's version.
       # With Google's listing out of reach, an earlier build is restored, and the tests start that.
       - name: Resolve the Chrome version
