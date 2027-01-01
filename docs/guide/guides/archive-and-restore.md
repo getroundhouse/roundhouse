@@ -75,4 +75,6 @@ Home includes archived workspaces by default. Click an archived workspace’s ro
 
 Choose **Restore workspace** under its chats, or click **Restore** at the end of its row on Home. Roundhouse makes the worktree again from its branch and runs setup again. The row says `Restoring…` meanwhile.
 
+When Roundhouse recreates a local branch on a temporary machine, it remembers which branch on `origin` it tracked. That lets Roundhouse find the pull request and its stack even if GitHub deleted the remote branch after the merge.
+
 Your chats keep their transcripts. Your next prompt resumes the agent's conversation. If the [saved conversation is missing](../reference/chats/finding-tabs-and-closing.md#if-the-saved-conversation-is-missing), the agent starts a new one with recent chat history.

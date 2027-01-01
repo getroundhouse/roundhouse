@@ -54,7 +54,7 @@ async fn in_memory_attachments_and_bundles_work_without_disk() {
 
     let ws = WorkspaceId::from("w-1");
     let archived = ArchivedGit {
-        branches: vec![ArchivedBranch { name: "feat".into(), commit: "abc".into() }],
+        branches: vec![ArchivedBranch { name: "feat".into(), commit: "abc".into(), origin_branch: None }],
         bundle: Some(ArchivedBundle::new(b"bundle".to_vec())),
         bundle_omitted: false,
     };

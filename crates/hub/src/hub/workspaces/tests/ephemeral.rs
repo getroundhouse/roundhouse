@@ -29,7 +29,11 @@ fn remote_url() -> RepoUrl {
 
 fn sample_archived() -> ArchivedGit {
     ArchivedGit {
-        branches: vec![ArchivedBranch { name: "birch/start".into(), commit: "c0ffee".into() }],
+        branches: vec![ArchivedBranch {
+            name: "birch/start".into(),
+            commit: "c0ffee".into(),
+            origin_branch: Some("birch/start".into()),
+        }],
         bundle: Some(ArchivedBundle::from(b"BODY".as_slice())),
         bundle_omitted: false,
     }
@@ -85,6 +89,21 @@ async fn ephemeral_archive_persists_bundle_before_destroy_and_restore_sends_exac
     assert!(!meta_file.exists(), "metadata removed once Ready commits");
     assert!(!bundle_file.exists(), "raw bundle removed once Ready commits");
     assert_eq!(asked.worker(&made.id).unpacked(), [sample_archived()]);
+}
+
+#[tokio::test]
+async fn metadata_from_before_archives_kept_tracking_restores_without_an_upstream() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub_ephemeral(dir.path());
+    let bundles = dir.path().join("bundles");
+    std::fs::create_dir_all(&bundles).unwrap();
+    std::fs::write(bundles.join("old.json"), r#"{"branches":[{"name":"birch/start","commit":"c0ffee"}]}"#).unwrap();
+
+    let archived = hub.load_archived_git(&"old".into()).await.unwrap().unwrap();
+    assert_eq!(
+        archived.branches,
+        [ArchivedBranch { name: "birch/start".into(), commit: "c0ffee".into(), origin_branch: None }]
+    );
 }
 
 #[tokio::test]

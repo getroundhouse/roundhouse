@@ -71,7 +71,7 @@ async fn deleting_a_pushed_remote_branch_before_restore_still_restores_cleanly()
     std::fs::write(wt.join("feature.txt"), "pushed then deleted on remote\n").unwrap();
     run(wt, &["add", "feature.txt"]);
     run(wt, &["commit", "-q", "-m", "pushed feature"]);
-    run(wt, &["push", "-q", "origin", branch.as_str()]);
+    run(wt, &["push", "-qu", "origin", branch.as_str()]);
     let expected_head = run(wt, &["rev-parse", "HEAD"]);
 
     // As GitHub deletes a merged PR's branch, without this clone fetching again.
@@ -86,6 +86,11 @@ async fn deleting_a_pushed_remote_branch_before_restore_still_restores_cleanly()
     let worktree_b = dir.path().join("worktrees-b").join("demo").join("kings");
     restore_workspace(&env, &repo_b, &worktree_b.to_string_lossy(), &branch).await.unwrap();
     assert_eq!(run(&worktree_b, &["rev-parse", "HEAD"]), expected_head);
+    let branches = crate::git::branches::read_now(&env, &worktree_b).await.unwrap();
+    let upstream = branches.checked_out().unwrap().upstream.as_ref().expect("the hub can still look up the PR");
+    assert_eq!(upstream.remote.as_str(), "origin");
+    assert_eq!(upstream.name, branch);
+    assert_eq!(upstream.tip, None, "restoring tracking never recreates the deleted remote branch");
 }
 
 #[tokio::test]
@@ -102,12 +107,15 @@ async fn restore_never_overwrites_an_existing_branch_that_moved_on() {
     let ready = prepare_workspace(&env, named(&root, "demo", "victoria"), &repo, &branch, None).await.unwrap();
     let wt = Path::new(&ready.path);
     run(wt, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    run(wt, &["push", "-qu", "origin", branch.as_str()]);
     let archived = capture_archived(&env, &repo, false).await.unwrap();
 
+    run(wt, &["branch", "--set-upstream-to=origin/main"]);
     run(wt, &["commit", "-q", "--allow-empty", "-m", "newer"]);
     let newer_head = run(wt, &["rev-parse", "HEAD"]);
     restore_archived(&env, &repo, &archived, &branch).await.unwrap();
     assert_eq!(run(&repo, &["rev-parse", "refs/heads/victoria/start"]), newer_head);
+    assert_eq!(run(wt, &["rev-parse", "--abbrev-ref", "@{upstream}"]), "origin/main");
 }
 
 #[tokio::test]
@@ -122,7 +130,14 @@ async fn capture_with_no_unpushed_commits_omits_bundle_and_still_restores_the_br
     let root_a = dir.path().join("worktrees-a");
     let branch = BranchName::from("paddington/start");
     let ready = prepare_workspace(&env, named(&root_a, "demo", "paddington"), &repo_a, &branch, None).await.unwrap();
-    let expected_head = run(Path::new(&ready.path), &["rev-parse", "HEAD"]);
+    let wt = Path::new(&ready.path);
+    run(wt, &["commit", "-q", "--allow-empty", "-m", "submitted"]);
+    run(wt, &["push", "-qu", "origin", branch.as_str()]);
+    let expected_head = run(wt, &["rev-parse", "HEAD"]);
+    // A fast-forward and branch deletion, already fetched when the workspace is archived.
+    run(&remote, &["update-ref", "refs/heads/main", &expected_head]);
+    run(&remote, &["branch", "-D", branch.as_str()]);
+    run(wt, &["fetch", "-q", "--prune", "origin"]);
 
     let archived = capture_archived(&env, &repo_a, false).await.unwrap();
     assert_eq!(archived.bundle, None, "no unpushed commits means no bundle needed");
@@ -135,6 +150,8 @@ async fn capture_with_no_unpushed_commits_omits_bundle_and_still_restores_the_br
     let worktree_b = dir.path().join("worktrees-b").join("demo").join("paddington");
     restore_workspace(&env, &repo_b, &worktree_b.to_string_lossy(), &branch).await.unwrap();
     assert_eq!(run(&worktree_b, &["rev-parse", "HEAD"]), expected_head);
+    let branches = crate::git::branches::read_now(&env, &worktree_b).await.unwrap();
+    assert_eq!(branches.checked_out().unwrap().upstream.as_ref().unwrap().name, branch);
 }
 
 #[tokio::test]

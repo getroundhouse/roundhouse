@@ -77,17 +77,24 @@ pub(super) async fn capture_archived_with_limit(
 
 async fn list_local_branches(given: &Environment, repo: &Path) -> Result<Vec<ArchivedBranch>, ApiError> {
     // Not `:short`, which gives `heads/NAME` when a tag has the branch's name.
-    let output =
-        git_ok(given, repo, &["for-each-ref", "--format=%(refname:lstrip=2)%00%(objectname)", "refs/heads"]).await?;
+    let format = "--format=%(refname:lstrip=2)%00%(objectname)%00%(upstream:remotename)%00%(upstream:remoteref)";
+    let output = git_ok(given, repo, &["for-each-ref", format, "refs/heads"]).await?;
     let mut branches = Vec::new();
     for line in output.lines() {
         if line.is_empty() {
             continue;
         }
-        let Some((name, commit)) = line.split_once('\0') else {
-            return Err(git_error(format!("unexpected git for-each-ref line: {line}")));
+        let mut fields = line.split('\0');
+        let (Some(name), Some(commit), Some(remote), Some(upstream)) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            return Err(git_error("unexpected git for-each-ref output"));
         };
-        branches.push(ArchivedBranch { name: BranchName::from(name), commit: CommitId::from(commit) });
+        let origin_branch = match remote {
+            "origin" => upstream.strip_prefix("refs/heads/").map(BranchName::from),
+            _ => None,
+        };
+        branches.push(ArchivedBranch { name: BranchName::from(name), commit: CommitId::from(commit), origin_branch });
     }
     Ok(branches)
 }
@@ -193,6 +200,15 @@ async fn restore_branch_if_absent(given: &Environment, repo: &Path, branch: &Arc
     }
     // The empty old value makes the ref only if it's absent, so a branch made meanwhile isn't overwritten.
     git_ok(given, repo, &["update-ref", &ref_name, resolved.as_str(), ""]).await?;
+    if let Some(upstream) = &branch.origin_branch {
+        // GitHub can delete the branch on merge. Git then refuses --set-upstream-to, but the configured name
+        // still tells the hub which pull request to look up.
+        valid_branch_name(given, repo, upstream).await?;
+        let merge = format!("branch.{}.merge", branch.name);
+        let remote = format!("branch.{}.remote", branch.name);
+        git_ok(given, repo, &["config", "--local", &merge, &format!("refs/heads/{upstream}")]).await?;
+        git_ok(given, repo, &["config", "--local", &remote, "origin"]).await?;
+    }
     Ok(())
 }
 
