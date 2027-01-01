@@ -25,7 +25,7 @@ impl Render for Sheet {
         let agent = agents.iter().find(|agent| agent.kind == self.kind).unwrap().clone();
         let models = match self.kind {
             AgentKind::Codex => {
-                let mut catalog = scenes::fixtures::models();
+                let mut catalog = desktop_scenes::fixtures::models();
                 if self.effort == Effort::Unset {
                     let first = &mut catalog.offered[0];
                     first.label = "Model with a long display name".to_owned();
@@ -35,7 +35,7 @@ impl Render for Sheet {
                 catalog
             }
             AgentKind::Claude => protocol::fixtures::claude_models(),
-            AgentKind::Antigravity => scenes::fixtures::antigravity_models(),
+            AgentKind::Antigravity => desktop_scenes::fixtures::antigravity_models(),
             AgentKind::Unknown => protocol::capability::settings::ModelCatalog::default(),
         };
         let picker = AgentPicker::new(

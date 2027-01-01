@@ -1,5 +1,5 @@
 //! What a right-click offers on the words of a chat, a document or a proposal's page. What's drawn among them, such as
-//! a chip or an image, has a menu of its own.
+//! a chip or an image, has a separate menu.
 
 use client_ui::{copy_reply_row, copy_selected_row, roundhouse_link_rows, web_link_rows};
 use gpui_kit::{
@@ -38,7 +38,7 @@ impl Selection {
             .into_any_element()
     }
 
-    /// Nothing away from the words, unless the keyboard asked, which has no place of its own.
+    /// Nothing away from the words, unless the keyboard asked, since it points nowhere.
     fn rows(&self, menu: Menu, reply: Option<&SharedString>, window: &mut Window, cx: &mut App) -> Menu {
         let pointing = !window.last_input_was_keyboard();
         if pointing && reply.is_none() && !self.is_under(window) {

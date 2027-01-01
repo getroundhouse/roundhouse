@@ -69,7 +69,7 @@ pub(crate) const SCREENS: &[Screen] = &[
 
 fn long_with_compactions() -> Vec<EventBody> {
     let mut events = Vec::new();
-    for (turn, (asked, said)) in (1..).zip(super::long_chats::TURNS) {
+    for (turn, (asked, said)) in (1..).zip(spec_screens::long_chats::TURNS) {
         let compacting = (turn == 10).then(|| compacted(CompactedBy::Agent, 467_499, 15_694, 89_120));
         let did = compacting.into_iter().chain([text(&format!("msg-{turn}"), said)]);
         turn_ending_with(&mut events, user_prompt(asked), did, replied(said, 12, 0.04));

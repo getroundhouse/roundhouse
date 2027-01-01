@@ -109,9 +109,10 @@ design/boards/     Design boards by area and the `boards` command to check and d
 tools/             Checks, builds and packaging, as `docs/reference/commands.md` lists
   distributions/   Release targets, programs, archive layouts, signing and smoke checks
   publish/         `cargo rh` builds, packages, checks, signs and publishes releases
-  board/           The parts of a board and how to check and draw them
+  board/           Board parts, the scene catalog and how to check and draw boards
   board-files/     Finding each board and making it a Rust module for `boards`
-  scenes/          App states that boards and galleries draw on a Mac
+  desktop-scenes/  Desktop gallery, extra board scenes and controls for desktop UI tests
+  mobile-scenes/   Phone and tablet scenes for the gallery and boards
 third_party/       Copies of other projects' code, as `third_party/README.md` says
 ```
 

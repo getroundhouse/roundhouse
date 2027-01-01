@@ -6,17 +6,20 @@ pub mod chats;
 pub mod directed_chats;
 pub mod follow_chats;
 pub mod goal_chats;
+pub mod long_chats;
 pub mod mcp_output;
 pub mod model_chats;
 pub mod proposal_chats;
 pub mod question_chats;
 pub mod repeated_calls;
+mod settle;
 pub mod subagent_chats;
 
 use std::path::{Path, PathBuf};
 
 pub use headless::Picture;
 use image::RgbaImage;
+pub use settle::{Screenshot, settle};
 
 /// Set to accept how every screen looks now, as its approved image.
 pub const UPDATE: &str = "ROUNDHOUSE_UPDATE_SCREENS";

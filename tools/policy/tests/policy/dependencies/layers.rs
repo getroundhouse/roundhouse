@@ -246,12 +246,16 @@ fn conversation_may_inherit_tokio_only_from_client_core() {
 
 /// Only Mac design tools draw the real apps on a test hub. A client pulling in a design tool must still fail.
 fn check_no_production_crate_depends_on_test_hub(graph: &Graph<'_>, violations: &mut Vec<String>) {
+    const RENDERERS: [&str; 2] = ["desktop-scenes", "mobile-scenes"];
     let harness = ["test-hub", "test-worker"];
     assert!(harness.iter().all(|name| graph.ours.contains(name)));
     for &package in &graph.ours {
-        let design = matches!(package, "scenes" | "board" | "boards");
+        let design = RENDERERS.contains(&package) || matches!(package, "board" | "boards");
         let closure = graph.follow(package, |from, to, kind| {
-            !(design && from == "scenes" && to == "test-hub" && kind["target"] == r#"cfg(target_os = "macos")"#)
+            !(design
+                && RENDERERS.contains(&from)
+                && to == "test-hub"
+                && kind["target"] == r#"cfg(target_os = "macos")"#)
         });
         for name in harness {
             if closure.contains(name) && (package, name) != ("test-hub", "test-worker") {
@@ -262,8 +266,9 @@ fn check_no_production_crate_depends_on_test_hub(graph: &Graph<'_>, violations: 
 }
 
 #[test]
-fn only_the_mac_scene_renderer_can_bring_the_test_hub_into_a_board() {
-    let packages = ["protocol", "desktop", "boards", "board", "scenes", "test-hub", "test-worker"];
+fn only_the_mac_scene_renderers_can_bring_the_test_hub_into_a_board() {
+    let packages =
+        ["protocol", "desktop", "boards", "board", "desktop-scenes", "mobile-scenes", "test-hub", "test-worker"];
     let node = |name, dependencies: &[&str]| {
         let deps: Vec<_> = dependencies.iter().map(|id| json!({"pkg": id, "dep_kinds": [{"kind": null}]})).collect();
         json!({"id": name, "deps": deps})
@@ -271,10 +276,11 @@ fn only_the_mac_scene_renderer_can_bring_the_test_hub_into_a_board() {
     let mut data = json!({
         "packages": packages.map(|name| json!({"name": name, "id": name, "targets": [{"kind": ["lib"]}]})),
         "resolve": {"nodes": [
-            node("scenes", &["test-hub"]),
+            node("desktop-scenes", &["test-hub"]),
+            node("mobile-scenes", &["test-hub"]),
             node("desktop", &["boards"]),
             node("boards", &["board"]),
-            node("board", &["scenes"]),
+            node("board", &["desktop-scenes", "mobile-scenes"]),
             node("test-hub", &["test-worker"]),
             node("test-worker", &[]),
             node("protocol", &[])
@@ -285,9 +291,11 @@ fn only_the_mac_scene_renderer_can_bring_the_test_hub_into_a_board() {
         check_no_production_crate_depends_on_test_hub(&Graph::new(data), &mut found);
         found
     };
-    assert!(violations(&data).contains(&"scenes has a runtime dependency on test-hub".to_owned()));
-
-    data["resolve"]["nodes"][0]["deps"][0]["dep_kinds"][0]["target"] = json!(r#"cfg(target_os = "macos")"#);
+    let unconditional = violations(&data);
+    for (index, renderer) in ["desktop-scenes", "mobile-scenes"].iter().enumerate() {
+        assert!(unconditional.contains(&format!("{renderer} has a runtime dependency on test-hub")));
+        data["resolve"]["nodes"][index]["deps"][0]["dep_kinds"][0]["target"] = json!(r#"cfg(target_os = "macos")"#);
+    }
     assert_eq!(
         violations(&data),
         ["desktop has a runtime dependency on test-hub", "desktop has a runtime dependency on test-worker"]

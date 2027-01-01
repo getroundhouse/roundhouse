@@ -3,10 +3,10 @@
 use std::path::PathBuf;
 
 use desktop::system_opens::{opened_with_system, shown_in_folder};
+use desktop_scenes::support::MENU;
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
 use protocol::fixtures::question;
 use protocol::model::{CommitId, GitDiff, WorkspaceId};
-use scenes::support::MENU;
 use test_hub::events::{text, user_prompt};
 use test_hub::{TestHub, Turn};
 

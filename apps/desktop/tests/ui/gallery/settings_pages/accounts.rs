@@ -1,8 +1,8 @@
 #![cfg(test)]
 use desktop::settings_pages::{AgentPage, Login, MachineLogin};
+use desktop_scenes::fixtures as worlds;
+use desktop_scenes::settings::{Edit, Logins};
 use protocol::model::{Account, AgentKind};
-use scenes::fixtures as worlds;
-use scenes::settings::{Edit, Logins};
 use test_hub::{HOUR_MS, NOW_MS};
 
 use super::picture::{draw, snapshot};

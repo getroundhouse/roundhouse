@@ -27,8 +27,8 @@ impl ImageFile {
         Self { name: name.into(), image, ground: None }
     }
 
-    /// One Roundhouse drew, in colours that only read on `ground`. It has no file of its own, so a save writes the PNG
-    /// a copy does.
+    /// One Roundhouse drew, in colours that only read on `ground`. There's no file of it, so a save writes the PNG a
+    /// copy does.
     pub fn drawn(name: impl Into<SharedString>, image: Arc<Image>, ground: Hsla) -> Self {
         Self { ground: Some(ground), ..Self::new(name, image) }
     }

@@ -3,10 +3,10 @@
 #![cfg(test)]
 
 use desktop::file_comments::Comments;
+use desktop_scenes::support::chip;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::client::{ApiError, ClientRequest, ErrorCode};
 use protocol::model::{DiffComment, DiffSide, FileContents, LineSpan};
-use scenes::support::chip;
 use test_hub::Turn;
 use test_hub::events::{text, user_prompt};
 

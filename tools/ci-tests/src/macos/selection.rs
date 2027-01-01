@@ -66,7 +66,8 @@ impl TargetInfo {
 fn targets_from(packages: &[Package]) -> Vec<TargetInfo> {
     let mut targets = Vec::new();
     for package in packages {
-        for target in &package.targets {
+        // A library with `test = false` builds for its callers but has no binary for nextest to select.
+        for target in package.targets.iter().filter(|target| target.test) {
             let kind = if target.is_kind(CargoKind::Test) {
                 TargetKind::Test
             } else if target.is_kind(CargoKind::Bin) {
@@ -94,6 +95,11 @@ fn select(targets: &[TargetInfo]) -> Result<BTreeMap<String, BTreeSet<String>>> 
         WHOLE.iter().map(|binary| ((*binary).to_string(), BTreeSet::from([String::new()]))).collect();
 
     for target in targets {
+        // All the desktop renderer's unit tests are in gallery::, which the filter excludes.
+        // Skip linking that library test binary. Integration tests have their own IDs.
+        if target.binary_id == "desktop-scenes" {
+            continue;
+        }
         let mut files = vec![target.src_path.clone()];
         collect_rust_files(&target.module_folder, &mut files)?;
 

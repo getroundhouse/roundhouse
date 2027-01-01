@@ -2,11 +2,11 @@
 
 #![cfg(test)]
 
+use desktop_scenes::support::chip;
 use gpui_kit::{AppContext as _, Pixels, TestAppContext, px, size};
 use look::Region;
 use protocol::event::EventBody;
 use protocol::model::{CommitId, FileContents, GitDiff};
-use scenes::support::chip;
 use test_hub::Turn;
 use test_hub::events::{text, user_prompt};
 

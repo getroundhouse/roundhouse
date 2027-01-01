@@ -104,7 +104,8 @@ members = [
     "tools/dictation-eval",
     "tools/speech-eval",
     "tools/iphone",
-    "tools/scenes",
+    "tools/desktop-scenes",
+    "tools/mobile-scenes",
     "tools/board",
     "tools/board-files",
     "design/boards",
@@ -316,7 +317,8 @@ waiting = { path = "crates/waiting" }
 release-guard = { path = "crates/release-guard" }
 written-counts = { path = "crates/written-counts" }
 spec-screens = { path = "crates/spec-screens" }
-scenes = { path = "tools/scenes" }
+desktop-scenes = { path = "tools/desktop-scenes" }
+mobile-scenes = { path = "tools/mobile-scenes" }
 headless = { path = "crates/headless" }
 terminal-state = { path = "crates/terminal-state" }
 terminal-view = { path = "crates/terminal-view" }

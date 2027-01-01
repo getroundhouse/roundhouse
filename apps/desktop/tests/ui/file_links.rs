@@ -1,12 +1,12 @@
 #![cfg(test)]
 
 use desktop::sidebar_tabs::SidebarTab;
+use desktop_scenes::support::chip;
 use gpui_kit::base::test_support::texts;
 use gpui_kit::{
     AppContext as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString, TestAppContext, point, px,
 };
 use protocol::model::{FileContents, WorktreeFiles};
-use scenes::support::chip;
 use test_hub::Turn;
 use test_hub::events::{text, user_prompt};
 

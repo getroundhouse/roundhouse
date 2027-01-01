@@ -1975,14 +1975,15 @@ dependencies = [
  "clap",
  "client-transcript",
  "client-ui",
+ "desktop-scenes",
  "gpui-kit",
  "gpui_platform_apple",
  "headless",
  "image",
  "image-view",
  "look",
+ "mobile-scenes",
  "proc-macro2",
- "scenes",
  "spec-screens",
  "strsim",
  "syn 3.0.10",
@@ -3986,6 +3987,7 @@ dependencies = [
  "conversation",
  "daemon-for-tests",
  "desktop",
+ "desktop-scenes",
  "device-key",
  "dictation",
  "dictation-ui",
@@ -4025,7 +4027,6 @@ dependencies = [
  "release-guard",
  "ring",
  "rrpc",
- "scenes",
  "serde",
  "serde_json",
  "sound",
@@ -4049,6 +4050,41 @@ dependencies = [
  "worker",
  "written-counts",
  "zbus-secret-service-keyring-store",
+]
+
+[[package]]
+name = "desktop-scenes"
+version = "0.1.0"
+dependencies = [
+ "agents",
+ "client-core",
+ "client-dial",
+ "client-ui",
+ "conversation",
+ "desktop",
+ "dictation",
+ "dictation-ui",
+ "fetching",
+ "gpui-kit",
+ "gpui_platform_apple",
+ "headless",
+ "image",
+ "image-view",
+ "local-hub",
+ "look",
+ "models",
+ "protocol",
+ "ring",
+ "rrpc",
+ "serde_json",
+ "sound",
+ "spec-screens",
+ "tempfile",
+ "terminal-view",
+ "test-hub",
+ "tokio",
+ "video",
+ "waiting",
 ]
 
 [[package]]
@@ -10023,6 +10059,7 @@ dependencies = [
  "local-hub",
  "look",
  "mobile-ios",
+ "mobile-scenes",
  "models",
  "objc2 0.6.5",
  "objc2-av-foundation",
@@ -10034,7 +10071,6 @@ dependencies = [
  "release-guard",
  "rrpc",
  "rusqlite",
- "scenes",
  "serde",
  "serde_json",
  "sound",
@@ -10047,6 +10083,34 @@ dependencies = [
  "tracing",
  "waiting",
  "worker",
+]
+
+[[package]]
+name = "mobile-scenes"
+version = "0.1.0"
+dependencies = [
+ "agents",
+ "client-core",
+ "client-dial",
+ "client-transcript",
+ "client-ui",
+ "dictation",
+ "dictation-ui",
+ "fetching",
+ "flume",
+ "gpui-kit",
+ "headless",
+ "image",
+ "look",
+ "mobile-ios",
+ "models",
+ "parking_lot 0.12.5",
+ "protocol",
+ "sound",
+ "spec-screens",
+ "tempfile",
+ "test-hub",
+ "waiting",
 ]
 
 [[package]]
@@ -14410,45 +14474,6 @@ checksum = "5d5f8ca67c4f6208caf824037a6a9df0211b4e0937fccc4f543441f294d04511"
 dependencies = [
  "saa",
  "sdd",
-]
-
-[[package]]
-name = "scenes"
-version = "0.1.0"
-dependencies = [
- "agents",
- "client-core",
- "client-dial",
- "client-transcript",
- "client-ui",
- "conversation",
- "desktop",
- "dictation",
- "dictation-ui",
- "fetching",
- "flume",
- "gpui-kit",
- "gpui_platform_apple",
- "headless",
- "image",
- "image-view",
- "local-hub",
- "look",
- "mobile-ios",
- "models",
- "parking_lot 0.12.5",
- "protocol",
- "ring",
- "rrpc",
- "serde_json",
- "sound",
- "spec-screens",
- "tempfile",
- "terminal-view",
- "test-hub",
- "tokio",
- "video",
- "waiting",
 ]
 
 [[package]]

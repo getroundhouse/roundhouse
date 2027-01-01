@@ -1,18 +1,14 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use client_core::RecordsFeed;
 use gpui_kit::PlatformTextSystem;
 use image::RgbaImage;
+use spec_screens::Screenshot;
 
 use super::{Driver, Picture, TIMEOUT, open, selected_pane};
 use crate::gallery::frame;
 use crate::gallery::steps::Screen;
 use crate::{Capture, SceneWindow};
-
-const SAME_IN_A_ROW: usize = 3;
-/// How long to give work on real threads a chance to change the screen between pictures.
-const BETWEEN_PICTURES: Duration = Duration::from_millis(50);
 
 #[cfg(test)]
 pub(crate) fn take(screen: &Screen, text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Vec<String>) {
@@ -42,11 +38,6 @@ pub(crate) fn take_with_its_window(screen: &Screen, text_system: &Arc<dyn Platfo
     Capture { picture: Picture { image, settled }, window, problems }
 }
 
-pub(super) struct Screenshot {
-    pub(super) image: RgbaImage,
-    pub(super) problem: Option<String>,
-}
-
 impl Driver {
     pub(super) fn settle(&mut self) -> Screenshot {
         // Opening a child tab starts its own reader after the main chat is ready.
@@ -55,34 +46,15 @@ impl Driver {
                 .and_then(|pane| pane.read(cx).subagent_transcript())
                 .is_none_or(|t| t.read(cx).window_ready())
         });
-        let deadline = Instant::now() + TIMEOUT;
-        let mut last = self.picture();
-        let (mut taken, mut same, mut longest) = (1, 1, 1);
-        while same < SAME_IN_A_ROW && Instant::now() < deadline {
-            // What mustn't happen is the screen changing between pictures.
-            waiting::thread::for_what_mustnt_happen(BETWEEN_PICTURES);
-            let next = self.picture();
-            same = if next.image == last.image { same + 1 } else { 1 };
-            longest = longest.max(same);
-            taken += 1;
-            last = next;
-        }
-        if same < SAME_IN_A_ROW {
-            last.problem = Some(format!(
-                "timed out after {TIMEOUT:?} waiting for {SAME_IN_A_ROW} matching pictures at least \
-                 {BETWEEN_PICTURES:?} apart. Took {taken} pictures and at most {longest} matched in a row"
-            ));
-        }
-        last
+        spec_screens::settle(TIMEOUT, || self.picture())
     }
 
     /// Taken once the hub has said what the window asks it, since that arrives on real threads, later than a few
     /// pictures alike can tell.
     #[expect(clippy::expect_used, reason = "a failed step invalidates the scene")]
-    fn picture(&mut self) -> Screenshot {
+    fn picture(&mut self) -> RgbaImage {
         self.references_said();
-        let image = self.cx.capture_screenshot(self.handle).expect("take a picture of the gallery frame");
-        Screenshot { image, problem: None }
+        self.cx.capture_screenshot(self.handle).expect("take a picture of the gallery frame")
     }
 
     /// Draws frames until the hub has said what each reference the window shows is, since one is drawn as the link

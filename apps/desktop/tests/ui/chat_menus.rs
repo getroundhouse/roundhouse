@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+use desktop_scenes::support::MENU;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext, point, px};
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::{Fetch, WebSearch};
@@ -7,7 +8,6 @@ use protocol::capability::calls::output::{CallOutput, WebResult};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::link::Link;
 use protocol::model::{Title, WorkspaceStatus};
-use scenes::support::MENU;
 use test_hub::Turn;
 use test_hub::events::{read, text, typed_call, typed_result, user_prompt};
 

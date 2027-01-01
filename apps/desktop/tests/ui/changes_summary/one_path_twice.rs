@@ -3,9 +3,9 @@
 
 #![cfg(test)]
 
+use desktop_scenes::support::MENU;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{ChangeStatus, ChangedFile, ChangedFileAt, FileDiffBody, LineCounts};
-use scenes::support::MENU;
 use test_hub::WorkerReads;
 
 use super::world::{current, page_with, summarized};

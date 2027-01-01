@@ -3,10 +3,10 @@
 use std::io::Cursor;
 
 use client_ui::COPIES_IMAGES;
+use desktop_scenes::support::MENU;
 use gpui_kit::{AppContext as _, ClipboardEntry, ClipboardItem, ElementId, Image, ImageFormat, TestAppContext};
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::model::FileContents;
-use scenes::support::MENU;
 use test_hub::TestHub;
 
 use crate::reply_images::{png, replied_with};
