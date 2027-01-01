@@ -42,9 +42,9 @@ To reproduce a restore, copy the cached index, archives and Git databases into a
 
 ## Self-hosted runner priority
 
-The `priority` label gives a job a head start of 0 to 60 minutes without interrupting running jobs. CI on `main` gets 30 because its sticky disks seed other builds. Merge groups get 20, including changes from Renovate once queued.
+The `priority` label gives a job a head start of 0 to 60 minutes without interrupting running jobs. CI on `main` normally gets 30 because its sticky disks seed other builds. Merge groups get 20, including changes from Renovate once queued.
 
-Ordinary PRs and manual builds get 10. Automatic Edge and TestFlight builds and manual stress tests get 5. Renovate PRs get 0, even when a person reruns them.
+Ordinary PRs, manual builds and [Mac refreshes for shared source](#what-a-mac-cache-refresh-buys) get 10. Automatic Edge and TestFlight builds and manual stress tests get 5. Renovate PRs get 0, even when a person reruns them.
 
 ## Self-hosted runner caches
 
@@ -82,7 +82,9 @@ Use independent copies of the same starting disk and the same source edits. Incl
 
 Compare completed jobs per hour and median and 95th percentile queue waits under sustained load. Include [Edge](../../.github/workflows/release-app-macos-arm64.yml) and [TestFlight](../../.github/workflows/testflight.yml) jobs. They share runners with CI but keep separate disks. A refresh pays for itself when later jobs save more runner time than it occupied, including startup and teardown.
 
-Check **Plan** for the shared crate refresh notice. The 30-minute window is both a cooldown and a lookback. A change can age out before the next Rust push. GitHub lists skipped Mac jobs too, so check the conclusion before counting them.
+Changes to build inputs, toolchains and Mac CI setup warm the cache immediately. Other pushes to `main` skip the Mac for 30 minutes after the last Mac job on `main` finished, even if it failed. Skipped jobs don't restart the cooldown.
+
+After the cooldown, any push can refresh changes to Rust source in `protocol`, `fetching` or `process` since the last successful Mac CI job on `main`. Check **Plan** for the refresh notice. There's no timer. If Plan can't find that job in one page of recent CI pushes within 15 seconds, it skips the extra build. If the cumulative diff hits GitHub's 300-file limit, Plan requests the refresh in case a shared change is missing.
 
 ### Timing a TestFlight build
 

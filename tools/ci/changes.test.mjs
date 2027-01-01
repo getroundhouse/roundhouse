@@ -10,10 +10,13 @@ const changes = new AsyncFunction('context', 'github', 'core', 'Date', 'process'
 const now = Date.UTC(2026, 0, 1, 12);
 const shared = 'crates/protocol/src/lib.rs';
 const leaf = 'apps/desktop/src/main.rs';
+const ago = minutes => new Date(now - minutes * 60_000).toISOString();
+const mac = (minutes, conclusion = 'success', name = 'Workspace / macos-arm64 · Warm cache') =>
+  ({ name, conclusion, completed_at: ago(minutes) });
 
 async function decide({
   eventName = 'push', attempt = '1', files = [leaf], accumulated = [shared, leaf],
-  minutes = [4, 12, 30], macJob = 'macos', macos = 'skipped', fail = '', passed = false,
+  history = [mac(4, 'skipped'), mac(60)], fail = '', passed = false,
 } = {}) {
   const context = {
     eventName, repo: { owner: 'owner', repo: 'repo' }, sha: 'head',
@@ -27,6 +30,7 @@ async function decide({
     warning(message) { warnings.push(message); },
   };
   const calls = [];
+  let range;
   const response = (name, data) => {
     calls.push(name);
     if (name === fail) throw Error(name);
@@ -37,7 +41,7 @@ async function decide({
     repos: {
       compareCommitsWithBasehead({ basehead }) {
         const current = basehead === 'base...head';
-        if (!current) assert.equal(basehead, 'push30...head');
+        if (!current) range = basehead;
         return response(current ? 'diff' : 'range', {
           files: (current ? files : accumulated).map(f => typeof f === 'string' ? { filename: f } : f),
         });
@@ -50,44 +54,47 @@ async function decide({
       },
       listWorkflowRuns({ workflow_id, event, branch, status }) {
         assert.deepEqual([workflow_id, event, branch, status], ['ci.yml', 'push', 'main', 'completed']);
-        return response('runs', { workflow_runs: minutes.map(id => ({
-          id, head_sha: id === minutes[0] ? 'base' : 'push' + id,
-          updated_at: new Date(now - id * 60_000).toISOString(),
+        return response('runs', { workflow_runs: history.map((job, id) => ({
+          id, head_sha: id === 0 ? 'base' : 'push' + id,
+          conclusion: job ? 'success' : 'cancelled', updated_at: ago(2),
         })) });
       },
       listJobsForWorkflowRun({ run_id }) {
-        return response('jobs', { jobs: [
-          { name: run_id === 12 ? macJob : 'macos', conclusion: run_id === 12 ? macos : 'skipped' },
-        ] });
+        return response('jobs', { jobs: history[run_id] ? [history[run_id]] : [] });
       },
     },
   } };
   const env = { GITHUB_RUN_ATTEMPT: attempt, REPO_ID: '2' };
   await changes(context, github, core, { now: () => now, parse: Date.parse }, { env });
   assert.equal(warnings.length, fail ? 1 : 0, warnings.join('\n'));
-  return { out, calls };
+  return { out, calls, range };
 }
 
-test('the first shared change after a quiet spell can warm the Mac on its own', async () => {
-  for (const minutes of [[30], [180]]) {
-    const { out, calls } = await decide({ files: [shared], minutes });
+test('the cooldown ends 30 minutes after the Mac job even if the workflow finished later', async () => {
+  const { out, calls } = await decide({ files: [shared], history: [mac(30)] });
+  assert.equal(out.macos, 'true');
+  assert.equal(out.mac_source, 'true');
+  assert.deepEqual(calls, ['diff', 'runs', 'jobs']);
+  assert.equal((await decide({ files: [leaf], history: [mac(180)] })).out.macos, 'false');
+});
+
+test('even a docs push catches shared changes since the last successful Mac build', async () => {
+  const history = [mac(4, 'skipped'), null, mac(50, 'failure'), mac(90, 'skipped'), mac(180), mac(240)];
+  for (const path of [shared, 'crates/fetching/src/download.rs', 'crates/process/src/lib.rs']) {
+    const renamed = { filename: leaf, previous_filename: path };
+    const { out, range } = await decide({ files: ['README.md'], history, accumulated: [renamed] });
+    assert.equal(range, 'push4...head');
     assert.equal(out.macos, 'true');
-    assert.deepEqual(calls, ['diff', 'runs']);
-    assert.equal((await decide({ files: [leaf], minutes })).out.macos, 'false');
+    assert.equal(out.mac_source, 'true');
+    assert.equal(out.workspace, 'false');
   }
 });
 
-test('a Rust push can refresh earlier shared changes once the last Mac build is 30 minutes old', async () => {
-  for (const path of [shared, 'crates/fetching/src/download.rs', 'crates/process/src/lib.rs']) {
-    const renamed = { filename: leaf, previous_filename: path };
-    assert.equal((await decide({ minutes: [4, 30], accumulated: [renamed] })).out.macos, 'true');
-  }
-  for (const options of [
-    { accumulated: [leaf, 'crates/protocol/tests/integration.rs'] },
-    { minutes: [4, 12] },
-  ]) {
-    assert.equal((await decide(options)).out.macos, 'false', JSON.stringify(options));
-  }
+test('the cumulative diff can show a revert or hit the GitHub file limit', async () => {
+  const reverted = await decide({ files: [shared], accumulated: [leaf, 'crates/protocol/tests/integration.rs'] });
+  assert.equal(reverted.out.macos, 'false');
+  const truncated = await decide({ accumulated: Array(300).fill(leaf) });
+  assert.equal(truncated.out.mac_source, 'true');
 });
 
 test('the Mac cooldown recognizes the caller, the nested job and older runs, and needs evidence of a skip', async () => {
@@ -96,12 +103,12 @@ test('the Mac cooldown recognizes the caller, the nested job and older runs, and
     'Workspace / macos-arm64 · Lint and test', 'Workspace / macos-arm64 · Warm cache',
   ]) {
     for (const macos of ['skipped', 'success', 'failure', 'cancelled']) {
-      const { out } = await decide({ macJob, macos });
+      const { out } = await decide({ history: [mac(29, macos, macJob), mac(60)] });
       assert.equal(out.macos, String(macos === 'skipped'), `${macJob} ${macos}`);
     }
   }
   for (const macJob of ['Workspace', 'Workspace / linux-arm64 · Test', 'Workspace / macos-arm64-other · Test']) {
-    assert.equal((await decide({ macJob })).out.macos, 'false', macJob);
+    assert.equal((await decide({ history: [mac(4, 'skipped', macJob), mac(60)] })).out.macos, 'false', macJob);
   }
 });
 
@@ -112,7 +119,7 @@ test('only the extra main builds depend on cache history', async () => {
     [{ files: ['tools/ci/setup-rust.sh'] }, 'true'], [{ files: ['.github/mac-tools/zig.sh'] }, 'true'],
     [{ files: ['tools/ci/rustup.json'] }, 'true'],
     [{ files: ['.github/mac-tools/nextest.sh'] }, 'true'], [{ files: ['tools/ci/pinned-zig.sh'] }, 'true'],
-    [{ files: ['README.md'] }, 'false'], [{ files: ['site/page.rs'] }, 'false'],
+    [{ files: [shared, 'Cargo.toml'] }, 'true'],
     [{ attempt: '2' }, 'false'], [{ attempt: '2', files: ['Cargo.toml'] }, 'true'],
     [{ eventName: 'pull_request' }, 'true'], [{ eventName: 'merge_group' }, 'true'],
     [{ eventName: 'pull_request', files: ['README.md'] }, 'false'],
@@ -120,6 +127,7 @@ test('only the extra main builds depend on cache history', async () => {
   ]) {
     const { out, calls } = await decide(options);
     assert.equal(out.macos, expected);
+    assert.equal(out.mac_source, 'false');
     assert.deepEqual(calls, ['diff']);
   }
 });
@@ -177,8 +185,10 @@ test('a merge group with a passing tree needs neither a diff nor the cache histo
 
 test('missing history skips only the extra build', async () => {
   const { out } = await decide();
+  const skipped = { ...out, macos: 'false', mac_source: 'false' };
+  assert.deepEqual((await decide({ history: [mac(90, 'failure'), mac(120, 'skipped')] })).out, skipped);
   for (const fail of ['runs', 'range', 'jobs']) {
-    assert.deepEqual((await decide({ fail })).out, { ...out, macos: 'false' });
+    assert.deepEqual((await decide({ fail })).out, skipped);
   }
 });
 

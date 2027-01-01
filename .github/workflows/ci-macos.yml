@@ -17,6 +17,10 @@ on:
         description: Build the Mac tests for the main cache without running them
         type: boolean
         default: false
+      source-refresh:
+        description: Give a shared source refresh the same priority as an ordinary PR
+        type: boolean
+        default: false
       repetitions:
         description: Number of passes for a manual stress run
         type: number
@@ -43,7 +47,7 @@ jobs:
     runs-on: >-
       homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/disk=130/sticky=cargo:100gb/priority=${{ case(
         inputs.repetitions > 0, 5,
-        inputs.warm, 30,
+        inputs.warm && !inputs.source-refresh, 30,
         github.event_name == 'merge_group', 20,
         github.event.pull_request.user.login == 'renovate[bot]', 0,
         10) }}

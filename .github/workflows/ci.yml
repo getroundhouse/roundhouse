@@ -39,6 +39,7 @@ jobs:
       packaging: ${{ steps.diff.outputs.packaging }}
       libvpx: ${{ steps.diff.outputs.libvpx }}
       macos: ${{ steps.diff.outputs.macos }}
+      mac_source: ${{ steps.diff.outputs.mac_source }}
       apps: ${{ steps.diff.outputs.apps }}
       tree: ${{ steps.diff.outputs.tree }}
     steps:
@@ -54,7 +55,7 @@ jobs:
             const { owner, repo } = context.repo;
             const out = {
               workspace: true, shipping: true, guide: true, kit: true, steps: true, packaging: true, libvpx: true,
-              macos: true, apps: true, tree: '',
+              macos: true, mac_source: false, apps: true, tree: '',
             };
             const under = (path, prefix) => path === prefix || path.startsWith(`${prefix}/`);
             const isDocOrSite = (p) => p.endsWith('.md') || under(p, 'site') || under(p, 'tools/site');
@@ -74,12 +75,8 @@ jobs:
             const pathsOf = (files) => files.flatMap((f) =>
               f.previous_filename ? [f.filename, f.previous_filename] : [f.filename]);
 
-            // A source refresh gets a head start on one of two VMs and needs several more jobs to pay for it.
-            async function shouldWarmMac(paths) {
-              if (paths.some(isMacPushCacheFile)) return true;
-              if (process.env.GITHUB_RUN_ATTEMPT !== '1' || !paths.some((p) => p.endsWith('.rs') && !isDocOrSite(p))) {
-                return false;
-              }
+            async function shouldRefreshMacSource(paths) {
+              if (process.env.GITHUB_RUN_ATTEMPT !== '1') return false;
 
               // Bound the optional history lookup to one page and one deadline across all the requests.
               const request = { signal: AbortSignal.timeout(15_000) };
@@ -87,33 +84,32 @@ jobs:
               const { data } = await github.rest.actions.listWorkflowRuns({
                 owner, repo, workflow_id: 'ci.yml', branch: 'main', event: 'push', status: 'completed', request,
               });
-              const recent = data.workflow_runs.filter((run) => Date.parse(run.updated_at) > cutoff);
-              const base = data.workflow_runs.find((run) => Date.parse(run.updated_at) <= cutoff);
-              if (!base) return false;
-
-              // After a quiet spell the push already covers the window. Otherwise include earlier landings too.
-              let changed = paths;
-              if (base.head_sha !== context.payload.before) {
-                const { data: diff } = await github.rest.repos.compareCommitsWithBasehead({
-                  owner, repo, basehead: `${base.head_sha}...${context.sha}`, per_page: 1, request,
-                });
-                changed = pathsOf(diff.files);
-              }
-              if (!changed.some((p) => /^crates\/(protocol|fetching|process)\/src\/.*\.rs$/.test(p))) return false;
-
-              for (const run of recent) {
+              // Main pushes run one at a time. A failed Mac job costs a slot, but only a successful
+              // one covers earlier landings. Other platforms can keep the workflow open much longer.
+              for (const run of data.workflow_runs) {
                 const { data: { jobs } } = await github.rest.actions.listJobsForWorkflowRun({
                   owner, repo, run_id: run.id, request,
                 });
-                // Main pushes run one at a time. A failed Mac build cost a slot too.
                 if (run.conclusion === 'cancelled' && !jobs.length) continue;
                 // Earlier runs used the job ID or a slash between the target and stage.
-                const mac = jobs.filter(({ name }) =>
+                const mac = jobs.find(({ name }) =>
                   /^(macos|Workspace \/ macos-arm64)( [\/·] |$)/.test(name));
-                if (!mac.length || mac.some((j) => j.conclusion !== 'skipped')) return false;
+                if (!mac) return false;
+                if (mac.conclusion === 'skipped') continue;
+                if (!mac.completed_at || Date.parse(mac.completed_at) > cutoff) return false;
+                if (mac.conclusion !== 'success') continue;
+
+                if (run.head_sha !== context.payload.before) {
+                  const { data: diff } = await github.rest.repos.compareCommitsWithBasehead({
+                    owner, repo, basehead: `${run.head_sha}...${context.sha}`, per_page: 1, request,
+                  });
+                  // GitHub may have omitted a shared change at the file limit.
+                  if (diff.files.length >= 300) return true;
+                  paths = pathsOf(diff.files);
+                }
+                return paths.some((p) => /^crates\/(protocol|fetching|process)\/src\/.*\.rs$/.test(p));
               }
-              core.notice('Refreshing the Mac cache after changes to shared crates');
-              return true;
+              return false;
             }
 
             try {
@@ -185,10 +181,16 @@ jobs:
                     p === '.github/install-linux-packages.sh');
                   // look's tests read components.md.
                   out.workspace = any((p) => !isDocOrSite(p) || isCheckedDocOrSite(p));
-                  out.macos = context.eventName !== 'push' ? out.workspace : await shouldWarmMac(paths).catch((error) => {
-                    core.warning(`Skipping the extra Mac cache build: ${error.message}`);
-                    return false;
-                  });
+                  if (context.eventName !== 'push') {
+                    out.macos = out.workspace;
+                  } else if (!any(isMacPushCacheFile)) {
+                    out.mac_source = await shouldRefreshMacSource(paths).catch((error) => {
+                      core.warning(`Skipping the extra Mac cache build: ${error.message}`);
+                      return false;
+                    });
+                    out.macos = out.mac_source;
+                    if (out.mac_source) core.notice('Refreshing the Mac cache for shared crates');
+                  }
                   // The tests of a chat's helper, which take longer than a test may, as docs/standards/testing.md says.
                   out.apps = any((p) =>
                     under(p, 'third_party/cua') || under(p, 'crates/computer-helper') || under(p, 'crates/computer') ||
@@ -225,6 +227,7 @@ jobs:
     with:
       sha: ${{ github.sha }}
       workspace: ${{ needs.plan.outputs.macos == 'true' }}
+      source-refresh: ${{ needs.plan.outputs.mac_source == 'true' }}
       apps: ${{ needs.plan.outputs.apps == 'true' }}
       warm: ${{ github.event_name == 'push' }}
 
