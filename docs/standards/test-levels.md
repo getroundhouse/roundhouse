@@ -1,6 +1,6 @@
 # Test levels
 
-Use the narrowest level that proves the behavior. See [writing tests](testing.md).
+Decide [what deserves a test](testing.md#what-deserves-a-test) first. Pick the narrowest level that can observe the behavior. For example, vary the order of typing and save replies in client code. Open a window when the risk depends on which editor receives the keystroke.
 
 | Level | Tests | Where |
 |---|---|---|
@@ -10,7 +10,9 @@ Use the narrowest level that proves the behavior. See [writing tests](testing.md
 | The worker and its agent | What reaches the agent and what comes back when calls race Stop | `crates/worker-execution/` |
 | The agent adapter | Normalizing the CLI's captured output | `crates/agents/tests/` |
 | The whole backend | Restarts, crashes and other interactions across processes, with a real worker and a fake agent | `apps/daemon/tests/` |
-| The window | Click and type through the real UI in headless windows and check what appears | `apps/desktop/tests/ui/` and `apps/mobile-ios/tests/ui/` |
+| Client behavior | Decisions about edits, commands and incoming updates that can run without a window | `crates/client-core/` or beside the code that owns the decision |
+| A component | Input, focus and layout shared by every use of the component | Beside the component, such as [top bars](../../crates/look/src/top_bars/tests.rs) |
+| The app window | Bindings, navigation, focus between controls and visible results that depend on how the app puts the parts together. Use real input in a headless window | `apps/desktop/tests/ui/` and `apps/mobile-ios/tests/ui/` |
 | App scenes, component sheets, icons and ready boards' frames | Each matches its approved picture | `apps/desktop/tests/ui/gallery/`, `apps/mobile-ios/tests/ui/gallery/` and `design/boards/gallery.rs` |
 | Extra scenes for boards | Each draws and settles | `tools/scenes/` |
 | The repo's rules | Dependencies, licenses, file length and lint inheritance, against the real dependency graph | `tools/policy/` |
@@ -25,7 +27,8 @@ Use the narrowest level that proves the behavior. See [writing tests](testing.md
 | An agent | That it behaves as Roundhouse expects when driven through its adapter, as the [agent contract tests](../reference/agent-contract-tests.md) check | `crates/agents-managed/tests/contracts/`, `crates/agents/src/conformance/` |
 | The real CLI | That the fake agent is still honest. By hand, since it costs money | `tools/smoke/` |
 
-- **Hold the step that can race.** In a [Stop test](../../crates/worker-execution/src/execution/tests/unconfirmed.rs), hold the handoff open, request Stop and let the answer arrive late. A test that waits for the agent to finish first misses the race.
+## Window tests
+
 - **Open window tests on [`test-hub`](../../crates/test-hub/src/lib.rs).** Use `Ui::open_on` or `scripted_workspace` on desktop and `Phone::open_on` on iPhone. Inspect requests with `hub.asked()`, hold or refuse calls with `hub.wire()` and script turns with `hub.on_prompt()` or `hub.queue_turn()`.
 - **Reserve `TestDaemon::new` for tests that need real processes, restarts, crashes, setup scripts, worktrees, filesystem writes, PTYs or iroh pairing.** `tools/policy` lists which UI test files may start a daemon.
 - **Both `test-hub` and `test-worker` build on Linux and Mac** so Linux CI catches breaks in the test harness.

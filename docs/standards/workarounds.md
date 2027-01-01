@@ -9,11 +9,11 @@ Each of these needs a reason: in a comment beside it, where `docs/standards/docu
 - A flag, mode or option added so that one caller works.
 - A special case for one value, kind or caller.
 - An error swallowed, or a fallback that hides a failure.
-- A check for a state the code can't reach. If it can reach it, fix what lets it. A state that comes from outside the process can always arrive, such as from the network, storage, another program, or an older hub or client, and handling it is right.
+- A check for a state the design rules out, or a repeat of a check whose guarantee still holds. Validate input from the network, storage, other programs and older peers at the boundary. Trust only the properties established there. Parsing a project ID says nothing about who may edit the project. Check permissions and [revisions](../principles/state.md#conditional-writes) where the write happens.
 - Logic copied, or nearly copied, rather than shared.
 - A wrapper around code this repo owns, rather than a change to it. The copy of gpui-kit doesn't count, since what only this app needs is built in the app, as `docs/standards/gpui.md` says.
 - Code that exists only for the middle of a stack, as `docs/standards/stacks.md` says.
-- A sleep in the product's code, a retry of what failed, or a longer timeout, added so that a test passes. A fixed sleep in a test isn't let in even with a reason, as "Writing tests" in `docs/standards/testing.md` says.
+- A sleep in the product's code, a retry of what failed, or a longer timeout, added so that a test passes. A test can't use a fixed sleep to [wait for work](testing.md#waiting), even with a reason.
 
 A workaround copied from code nearby isn't let in, even with a reason. The change doesn't copy it, and the one it would copy is dealt with as above.
 
