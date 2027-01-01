@@ -102,6 +102,8 @@ fn a_connection_wait_gets_three_seconds_even_after_preparing(cx: &mut gpui_kit::
     use client_core::stand_in_hub::{Does, StandIn};
     use gpui_kit::AppContext as _;
 
+    // The hub can wake the reader from its own thread when the connection closes.
+    cx.executor().allow_parking();
     let (connection, _requests) = StandIn::default().connect_pipe("test", |_| Does::Nothing).unwrap();
     let hub = Hub::caught_up_on(&connection);
     let feed = hub.records().unwrap();
