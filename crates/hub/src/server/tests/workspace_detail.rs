@@ -4,7 +4,7 @@ use protocol::client::workspaces::{DetailChange, RunningSetup, SkipSetupRefusal,
 use protocol::fixtures::observed::{branches, current, worker_build};
 use protocol::model::{
     Branches, ChangeSummary, CommentDraft, DiffSide, Head, Observation, ObservationKey, Observed, OwnPullRequestDetail,
-    OwnPullRequestSaid, Rev, SetupStatus, WorkspaceId,
+    OwnPullRequestSaid, PullRequestLinked, Rev, SetupStatus, WorkspaceId,
 };
 use protocol::terminal::TerminalExit;
 use rrpc::{Apply, Error, Update, Watch};
@@ -28,6 +28,8 @@ async fn only_watching_detail_keeps_the_workspace_current_and_revocation_release
     let connection = application_session(service, None);
     let api = WorkspacesClient::new(connection.client());
     let id = WorkspaceId::from("w");
+    // Watching detail reads the pull request. Finding none again saves nothing, so only the observations change detail.
+    hub.store().set_workspace_pull_request(&id, Some(&PullRequestLinked { link: None }), None).unwrap();
     let follows = || hub.followed(&Followed::Workspace(id.clone()));
     let mut list = api.list().watch().await.unwrap();
     let mut terminals = api.terminals(id.clone()).watch().await.unwrap();
