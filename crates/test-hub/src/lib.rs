@@ -36,9 +36,9 @@ pub use harness::TestHub;
 pub use history::Turn;
 pub use hub::{
     AgentOffer, GhRead, GithubAnswer, GithubGate, GithubInstalled, GithubPullRequestState, GithubPullRequests,
-    GithubRepositories, GithubScript, GithubStandIn, ModelSource, PreflightAnswer, ToolServerAsks, ToolServerGate,
-    ToolServerPage, ToolServerPerson, ToolServerRefreshing, ToolServerRegisters, ToolServerSaysAllowed,
-    ToolServerScript, ToolServerStandIn, ToolServerWants,
+    GithubRepositories, GithubScript, GithubStandIn, PreflightAnswer, ToolServerAsks, ToolServerGate, ToolServerPage,
+    ToolServerPerson, ToolServerRefreshing, ToolServerRegisters, ToolServerSaysAllowed, ToolServerScript,
+    ToolServerStandIn, ToolServerWants,
 };
 pub use integrations::{GhHandle, HeldWorker, PairingHandle, SshHandle};
 pub use project_fixtures::{

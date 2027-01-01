@@ -88,7 +88,7 @@ pub(super) fn before_patch() -> TestHub {
 }
 
 fn patch_chat(events: Vec<EventBody>) -> TestHub {
-    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let hub = TestHub::builder().adapters_with_static_claude(agents::offers()).build();
     let focus = sidebar(&hub);
     let chat = hub.chat(&focus, Turn::Working, events);
     hub.set_agent(&chat, |agent| agent.selection.agent = AgentKind::Codex);

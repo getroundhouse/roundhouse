@@ -6,7 +6,7 @@ use crate::support::Ui;
 
 #[gpui_kit::test]
 fn unconfigured_agents_are_hidden_from_pickers_and_levels(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
+    let hub = TestHub::builder().adapters(agents::offers()).build();
     hub.offer_models(AgentKind::Claude, &protocol::fixtures::claude_models());
     hub.on_preflight_answer(|agent, _, _| match agent {
         AgentKind::Claude => Ok(PreflightAnswer::Found { catalog: protocol::fixtures::claude_models(), account: None }),
@@ -36,7 +36,7 @@ fn unconfigured_agents_are_hidden_from_pickers_and_levels(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn new_workspace_shows_loading_while_checking_and_no_agents_once_all_are_unconfigured(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
+    let hub = TestHub::builder().adapters(agents::offers()).build();
     hub.project("signals");
     let (release_tx, release_rx) = flume::bounded::<()>(1);
     hub.on_preflight_answer(move |_, _, _| {

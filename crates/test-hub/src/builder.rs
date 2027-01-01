@@ -1,15 +1,16 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use agent_interface::ModelSource;
 use hub::store::{Store, StoreError};
 use hub::{
     AgentOffer, BrowserBuilds, Clock, FilesInMemory, GithubConfig, GithubScript, GithubStandIn, Hub, HubChrome,
-    InMemoryDial, InMemoryHub, ModelSource, Timers, UpdateFeed,
+    InMemoryDial, InMemoryHub, Timers, UpdateFeed,
 };
 use parking_lot::Mutex;
 use protocol::client::HubStart;
 use protocol::dialing::HubAddress;
-use protocol::model::{AgentDescription, LoginDescription, ProviderName};
+use protocol::model::{AgentDescription, AgentKind, LoginDescription, ProviderName};
 use protocol::{Build, StampedBuild};
 use providers::WorkerReach;
 use test_worker::{ConnectWorker, InMemoryProvider, ScriptedAgents, WorkerConfig, WorkerRegistry};
@@ -124,9 +125,28 @@ impl TestHubBuilder {
     }
 
     #[must_use]
-    pub fn agents(mut self, agents: Vec<AgentDescription>) -> Self {
-        self.agents = Some(agents.into_iter().map(offer_for).collect());
-        self
+    pub fn adapters(self, agents: impl IntoIterator<Item = (AgentDescription, ModelSource)>) -> Self {
+        let offers = agents.into_iter().map(|(description, source)| match source {
+            ModelSource::Static(catalog) => AgentOffer::static_models(description, catalog),
+            ModelSource::Discoverable { direct } => AgentOffer::discoverable(description, direct),
+        });
+        self.agent_offers(offers.collect())
+    }
+
+    /// Keeps Claude available without a preflight stand-in for every provider and account.
+    #[must_use]
+    pub fn adapters_with_static_claude(
+        self,
+        agents: impl IntoIterator<Item = (AgentDescription, ModelSource)>,
+    ) -> Self {
+        self.adapters(agents.into_iter().map(|(description, source)| {
+            let source = if description.kind == AgentKind::Claude {
+                ModelSource::Static(protocol::fixtures::claude_models())
+            } else {
+                source
+            };
+            (description, source)
+        }))
     }
 
     #[must_use]
@@ -175,7 +195,7 @@ impl TestHubBuilder {
     #[expect(clippy::unwrap_used, reason = "test harness panics loudly on invalid build labels or memdb setup")]
     pub fn build(self) -> TestHub {
         let clock = self.clock.unwrap_or_else(|| Clock::fixed(NOW_MS));
-        let agents = self.agents.unwrap_or_else(|| vec![offer_for(default_claude())]);
+        let agents = self.agents.unwrap_or_else(|| vec![default_claude()]);
         let github_stand_in =
             self.github.or_else(|| self.github_script.map(|s| runtime::block_on(GithubStandIn::with(s))));
         let github_config = github_stand_in.as_ref().map(|stand_in| GithubConfig::at(stand_in.api()));
@@ -310,29 +330,14 @@ fn listing_the_client() -> FilesInMemory {
     files
 }
 
-pub(crate) fn default_claude() -> AgentDescription {
-    AgentDescription {
+pub(crate) fn default_claude() -> AgentOffer {
+    let description = AgentDescription {
         sign_in: None,
         login: Some(LoginDescription {
             made_with: "claude setup-token".into(),
             lasts_ms: Some(365 * 24 * 60 * 60 * 1000),
         }),
         ..protocol::fixtures::claude()
-    }
-}
-
-fn offer_for(description: AgentDescription) -> AgentOffer {
-    let models = if description.kind == protocol::model::AgentKind::Claude {
-        // TestHub's default Claude fixture keeps a static catalog so unrelated UI and gallery tests don't have to
-        // wire preflight stand-ins for every provider or account. Tests exercising Claude discovery pass
-        // `AgentOffer::discoverable` through `TestHubBuilder::agent_offers`.
-        ModelSource::Static(protocol::fixtures::claude_models())
-    } else {
-        match agent_interface::model_source(description.kind) {
-            Some(agent_interface::ModelSource::Static(catalog)) => ModelSource::Static(catalog),
-            Some(agent_interface::ModelSource::Discoverable { direct }) => ModelSource::Discoverable { direct },
-            None => ModelSource::Static(protocol::capability::settings::ModelCatalog::default()),
-        }
     };
-    AgentOffer { description, models }
+    AgentOffer::static_models(description, protocol::fixtures::claude_models())
 }

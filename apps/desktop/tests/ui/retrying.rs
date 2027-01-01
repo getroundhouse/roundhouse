@@ -132,7 +132,7 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
 }
 
 fn refused(cx: &mut TestAppContext, kind: FailureKind) -> (TestHub, Ui<'_>, Seq) {
-    let hub = TestHub::builder().scripted_agent().agents(agents::descriptions()).build();
+    let hub = TestHub::builder().scripted_agent().adapters_with_static_claude(agents::offers()).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, Turn::Idle, Vec::new());

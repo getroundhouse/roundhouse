@@ -53,7 +53,7 @@ pub(in super::super) fn conversation_on(hub: &TestHub) {
 }
 
 pub(in super::super) fn with_all_agents() -> TestHub {
-    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let hub = TestHub::builder().adapters_with_static_claude(agents::offers()).build();
     conversation_on(&hub);
     hub
 }

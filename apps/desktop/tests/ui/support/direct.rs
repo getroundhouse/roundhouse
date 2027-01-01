@@ -48,21 +48,6 @@ pub(crate) fn direct_source_as(hub: &TestHub, key: &str) -> (ClientDir, HubSourc
     (dir, source.with_direct(hub.connector_with_seven_as(key)))
 }
 
-/// Full adapter offers matching `apps/daemon/src/hub_role.rs`, with dynamic model sources for Claude, Codex, and
-/// Antigravity.
-pub(crate) fn agent_offers() -> Vec<test_hub::AgentOffer> {
-    agents::descriptions()
-        .into_iter()
-        .filter_map(|description| {
-            let models = match agents::model_source(description.kind)? {
-                agents::ModelSource::Static(catalog) => test_hub::ModelSource::Static(catalog),
-                agents::ModelSource::Discoverable { direct } => test_hub::ModelSource::Discoverable { direct },
-            };
-            Some(test_hub::AgentOffer { description, models })
-        })
-        .collect()
-}
-
 fn data_dir() -> (ClientDir, HubSource) {
     let dir = tempfile::Builder::new().prefix("test-hub-").tempdir().unwrap();
     let runtime = ClientRuntime::new("test-desktop-ui").unwrap();

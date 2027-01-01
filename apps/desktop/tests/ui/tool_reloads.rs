@@ -124,11 +124,11 @@ fn reload_keeps_the_tool_list_open_until_claude_lists_the_new_tools(cx: &mut Tes
 
 #[gpui_kit::test]
 fn the_open_list_uses_the_report_for_timing_and_the_description_for_the_agents_name(cx: &mut TestAppContext) {
-    let mut agents = agents::descriptions();
-    let agent = agents.iter_mut().find(|agent| agent.kind == AgentKind::Codex).unwrap();
+    let mut agents = agents::offers().collect::<Vec<_>>();
+    let (agent, _) = agents.iter_mut().find(|(agent, _)| agent.kind == AgentKind::Codex).unwrap();
     agent.name = "Atlas".to_string();
     let run = RunCapabilities::new(RunId::new(1), agent.capabilities.clone());
-    let hub = TestHub::builder().agents(agents).build();
+    let hub = TestHub::builder().adapters_with_static_claude(agents).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, Turn::Idle, Vec::new());

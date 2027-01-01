@@ -114,7 +114,10 @@ fn check_agent_switches(ui: &mut Ui<'_>, hub: &TestHub) {
 fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_whoever_chose_it(
     cx: &mut TestAppContext,
 ) {
-    let hub = TestHub::builder().agents(agents::descriptions()).build_info(test_hub::HubBuild::as_service()).build();
+    let hub = TestHub::builder()
+        .adapters_with_static_claude(agents::offers())
+        .build_info(test_hub::HubBuild::as_service())
+        .build();
     hub.update_hub_settings(|settings| settings.keep_awake = false);
     hub.wire().mask_switches();
     let mut ui = Ui::open_on(cx, &hub);

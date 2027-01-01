@@ -34,15 +34,13 @@ pub(crate) fn run(
     let home = home.or(users.home);
     let path = std::env::var("PATH").ok();
     // The hub doesn't depend on the adapters, so it's told what each kind of agent offers from here.
-    let agents = agents::descriptions()
-        .into_iter()
-        .filter_map(|mut description| {
+    let agents = agents::offers()
+        .map(|(mut description, models)| {
             description.managed_version = agents_managed::AgentClis::managed_version(description.kind);
-            let models = match agents::model_source(description.kind)? {
-                agents::ModelSource::Static(catalog) => hub::ModelSource::Static(catalog),
-                agents::ModelSource::Discoverable { direct } => hub::ModelSource::Discoverable { direct },
-            };
-            Some(hub::AgentOffer { description, models })
+            match models {
+                agents::ModelSource::Static(catalog) => hub::AgentOffer::static_models(description, catalog),
+                agents::ModelSource::Discoverable { direct } => hub::AgentOffer::discoverable(description, direct),
+            }
         })
         .collect();
     let relays = hub::Relays::from_env(|name| std::env::var(name).ok(), given.relays)?;

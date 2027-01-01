@@ -1,10 +1,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use agent_interface::{ModelSource, model_source};
+use agent_interface::ModelSource;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, ModelCatalog, Settings, Speed};
-use protocol::model::{AgentAccount, AgentDescription, AgentKind, ModelName};
+use protocol::model::{AgentAccount, AgentDescription, AgentKind, ModelName, ModelService};
 use protocol::prompt::ModelSelection;
 use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
@@ -26,6 +26,22 @@ pub enum AgentPreflight {
 
 pub fn descriptions() -> Vec<AgentDescription> {
     vec![claude::description(), codex::description(), antigravity::description()]
+}
+
+/// Pairs each client-facing description with the model source the hub uses for it.
+pub fn offers() -> impl Iterator<Item = (AgentDescription, ModelSource)> {
+    descriptions().into_iter().filter_map(|description| {
+        let source = model_source(description.kind)?;
+        Some((description, source))
+    })
+}
+
+fn model_source(kind: AgentKind) -> Option<ModelSource> {
+    match kind {
+        AgentKind::Codex => Some(ModelSource::Discoverable { direct: Some(ModelService::OpenAi) }),
+        AgentKind::Claude | AgentKind::Antigravity => Some(ModelSource::Discoverable { direct: None }),
+        AgentKind::Unknown => None,
+    }
 }
 
 pub fn static_models(kind: AgentKind) -> Option<ModelCatalog> {

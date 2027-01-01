@@ -14,7 +14,7 @@ use super::steps::{Screen, Step, Target};
 use super::worlds::{chat_world, conversation, queued, sidebar};
 
 fn changed(change: Change) -> TestHub {
-    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let hub = TestHub::builder().adapters_with_static_claude(agents::offers()).build();
     let focus = sidebar(&hub);
     let chat = hub.chat(&focus, Turn::Idle, model_chats::finished(change));
     hub.set_agent(&chat, |s| {

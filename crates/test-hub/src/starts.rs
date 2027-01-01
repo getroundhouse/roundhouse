@@ -3,13 +3,13 @@
 use protocol::event::EventBody;
 use protocol::fixtures::events::{first_turn, mcp, mcp_said, replied, text, turn_ending_with, user_prompt};
 use protocol::model::{
-    AgentDescription, AgentKind, ChatId, Follow, FollowNews, FollowOf, PromptDrop, SetupStatus, StartedBy, Title,
-    ToldBy, WorkspaceId,
+    AgentDescription, AgentKind, ChatId, Follow, FollowNews, FollowOf, ModelService, PromptDrop, SetupStatus,
+    StartedBy, Title, ToldBy, WorkspaceId,
 };
 use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::json;
 
-use crate::{TestHub, Turn};
+use crate::{AgentOffer, TestHub, Turn};
 
 const CALL: &str = "toolu-start";
 const FOLLOW: &str = "parser";
@@ -48,7 +48,8 @@ pub fn with_reviewer() -> TestHub {
         sign_in: None,
         capabilities: protocol::capability::Capabilities::default(),
     };
-    TestHub::builder().agents(vec![crate::builder::default_claude(), codex]).build()
+    let reviewer = AgentOffer::discoverable(codex, Some(ModelService::OpenAi));
+    TestHub::builder().agent_offers(vec![crate::builder::default_claude(), reviewer]).build()
 }
 
 /// A second chat reviews the changes in the same worktree.

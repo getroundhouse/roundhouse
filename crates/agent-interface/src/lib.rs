@@ -9,6 +9,6 @@ mod running;
 
 pub use error::{AgentError, CallFailed, NoAccount, NoTitle};
 pub use handoff::{Activity, ExecutionReport, Handoff, HandoffOutcome, NotHandedOff};
-pub use models::{ModelSource, model_source};
+pub use models::ModelSource;
 pub use output::AgentOutput;
 pub use running::{AgentProcess, CliProcess, HubToolServer, REPLY_WAIT};

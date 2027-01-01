@@ -269,7 +269,8 @@ fn the_app_gets_the_catalog_on_seven_even_when_six_refuses_it() {
     use client_core::OnHub;
     use protocol::capability::Claimed;
     use protocol::client::{ApiError, ClientRequest, ErrorCode};
-    use protocol::model::{AgentDescription, AgentKind, AgentSignIn};
+    use protocol::model::{AgentDescription, AgentKind, AgentSignIn, ModelService};
+    use test_hub::AgentOffer;
 
     let claude = protocol::fixtures::claude();
     let mut codex = AgentDescription {
@@ -280,8 +281,12 @@ fn the_app_gets_the_catalog_on_seven_even_when_six_refuses_it() {
         ..claude.clone()
     };
     codex.capabilities.asking.chat_questions = Some(Claimed {});
+    let offers = vec![
+        AgentOffer::discoverable(codex.clone(), Some(ModelService::OpenAi)),
+        AgentOffer::static_models(claude.clone(), protocol::fixtures::claude_models()),
+    ];
     let agents = vec![codex, claude];
-    let hub = TestHub::builder().agents(agents.clone()).build();
+    let hub = TestHub::builder().agent_offers(offers).build();
     let project = hub.project("App");
     hub.wire().refuse(
         |request| matches!(request, ClientRequest::AgentList),

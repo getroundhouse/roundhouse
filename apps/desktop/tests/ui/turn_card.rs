@@ -58,7 +58,7 @@ fn a_turn_card_with_no_room_above_its_line_opens_just_below_it(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn the_card_can_explain_a_reroute_even_when_the_report_is_outside_the_loaded_log(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let hub = TestHub::builder().adapters_with_static_claude(agents::offers()).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let mut events = model_chats::finished(Change::BeforeFirstReply);

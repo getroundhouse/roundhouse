@@ -36,9 +36,7 @@ pub(crate) use daemons::{daemon_for_tests, hub_environment, stand_in_hub};
 pub(crate) use diff::{BASE_COMMIT, Diff, open_on_changes};
 #[cfg(unix)]
 pub(crate) use direct::direct_source_as;
-pub(crate) use direct::{
-    CLAUDE_STARTS_WITH, ClientDir, agent_offers, direct_source, one_chat, open_on_the_chat, scripted_workspace,
-};
+pub(crate) use direct::{CLAUDE_STARTS_WITH, ClientDir, direct_source, one_chat, open_on_the_chat, scripted_workspace};
 pub(crate) use drawn::scrollbar_thumb_is_painted;
 pub(crate) use files::files_holding;
 pub(crate) use labels::labelled;

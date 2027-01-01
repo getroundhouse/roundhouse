@@ -50,7 +50,7 @@ crates/
   tool-server-http/ Sending an MCP server a request, and reading its events, refusals and redirects, by the hub and the worker alike
   worker/          The worker
   worker-execution/  The task that runs each chat on a worker and reports its progress
-  agent-interface/ Each agent’s model source and the commands and observations between the worker and adapters
+  agent-interface/ Model source type, commands and observations shared by adapters and their callers
   agents/          An adapter for each agent's CLI
   agents-managed/  Installing and launching the pinned agent CLIs
   providers/       The trait a provider implements, and the local provider

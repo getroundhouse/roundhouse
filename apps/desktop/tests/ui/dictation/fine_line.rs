@@ -11,7 +11,7 @@ use crate::support::{Ui, open_on_the_chat};
 #[gpui_kit::test]
 fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut TestAppContext) {
     // Even with several agents, choosing the agent and model takes a single tab stop.
-    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let hub = TestHub::builder().adapters_with_static_claude(agents::offers()).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, Turn::Idle, Vec::new());

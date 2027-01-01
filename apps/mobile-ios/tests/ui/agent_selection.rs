@@ -10,7 +10,7 @@ use test_hub::{TestHub, Turn};
 use crate::support::{Phone, a_workspace};
 
 fn every_agent() -> TestHub {
-    TestHub::builder().agents(agents::descriptions()).build()
+    TestHub::builder().adapters_with_static_claude(agents::offers()).build()
 }
 
 /// In each repository the hub has, so a Codex chat there has a model to start on.
