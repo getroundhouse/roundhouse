@@ -8,12 +8,9 @@ license.workspace = true
 [features]
 async-child = ["dep:tokio"]
 runtime = ["dep:tokio"]
-# What tests of the crates that start processes share. `protocol` names the variable that says which process is the
-# test.
-testing = ["dep:protocol", "protocol/testing", "dep:tempfile", "dep:tokio"]
+testing = ["dep:tempfile", "dep:tokio"]
 
 [dependencies]
-protocol = { workspace = true, optional = true }
 # For `testing::tmp_dir`.
 tempfile = { workspace = true, optional = true }
 # For supervised children and the pace a test's hub or worker checks whether its test has gone.
@@ -37,8 +34,6 @@ windows-sys = { workspace = true, features = [
 [dev-dependencies]
 chrome-standin = { workspace = true, features = ["testing"] }
 environment-printer = { workspace = true, features = ["testing"] }
-# What the `testing` feature brings in, which the tests have without it.
-protocol = { workspace = true, features = ["testing"] }
 serde_json.workspace = true
 session-starter = { workspace = true, features = ["testing"] }
 tempfile.workspace = true

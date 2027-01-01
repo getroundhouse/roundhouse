@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use agents::{Activity, AgentOutput, Handoff, HandoffOutcome};
+use agent_interface::{Activity, AgentOutput, Handoff, HandoffOutcome};
 use protocol::attachment::{AttachmentFile, NewAttachment};
 use protocol::capability::Report;
 use protocol::capability::approvals::{Decision, Request};

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use agents::HubToolServer;
+use agent_interface::{AgentError, HubToolServer};
 use protocol::attachment::{Attachment, AttachmentFile};
 use protocol::model::{AttachmentId, ChatId, ToolServerId};
 use protocol::worker::executions::{
@@ -115,7 +115,7 @@ impl PreparedChat for Prepared {
         let spec = self.chat.launch.clone().map(|inputs| inputs.spec(self.id.clone(), request));
         Ok(Launch::new(run, selection.clone(), move |output, gone, observed| {
             Box::pin(async move {
-                let spec = spec.map_err(agents::AgentError::Failed)?;
+                let spec = spec.map_err(AgentError::Failed)?;
                 Ok(agents.start(Launched { observed, spec, selection, links, output, gone }))
             })
         }))

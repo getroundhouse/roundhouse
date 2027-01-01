@@ -177,11 +177,9 @@ fn a_hub_started_through_a_link_stays_on_its_version_when_the_link_moves() {
     std::fs::create_dir_all(&old).unwrap();
     std::fs::create_dir_all(&new).unwrap();
     daemon.env.remove(protocol::testing::ENV_TEST_WORKER);
-    process::testing::Shipped::Program
-        .install_pair(crate::support::daemon(), crate::support::test_worker(), &old)
-        .unwrap();
+    local_hub::Shipped::Program.install_pair(crate::support::daemon(), crate::support::test_worker(), &old).unwrap();
     std::fs::write(daemon.path("broken"), "#!/bin/sh\nexit 1\n").unwrap();
-    process::testing::Shipped::Program.install(&daemon.path("broken"), &new).unwrap();
+    local_hub::Shipped::Program.install(&daemon.path("broken"), &new).unwrap();
     symlink(&old, &current).unwrap();
     daemon.hub = Some(daemon.command_at(&current.join("roundhoused")).spawn().unwrap().into());
     wait_until("the hub to accept connections", || {
@@ -206,9 +204,7 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
     let app = daemon.path("app");
     std::fs::create_dir_all(&app).unwrap();
     daemon.env.remove(protocol::testing::ENV_TEST_WORKER);
-    process::testing::Shipped::Program
-        .install_pair(crate::support::daemon(), crate::support::test_worker(), &app)
-        .unwrap();
+    local_hub::Shipped::Program.install_pair(crate::support::daemon(), crate::support::test_worker(), &app).unwrap();
     let build = StampedBuild::new(protocol::this_build!().version(), 1).unwrap();
     let mut launcher = daemon.daemon_at(app.join("roundhoused"));
     launcher.build = Some(build);
@@ -228,7 +224,7 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
     });
     // The update, with a daemon that can run neither a hub nor a worker.
     std::fs::write(daemon.path("broken"), "#!/bin/sh\nexit 1\n").unwrap();
-    process::testing::Shipped::Program.install(&daemon.path("broken"), &app).unwrap();
+    local_hub::Shipped::Program.install(&daemon.path("broken"), &app).unwrap();
     let client = daemon.client();
     let (_, chat) = daemon.workspace(&client);
     crate::support::prompt_and_wait(&client, &chat.id, "say:still here");

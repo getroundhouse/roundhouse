@@ -25,7 +25,7 @@ mod tests {
     use std::path::Path;
     use std::time::{Duration, SystemTime};
 
-    use process::testing::Shipped;
+    use local_hub::Shipped;
     use protocol::paths::{DaemonFiles, cli_file};
 
     use super::*;

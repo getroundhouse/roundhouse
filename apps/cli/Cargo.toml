@@ -31,6 +31,7 @@ libc.workspace = true
 windows-resources.workspace = true
 
 [dev-dependencies]
+local-hub = { workspace = true, features = ["testing"] }
 environment-printer = { workspace = true, features = ["testing"] }
 hub-endpoint.workspace = true
 process = { workspace = true, features = ["testing"] }

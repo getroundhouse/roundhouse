@@ -31,6 +31,8 @@ mod launchctl;
 mod launcher;
 pub mod service;
 #[cfg(any(test, feature = "testing"))]
+mod shipped;
+#[cfg(any(test, feature = "testing"))]
 mod started;
 #[cfg(any(test, feature = "testing"))]
 mod test_keys;
@@ -46,6 +48,8 @@ pub use door::Door;
 #[cfg(target_os = "macos")]
 pub use launcher::{background_allowed, open_login_items};
 use new_copy::temporary_prefix;
+#[cfg(any(test, feature = "testing"))]
+pub use shipped::Shipped;
 #[cfg(any(test, feature = "testing"))]
 pub use started::StartedHubs;
 #[cfg(any(test, feature = "testing"))]

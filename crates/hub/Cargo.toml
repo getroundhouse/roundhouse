@@ -85,7 +85,7 @@ hub-telemetry = { workspace = true, features = ["testing"] }
 hub-endpoint = { workspace = true, features = ["testing"] }
 hub-public = { workspace = true, features = ["testing"] }
 hyper.workspace = true
-local-hub.workspace = true
+local-hub = { workspace = true, features = ["testing"] }
 telemetry-sdk = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }
 proptest.workspace = true

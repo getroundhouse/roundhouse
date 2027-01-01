@@ -91,7 +91,7 @@ fn a_hub_stop_ends_the_agents_of_a_worker_that_doesnt_stop() {
 fn a_tests_hub_stops_once_the_test_has_gone() {
     // Standing in for the test, which can be killed before it stops its hub. It runs until it's killed.
     let mut test = Command::new("cat").stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
-    let mut daemon = TestDaemon::start_with(vec![(protocol::testing::ENV_TEST_PROCESS, test.id().to_string())]);
+    let mut daemon = TestDaemon::start_with(vec![(process::testing::ENV_TEST_PROCESS, test.id().to_string())]);
     let client = daemon.client();
     let (workspace, _) = daemon.workspace(&client);
     client.workspace_files(&workspace.id).unwrap();
@@ -112,7 +112,7 @@ fn a_tests_hub_stops_once_the_test_has_gone() {
 #[test]
 fn a_tests_worker_left_without_a_hub_stops_once_the_test_has_gone() {
     let mut test = Command::new("cat").stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
-    let mut daemon = TestDaemon::start_with(vec![(protocol::testing::ENV_TEST_PROCESS, test.id().to_string())]);
+    let mut daemon = TestDaemon::start_with(vec![(process::testing::ENV_TEST_PROCESS, test.id().to_string())]);
     let client = daemon.client();
     let (_, chat) = daemon.workspace(&client);
     client.chat_prompt(&chat.id, "hang", None).unwrap();

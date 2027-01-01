@@ -2,7 +2,7 @@ use std::collections::{HashMap, VecDeque};
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
 
-use agents::{AgentOutput, AgentProcess};
+use agent_interface::{AgentOutput, AgentProcess};
 use parking_lot::Mutex;
 use protocol::capability::turns::OwnTurn;
 use protocol::capability::{Capabilities, Report};

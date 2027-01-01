@@ -11,7 +11,7 @@ default = []
 terminals = ["dep:terminal-state"]
 
 [dependencies]
-agents.workspace = true
+agent-interface.workspace = true
 async-trait.workspace = true
 parking_lot.workspace = true
 patching.workspace = true

@@ -1,8 +1,9 @@
 use std::time::Duration;
 
-use protocol::testing::ENV_TEST_PROCESS;
-
 use crate::ProcessRecord;
+
+/// The PID of the test that a hub or worker stops with.
+pub const ENV_TEST_PROCESS: &str = "ROUNDHOUSE_TEST_PROCESS";
 
 /// The test a hub or a worker was started for, which it stops with once that has gone. Each runs apart from the test,
 /// so nothing else ends it when the test is killed or times out: a hub outlives its clients on purpose, and a worker

@@ -12900,7 +12900,6 @@ dependencies = [
  "chrome-standin",
  "environment-printer",
  "libc",
- "protocol",
  "serde_json",
  "session-starter",
  "tempfile",
@@ -16171,7 +16170,7 @@ dependencies = [
 name = "test-worker"
 version = "0.1.0"
 dependencies = [
- "agents",
+ "agent-interface",
  "async-trait",
  "parking_lot 0.12.5",
  "patching",
