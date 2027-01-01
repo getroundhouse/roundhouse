@@ -9,7 +9,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, ChangedFilesPage, CommitId, LineCounts, MOST_FILES_LISTED,
 };
-use protocol::worker::ListChangedFiles;
+use protocol::worker::{ListChangedFiles, ReviewBase};
 
 use super::super::compared_base;
 use super::listing::{Listed, tracked, untracked};
@@ -58,8 +58,9 @@ impl ChangeSummaries {
         given: &Environment,
         worktree: &Path,
         base_ref: Option<&str>,
+        review: Option<&ReviewBase>,
     ) -> Result<ChangeSummary, ApiError> {
-        let (base, files) = self.changed(given, worktree, compared_base(given, worktree, base_ref)).await?;
+        let (base, files) = self.changed(given, worktree, compared_base(given, worktree, base_ref, review)).await?;
         Ok(ChangeSummary::listing_at_most(base, files, self.most_listed))
     }
 
@@ -68,10 +69,10 @@ impl ChangeSummaries {
     pub(crate) async fn page(
         &self,
         given: &Environment,
-        ListChangedFiles { path, base_ref, after, occurrence }: &ListChangedFiles,
+        ListChangedFiles { path, base_ref, review, after, occurrence }: &ListChangedFiles,
     ) -> Result<ChangedFilesPage, ApiError> {
         let worktree = Path::new(path);
-        let base = compared_base(given, worktree, base_ref.as_deref());
+        let base = compared_base(given, worktree, base_ref.as_deref(), review.as_ref());
         let (base, files) = self.changed(given, worktree, base).await?;
         Ok(ChangedFilesPage::after(base, files, after, *occurrence, self.most_listed))
     }

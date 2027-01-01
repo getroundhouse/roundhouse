@@ -26,7 +26,7 @@ fn version<'a>(summary: &'a ChangeSummary, path: &str) -> Option<&'a FileVersion
 }
 
 async fn summarize(summaries: &ChangeSummaries, worktree: &Path, base_ref: Option<&str>) -> ChangeSummary {
-    summaries.summarize(&given(), worktree, base_ref).await.unwrap()
+    summaries.summarize(&given(), worktree, base_ref, None).await.unwrap()
 }
 
 #[tokio::test]
@@ -133,7 +133,7 @@ async fn a_worktree_with_no_commit_has_nothing_to_be_summed_up_against() {
     let dir = tempfile::tempdir().unwrap();
     run(dir.path(), &["init", "-q"]);
 
-    assert!(ChangeSummaries::default().summarize(&given(), dir.path(), None).await.is_err());
+    assert!(ChangeSummaries::default().summarize(&given(), dir.path(), None, None).await.is_err());
 }
 
 /// Only Linux lets a name have a byte that isn't UTF-8.

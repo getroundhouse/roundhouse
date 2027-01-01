@@ -55,7 +55,7 @@ pub(super) async fn watch_with(
         let now = gives();
         take_in(&now, &worktree, &heard, &mut os, heard.take()).await;
         let began = Instant::now();
-        let read = changes.summarize(&now, &worktree, asked.base_ref.as_deref()).await;
+        let read = changes.summarize(&now, &worktree, asked.base_ref.as_deref(), asked.review.as_ref()).await;
         if let Err(e) = &read {
             debug!(
                 name: "changes.unread",

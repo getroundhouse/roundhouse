@@ -35,6 +35,7 @@ impl Store {
 
 fn link() -> PullRequestLinked {
     let link = PullRequestLink {
+        review: None,
         repository: GithubRepositoryName::named("o/r"),
         number: IssueNumber::try_from(7).unwrap(),
         url: "https://github.com/o/r/pull/7".to_string(),
@@ -69,13 +70,18 @@ fn finding_the_same_pull_request_again_changes_nothing() {
 fn a_pull_request_found_is_kept_through_reopening() {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_chat(dir.path());
-    store.set_workspace_pull_request(&"w".into(), Some(&link()), None).unwrap();
+    let mut linked = link();
+    linked.link.as_mut().unwrap().review =
+        Some(protocol::model::ReviewCommits { base: "base".into(), head: "head".into() });
+    let branch = BranchName::from("feature");
+    store.set_workspace_pull_request(&"w".into(), Some(&linked), Some(&branch)).unwrap();
     drop(store);
 
     let store = Store::open(&dir.path().join("hub.db"), &dir.path().join("backups")).unwrap();
 
     let listed = store.list_workspaces(true).unwrap();
-    assert_eq!(listed[0].pull_request_link, Some(link()));
+    assert_eq!(listed[0].pull_request_link, Some(linked));
+    assert_eq!(listed[0].pull_request_branch, Some(branch));
 }
 
 /// None where it found none, the pull request's where it found one, and not looked for where it hadn't, or where what

@@ -80,7 +80,11 @@ impl WorktreeReads for Service {
         request: SummarizeChanges,
     ) -> impl Future<Output = Result<Read<model::ChangeSummary>>> {
         let (given, changes) = (self.state.given(), self.state.changes.clone());
-        read(async move { changes.summarize(&given, Path::new(&request.path), request.base_ref.as_deref()).await })
+        read(async move {
+            changes
+                .summarize(&given, Path::new(&request.path), request.base_ref.as_deref(), request.review.as_ref())
+                .await
+        })
     }
 
     fn changed_files(

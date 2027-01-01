@@ -5,6 +5,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::comparison::DiffRange;
 use protocol::model::CommitId;
 
+use crate::git::commands::full_id;
 use crate::git::{Worktrees, bases, commit_of, git, git_error, reject_option_like, repo_url};
 
 pub(super) async fn merge_base(
@@ -54,10 +55,6 @@ async fn resolve(given: &Environment, worktree: &Path, name: &str) -> Result<Com
         return Err(missing());
     }
     commit_of(given, worktree, reference).await?.ok_or_else(missing)
-}
-
-fn full_id(id: &str) -> bool {
-    matches!(id.len(), 40 | 64) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// Only the hub can authorize fetching a missing endpoint of a pull request comparison.

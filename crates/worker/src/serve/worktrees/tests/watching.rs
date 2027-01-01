@@ -20,7 +20,7 @@ async fn next<T: Clone>(following: &mut Following<T>) -> Result<T, Error> {
 }
 
 fn changes(path: &str, base_ref: Option<&str>) -> SummarizeChanges {
-    SummarizeChanges { path: path.into(), base_ref: base_ref.map(Into::into) }
+    SummarizeChanges { path: path.into(), base_ref: base_ref.map(Into::into), review: None }
 }
 
 #[tokio::test]

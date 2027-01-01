@@ -14,7 +14,7 @@ use crate::worker_link::WorkerLink;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Watched {
     Branches { path: String },
-    Changes { path: String, base_ref: Option<String> },
+    Changes(SummarizeChanges),
 }
 
 impl Hub {
@@ -55,9 +55,8 @@ impl Hub {
                     }
                 }
             }
-            Watched::Changes { path, base_ref } => {
-                let asked = SummarizeChanges { path: path.clone(), base_ref: base_ref.clone() };
-                let mut readings = Readings::new(client.changes(asked), stopped);
+            Watched::Changes(asked) => {
+                let mut readings = Readings::new(client.changes(asked.clone()), stopped);
                 while let Some(summary) = readings.next().await? {
                     self.changes_said(id, link, summary).await;
                 }
@@ -87,7 +86,7 @@ impl Hub {
             Watched::Branches { .. } => {
                 word.keeps::<WorkspaceBranches>(id.clone()).await;
             }
-            Watched::Changes { .. } => {
+            Watched::Changes(_) => {
                 word.keeps::<WorkspaceLines>(id.clone()).await;
                 word.keeps::<WorkspaceChanges>(id.clone()).await;
             }
@@ -100,7 +99,7 @@ impl Hub {
             Watched::Branches { .. } => {
                 self.observation_no_longer_kept_by::<WorkspaceBranches>(id.clone(), keeper, at_ms).await;
             }
-            Watched::Changes { .. } => {
+            Watched::Changes(_) => {
                 self.observation_no_longer_kept_by::<WorkspaceLines>(id.clone(), keeper, at_ms).await;
                 self.observation_no_longer_kept_by::<WorkspaceChanges>(id.clone(), keeper, at_ms).await;
             }

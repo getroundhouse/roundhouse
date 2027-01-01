@@ -142,6 +142,7 @@ fn a_late_read_of_another_member_cannot_restore_a_dependency_or_a_removed_member
     let cache = open(&path);
     let now = now_ms();
     let link = PullRequestLink {
+        review: None,
         repository: project(),
         number: IssueNumber::try_from(7).unwrap(),
         url: pull_request(7, now).said().about.url.clone(),

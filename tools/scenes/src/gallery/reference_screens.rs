@@ -172,7 +172,7 @@ fn named() -> TestHub {
     pull_request.pull_request.summary.said.about.url.clone_from(&url);
     // Which pull request it's on is what ties a chip to it, as the hub keeps it.
     let (repository, number) = (repository("roundhouse"), IssueNumber::try_from(1162).unwrap());
-    let link = PullRequestLink { repository, number, url };
+    let link = PullRequestLink { repository, number, url, review: None };
     hub.set_pull_request(&birch, Some(&pull_request));
     hub.update_workspace(&birch, |w| w.pull_request_link = Some(PullRequestLinked { link: Some(link) }));
     hub

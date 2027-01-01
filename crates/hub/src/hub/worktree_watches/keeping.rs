@@ -64,9 +64,9 @@ impl Hub {
         let workspace = self.workspace(id).await?;
         let Ok(ready) = ReadyWorkspace::new(workspace) else { return Ok(HashSet::new()) };
         let path = ready.path().to_owned();
-        let mut wanted = HashSet::from([Watched::Branches { path: path.clone() }]);
+        let mut wanted = HashSet::from([Watched::Branches { path }]);
         if self.followers.follows(&Followed::Workspace(id.clone())) {
-            wanted.insert(Watched::Changes { path, base_ref: ready.workspace().base_ref.clone() });
+            wanted.insert(Watched::Changes(ready.changes()));
         }
         Ok(wanted)
     }

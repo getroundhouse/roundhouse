@@ -65,5 +65,5 @@ pub use workspaces::{
 pub use worktree::{
     AdvanceBase, AttachmentWrite, AttachmentWritten, Compare, CompareFile, DiffFile, FileOpenAt, FilePages, FilePatch,
     FileRead, FileReadAt, FileReadRange, FolderRead, GitStatus, ListChangedFiles, ListFiles, ReadBases, ReadBranches,
-    SummarizeChanges, WatchBranches,
+    ReviewBase, SummarizeChanges, WatchBranches,
 };
