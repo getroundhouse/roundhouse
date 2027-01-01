@@ -13,6 +13,7 @@ use protocol::model::{WorkspaceId, WorktreeFiles};
 use super::listed;
 use crate::file_tree::{Row, chain};
 use crate::review::Review;
+use crate::workspace_pane::FileMenus;
 
 #[derive(Clone, Debug)]
 pub enum AllFilesEvent {
@@ -29,6 +30,7 @@ pub(super) enum Listing {
 
 pub struct AllFiles {
     pub(super) review: Entity<Review>,
+    pub(super) menus: FileMenus,
     _comments: Subscription,
     pub(super) hub: Hub,
     pub(super) workspace_id: WorkspaceId,
@@ -38,8 +40,9 @@ pub struct AllFiles {
     /// They start closed, since a whole repository open at once is too much to look through.
     pub(super) open: HashSet<String>,
     pub(super) showing: Option<SharedString>,
-    /// A folder a link opened, marked in place of the file the tab shows until the file tab comes in front or moves.
-    pub(super) folder_marked: Option<String>,
+    /// The folder or file a link or a menu led to, marked in place of the file the tab shows until the file tab comes
+    /// in front or moves.
+    pub(super) revealed: Option<String>,
     pub(super) rows: Vec<Row>,
     pub(super) scroll: UniformListScrollHandle,
     /// A file or folder to scroll to once its row is laid out, which can wait for the folders on the way to be read.
@@ -57,10 +60,17 @@ impl EventEmitter<AllFilesEvent> for AllFiles {}
 
 impl AllFiles {
     /// Lists nothing until [`Self::refresh`], so a workspace whose All files never shows never asks.
-    pub fn new(hub: Hub, workspace_id: WorkspaceId, review: Entity<Review>, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        hub: Hub,
+        workspace_id: WorkspaceId,
+        review: Entity<Review>,
+        menus: FileMenus,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
             _comments: cx.observe(&review, |_, _, cx| cx.notify()),
             review,
+            menus,
             hub,
             workspace_id,
             worktree: None,
@@ -68,7 +78,7 @@ impl AllFiles {
             listing: Listing::Loading,
             open: HashSet::new(),
             showing: None,
-            folder_marked: None,
+            revealed: None,
             rows: Vec::new(),
             scroll: UniformListScrollHandle::new(),
             revealing: None,
@@ -203,45 +213,44 @@ impl AllFiles {
 
     /// The file the tab shows is revealed, since it can be opened from a link to a folder that's closed.
     pub fn set_showing(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
-        self.folder_marked = None;
+        self.revealed = None;
         match &path {
-            Some(path) => self.reveal(path, folders_above(path), cx),
+            Some(path) => self.scroll_to(path, cx),
             None => self.revealing = None,
         }
         self.showing = path;
         cx.notify();
     }
 
-    /// Opens the folder, and those it's in, and marks it and scrolls it to the top.
+    /// Opens the folders it's in, and itself if it's one, and marks it and scrolls to it, a folder to the top.
     /// The worktree's top, an empty path, has no row, so the list scrolls to its start.
-    pub fn reveal_folder(&mut self, path: &str, cx: &mut Context<Self>) {
+    pub fn reveal(&mut self, path: &str, cx: &mut Context<Self>) {
         if path.is_empty() {
-            (self.folder_marked, self.revealing) = (None, None);
+            (self.revealed, self.revealing) = (None, None);
             self.scroll.scroll_to_item(0, ScrollStrategy::Top);
             return cx.notify();
         }
-        self.folder_marked = Some(path.to_string());
-        let mut folders = folders_above(path);
-        folders.push(path.to_string());
-        self.reveal(path, folders, cx);
+        self.revealed = Some(path.to_string());
+        self.scroll_to(path, cx);
     }
 
-    fn reveal(&mut self, path: &str, mut folders: Vec<String>, cx: &mut Context<Self>) {
+    fn scroll_to(&mut self, path: &str, cx: &mut Context<Self>) {
+        let mut folders = folders_above(path);
         self.revealing = Some(path.to_string());
         folders.retain(|folder| !self.open.contains(folder));
         self.open_folders(&folders, cx);
     }
 
-    pub fn unmark_folder(&mut self, cx: &mut Context<Self>) {
-        if self.folder_marked.take().is_some() {
+    pub fn unmark_revealed(&mut self, cx: &mut Context<Self>) {
+        if self.revealed.take().is_some() {
             cx.notify();
         }
     }
 
-    /// The folder a link opened, or else the file the tab shows.
+    /// What a link or a menu led to, or else the file the tab shows.
     #[cfg(any(test, feature = "testing"))]
     pub fn marked(&self) -> Option<SharedString> {
-        self.folder_marked.clone().map(SharedString::from).or_else(|| self.showing.clone())
+        self.revealed.clone().map(SharedString::from).or_else(|| self.showing.clone())
     }
 
     /// One whose files weren't listed is read each time it opens, so it shows what's in it now.

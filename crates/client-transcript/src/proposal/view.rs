@@ -250,6 +250,6 @@ impl Render for ProposalView {
         let banner = self.banner(cx);
         let beside = v_flex().flex_1().min_w_0().h_full().children(banner).child(page).children(foot);
         let page = div().flex().size_full().min_h_0().children(outline).child(beside);
-        with_step_keys(self.selection.with_keys(page), cx)
+        self.selection.with_menu(with_step_keys(self.selection.with_keys(page), cx), window)
     }
 }

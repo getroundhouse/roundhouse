@@ -173,3 +173,26 @@ proptest! {
         }
     }
 }
+
+#[gpui_kit::test]
+fn a_png_of_an_image_is_what_it_shows_whatever_kind_it_was(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{Image, ImageFormat};
+
+    let renderer = cx.update(|cx| cx.svg_renderer());
+    let read = |png: Vec<u8>| image::load_from_memory_with_format(&png, image::ImageFormat::Png).unwrap().into_rgba8();
+
+    let mut webp = std::io::Cursor::new(Vec::new());
+    image(20, 10).write_to(&mut webp, image::ImageFormat::WebP).unwrap();
+    let webp = Image::from_bytes(ImageFormat::Webp, webp.into_inner());
+    assert_eq!(read(super::png(&webp, None, renderer.clone()).unwrap()), image(20, 10));
+
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
+        <rect width="10" height="10" fill="#c33"/></svg>"##;
+    let svg = Image::from_bytes(ImageFormat::Svg, svg.to_vec());
+    let drawn = read(super::png(&svg, None, renderer.clone()).unwrap());
+    assert_eq!(drawn.dimensions(), (40, 20), "as sharp as a 2× screen shows it");
+    assert_eq!((drawn.get_pixel(4, 4).0, drawn.get_pixel(30, 4).0[3]), ([0xcc, 0x33, 0x33, 255], 0));
+    let grounded = read(super::png(&svg, Some(gpui_kit::blue()), renderer).unwrap());
+    assert_eq!(grounded.get_pixel(4, 4), drawn.get_pixel(4, 4));
+    assert_eq!(grounded.get_pixel(30, 4).0, [0, 0, 255, 255], "what it's drawn on shows where it's clear");
+}

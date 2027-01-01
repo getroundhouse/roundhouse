@@ -66,29 +66,32 @@ impl WorkspacePane {
         let title = chat.title.as_deref().unwrap_or_default().to_string();
         let run = chat.run;
         let (this, chat) = (cx.weak_entity(), chat.clone());
-        let (to_mark, to_restart, id) = (this.clone(), this.clone(), chat.id.clone());
+        let (to_mark, to_restart, to_close, id) = (this.clone(), this.clone(), this.clone(), chat.id.clone());
         let marking = marking.map(|marking| {
             let mark: client_ui::Choose = Rc::new(move |_, cx| {
                 let _ = to_mark.update(cx, |t, cx| t.mark(&chat, marking, cx));
             });
             (marking, mark)
         });
-        let to_rename = id.clone();
-        let shared = client_ui::marking_and_renaming(
+        let (renamed, restarted, closed) = (id.clone(), id.clone(), id.clone());
+        let menu = client_ui::ChatTabMenu {
+            chat: id,
             marking,
-            Rc::new(move |window, cx| {
-                let _ = this.update(cx, |t, cx| t.start_renaming_chat(to_rename.clone(), &title, window, cx));
+            rename: Rc::new(move |window, cx| {
+                let _ = this.update(cx, |t, cx| t.start_renaming_chat(renamed.clone(), &title, window, cx));
             }),
-        );
-        move |menu, window, cx| {
-            let menu = shared(menu, window, cx);
-            let Some(run) = run else { return menu };
-            let (this, id) = (to_restart.clone(), id.clone());
-            menu.row(look::menu_row("Restart agent").icon(Lucide::RotateCcw).on_choose(move |window, cx| {
-                let (id, why) = (id.clone(), Restarting::TheAgent);
-                let _ = this.update(cx, |t, cx| t.restart_agent(id, run, why, false, window, cx));
-            }))
-        }
+            restart: run.map(|run| {
+                let restart: client_ui::Choose = Rc::new(move |window, cx| {
+                    let (id, why) = (restarted.clone(), Restarting::TheAgent);
+                    let _ = to_restart.update(cx, |t, cx| t.restart_agent(id, run, why, false, window, cx));
+                });
+                restart
+            }),
+            close: Rc::new(move |_, cx| {
+                let _ = to_close.update(cx, |t, cx| t.close_chat(closed.clone(), false, cx));
+            }),
+        };
+        move |opening, window, cx| menu.rows(opening, window, cx)
     }
 
     /// The tabs that are replaced rather than added to go at the far left, as such tabs usually are.

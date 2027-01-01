@@ -7,6 +7,7 @@ use gpui_kit::{ImageSource, SharedUri};
 use protocol::event::{LinkedImage, SkippedImage};
 
 use super::{Taken, fences};
+use crate::FileLinks;
 use crate::linked_images::LinkedImages;
 
 #[derive(Default)]
@@ -30,8 +31,8 @@ impl Draws {
         Self::Prompt(crate::references::drawing(MarkdownExtensions::default().footnotes_in_place(), references, waiter))
     }
 
-    pub(crate) fn document(linked: &LinkedImages<()>) -> Self {
-        Self::Document(Extensions::new(linked, (), &[], &[]))
+    pub(crate) fn document(linked: &LinkedImages<()>, files: Option<&FileLinks>) -> Self {
+        Self::Document(Extensions::new(linked, (), (&[], &[]), files))
     }
 
     /// The same Markdown draws while the reply streams. Copies of images and reasons for skipping them arrive
@@ -40,12 +41,12 @@ impl Draws {
         linked: &LinkedImages<W>,
         references: &References<W>,
         waiter: W,
-        kept: &[LinkedImage],
-        skipped: &[SkippedImage],
+        images: (&[LinkedImage], &[SkippedImage]),
+        files: Option<&FileLinks>,
     ) -> Self {
-        let mut extensions = Extensions::new(linked, waiter, kept, skipped);
+        let mut extensions = Extensions::new(linked, waiter, images, files);
         extensions.plugins = crate::references::drawing(extensions.plugins, references, waiter)
-            .plugin(crate::file_links::DrawsFileChips);
+            .plugin(crate::file_links::DrawsFileChips { files: files.cloned() });
         Self::Agent(extensions)
     }
 
@@ -79,12 +80,17 @@ impl Draws {
 }
 
 impl Extensions {
-    fn new<W: Waiter>(linked: &LinkedImages<W>, waiter: W, kept: &[LinkedImage], skipped: &[SkippedImage]) -> Self {
+    fn new<W: Waiter>(
+        linked: &LinkedImages<W>,
+        waiter: W,
+        (kept, skipped): (&[LinkedImage], &[SkippedImage]),
+        files: Option<&FileLinks>,
+    ) -> Self {
         let images = linked.clone();
         let plugins = fences::drawing(move |fence, window, cx| match fence.renderer {
             fences::Renderer::Mermaid => images.diagram(fence, waiter, window, cx),
         });
-        let plugins = linked.drawing(waiter, kept, skipped, plugins);
+        let plugins = linked.drawing(waiter, kept, skipped, files, plugins);
         Self { plugins, resolver: Box::new(linked.resolver(waiter, kept)) }
     }
 }

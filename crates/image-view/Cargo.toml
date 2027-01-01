@@ -12,8 +12,8 @@ testing = []
 
 [dependencies]
 gpui-kit.workspace = true
-# Cuts an image into tiles and averages its smaller copies. GPUI already builds it.
-image.workspace = true
+# Cuts an image into tiles, averages its smaller copies and writes PNGs. GPUI already builds it.
+image = { workspace = true, features = ["png"] }
 look.workspace = true
 # Keeps a drawing from reading files by their paths before GPUI draws it.
 usvg.workspace = true
@@ -21,8 +21,6 @@ usvg.workspace = true
 [dev-dependencies]
 # For the tests that draw in a window.
 gpui-kit = { workspace = true, features = ["test-support"] }
-# A file a drawing points to, which it must leave out.
-image = { workspace = true, features = ["png"] }
 proptest.workspace = true
 tempfile.workspace = true
 

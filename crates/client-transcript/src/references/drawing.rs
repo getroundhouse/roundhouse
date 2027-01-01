@@ -5,7 +5,7 @@ use gpui_kit::component::text::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{App, ElementId, InteractiveElement as _, ParentElement as _, TestSupportExt as _, Window, div};
-use look::{Tooltipped as _, Typeset as _};
+use look::{RightClickMenu as _, Tooltipped as _, Typeset as _};
 
 use super::reading::{Local, Named, REFERENCE};
 
@@ -54,7 +54,9 @@ impl<W: Waiter> MarkdownPlugin for DrawsReferences<W> {
             };
             let id = ElementId::Name(format!("roundhouse/{}/{}", link, local.at).into());
             let chip = self.references.inline(link, &words, id, self.drawer, cx)?;
-            let chip = inline(format!("chip/{link}/{}", local.at), chip);
+            let (references, leads_to) = (self.references.clone(), link.clone());
+            let chip = inline(format!("chip/{link}/{}", local.at), chip)
+                .right_click_menu(move |menu, window, _| references.link_rows(menu, &leads_to, window), window);
             return Some(InlineElement::new(chip).with_baseline(baseline));
         }
         let named = node.data::<Named>()?;

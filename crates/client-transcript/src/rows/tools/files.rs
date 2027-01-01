@@ -4,6 +4,7 @@ use std::rc::Rc;
 use ::transcript::calls::files::{Read, edited, written};
 use ::transcript::calls::lines::{Counts, Mark, Section};
 use ::transcript::calls::{count, diff};
+use client_ui::FilePlace;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -15,7 +16,7 @@ use super::line::{CallLine, call_line};
 use super::preview::EditPreview;
 use super::{Answer, Toggle, amount, block, line, marks, numbered};
 use crate::find::Part as Text;
-use crate::{FileLink, FileTarget};
+use crate::{FileLink, FileLinks, FileTarget};
 
 pub(super) fn read(
     path: &str,
@@ -126,7 +127,7 @@ impl<'a> Change<'a> {
                 .and_then(|l| l.number);
             let mut link = FileLink::from_worker(self.path, first.filter(|_| self.target == FileTarget::Change));
             link.target = self.target;
-            chip = chip.on_click(id, links.open_from_call(link));
+            chip = opens(chip, id, link, links);
         }
         chip
     }
@@ -170,11 +171,15 @@ pub(super) fn heading(
 pub(super) fn path_chip(toggle: &Toggle, kind: look::ChipKind, path: &str, first: Option<u32>) -> look::Chip {
     let chip = look::chip(kind, look::ChipSize::Regular, path.to_string());
     match &toggle.shared.selection.file_links {
-        Some(links) => {
-            chip.on_click(toggle.key.element("call-file"), links.open_from_call(FileLink::from_worker(path, first)))
-        }
+        Some(links) => opens(chip, toggle.key.element("call-file"), FileLink::from_worker(path, first), links),
         None => chip,
     }
+}
+
+fn opens(chip: look::Chip, id: ElementId, link: FileLink, links: &FileLinks) -> look::Chip {
+    let place = if link.target == FileTarget::File { FilePlace::Chip } else { FilePlace::Changed };
+    let menu = links.menu_of(link.clone(), place);
+    chip.on_click(id, links.open_from_call(link)).when_some(menu, look::Chip::right_click_menu)
 }
 
 fn preview_path<'a>(path: &'a str, worktree: Option<&str>) -> Cow<'a, str> {

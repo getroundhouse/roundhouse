@@ -17,7 +17,8 @@ pub(crate) struct Palette {
     theme: Arc<Value>,
     /// JSON's and YAML's colours, which are drawn without the theme.
     json: Arc<Value>,
-    pub(super) pane: Hsla,
+    /// What the colours are made to be read on.
+    pub(crate) pane: Hsla,
     pub(super) flow: Hsla,
 }
 

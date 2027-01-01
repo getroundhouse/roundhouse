@@ -2,13 +2,11 @@
 //! its kind, since the system picks what opens a file by its name, and otherwise as a copy read from the hub.
 
 use std::io::Write as _;
-use std::path::Path;
 
 use client_transcript::{VideoPlayer, VideoSource};
 use gpui_kit::component::v_flex;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, Global, IntoElement, ParentElement as _, Styled as _, Window,
-    div, px,
+    AnyElement, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, px,
 };
 use image_view::{PixelSize, Placed, fitted_over};
 use protocol::attachment::{MediaType, describe_size};
@@ -17,6 +15,7 @@ use video::About;
 
 use super::FileView;
 use super::contents::Contents;
+use crate::system_opens::open_with_system;
 
 pub(crate) struct FileVideo {
     media_type: MediaType,
@@ -160,31 +159,6 @@ impl FileView {
         })
         .detach();
     }
-}
-
-/// Only the app as it runs has one, since a test's platform can't, so a test or a picture of the app opens nothing.
-pub(crate) struct SystemOpens;
-
-impl Global for SystemOpens {}
-
-fn open_with_system(path: &Path, cx: &mut App) {
-    #[cfg(any(test, feature = "testing"))]
-    cx.default_global::<Opened>().0.push(path.to_path_buf());
-    if cx.has_global::<SystemOpens>() {
-        cx.open_with_system(path);
-    }
-}
-
-#[cfg(any(test, feature = "testing"))]
-#[derive(Default)]
-struct Opened(Vec<std::path::PathBuf>);
-
-#[cfg(any(test, feature = "testing"))]
-impl Global for Opened {}
-
-#[cfg(any(test, feature = "testing"))]
-pub fn opened_with_system(cx: &App) -> Vec<std::path::PathBuf> {
-    cx.try_global::<Opened>().map_or_default(|opened| opened.0.clone())
 }
 
 /// Read a part at a time. It goes when what's returned is dropped.

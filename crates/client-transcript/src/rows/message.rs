@@ -84,7 +84,7 @@ pub(super) fn render_block(
 ) -> Option<AnyElement> {
     Some(match block {
         ContentBlock::Text { text, images, skipped_images } => {
-            reply(toggle, text, images, skipped_images, drawing.unheard_from)
+            reply(toggle, text, images, skipped_images, drawing, window)
         }
         ContentBlock::Thinking { text, .. } if text.is_empty() => return None,
         ContentBlock::Thinking { text, .. } => thinking::draw(text, toggle, window, cx),

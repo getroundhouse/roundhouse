@@ -12,7 +12,7 @@ use super::tiled::swap_red_and_blue;
 
 /// The longest side drawn as one picture: half the 16,384 pixels a Mac's GPU holds, since some GPUs hold fewer, and
 /// still more than a column shows of an image.
-const ONE_PICTURE: u32 = 8192;
+pub(super) const ONE_PICTURE: u32 = 8192;
 
 /// Whether an image of this many pixels is drawn whole as one picture, on any GPU.
 pub fn fits_one_picture(size: PixelSize) -> bool {

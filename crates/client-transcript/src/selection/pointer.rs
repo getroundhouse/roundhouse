@@ -22,6 +22,7 @@ impl Selection {
     /// Where the pointer goes and the button coming up are heard before anything else, so a drag goes on over whatever
     /// it's on.
     pub(crate) fn hear_the_pointer(&self, hitbox: &Hitbox, bounds: Bounds<Pixels>, window: &mut Window) {
+        self.inner.borrow_mut().surface = Some(hitbox.clone());
         let (pressed, hitbox) = (self.clone(), hitbox.clone());
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
             if phase != DispatchPhase::Bubble || event.button != MouseButton::Left || !hitbox.is_hovered(window) {

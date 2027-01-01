@@ -121,7 +121,8 @@ fn markdown(source: &str, cx: &mut App) -> gpui_kit::AnyElement {
     selection.file_links = Some(FileLinks::new(|_, _, _| {}));
     let at = TextAt::on_page(0);
     let written = Written::unfound(at, "question-markdown".into(), source);
-    let plugins = MarkdownExtensions::default().footnotes_in_place().plugin(SampleReferences).plugin(DrawsFileChips);
+    let files = DrawsFileChips { files: None };
+    let plugins = MarkdownExtensions::default().footnotes_in_place().plugin(SampleReferences).plugin(files);
     let resolver = Box::new(|_: &_| ImageSource::Custom(Arc::new(|_: &mut Window, _: &mut App| None)));
     texts.drawing(at.of, || texts.draw(&selection, &written, Draws::Agent(Extensions { plugins, resolver })))
 }

@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use ::transcript::markdown::images_apart;
 use at::{Among, Of, Place, TextAt};
 use client_core::transcript_log::TranscriptLog;
 use element::ProseElement;
-use gpui_kit::{AnyElement, App, ElementId, IntoElement, Task};
+use gpui_kit::{AnyElement, App, ElementId, IntoElement, SharedString, Task};
 use moves::Places;
 use parse::{Leaf, Parsed};
 
@@ -254,6 +254,11 @@ impl Texts {
     /// `None` unless it's plain text or it's been parsed.
     pub(crate) fn leaves_of(&self, id: &TextKey) -> Option<Leaves> {
         self.0.borrow().texts.get(id)?.leaves()
+    }
+
+    /// Where the link `under` finds in a leaf of `id` leads.
+    pub(crate) fn link(&self, id: &TextKey, leaf: u64, under: impl Fn(&Range<usize>) -> bool) -> Option<SharedString> {
+        self.0.borrow().texts.get(id)?.was()?.link(leaf, under)
     }
 
     pub(crate) fn ends(&self) -> Option<(TextKey, TextKey)> {

@@ -18,4 +18,6 @@ The chip shows the workspace’s current title. Backspace removes the whole chip
 
 The agent gets the full link, which keeps working if you rename the workspace. To open the workspace yourself, click its title in the [sent prompt](../reference/chats/what-a-chat-shows.md#links-within-roundhouse).
 
+To link to a project or a chat instead, right-click the project’s name in the sidebar or the chat’s tab and choose **Copy link**.
+
 If you’re already in the workspace you want to link to, rest the pointer on its title at the top of the window. The last row of the card shows a shortened workspace ID. Hover over **Copy link** to see the full ID. Click it to copy the link, which includes the full ID in the form `roundhouse://workspace/<id>`.

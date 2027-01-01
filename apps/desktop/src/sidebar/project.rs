@@ -1,13 +1,18 @@
+use std::rc::Rc;
+
+use client_ui::ProjectMenu;
 use client_ui::sidebar::{Folds, GroupHeading};
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{
     AnyElement, Context, ElementId, IntoElement, StatefulInteractiveElement as _, TestSupportExt as _, Window,
 };
+use look::RightClickMenu as _;
 use protocol::model::{ProjectId, WorkspaceId};
 
 use super::drag::{self, Dragged};
 use super::plus;
 use crate::app::AppView;
+use crate::settings::PageId;
 use crate::sides::{Side, Sidebar};
 
 /// A collapsed project's name stands out while one of its workspaces needs a look. It has no mark, since what its
@@ -40,10 +45,27 @@ pub(super) fn row(
             .keeps_its_press()
             .on_click(cx.listener(move |t, _, window, cx| t.open_new_workspace(new_in.clone(), window, cx)))
     });
+    let menu = menu(&project.id, cx);
     drag::heading(row, Dragged::Project(project.id.clone()), cx)
         .on_click(cx.listener(move |t, _, _, cx| t.toggle_project(&toggled, cx)))
         .test_support()
+        .right_click_menu(move |opening, window, cx| menu.rows(opening, window, cx), window)
         .into_any_element()
+}
+
+fn menu(project: &ProjectId, cx: &Context<AppView>) -> ProjectMenu {
+    let (to_make, to_set) = (cx.weak_entity(), cx.weak_entity());
+    let (made_in, set) = (project.clone(), project.clone());
+    ProjectMenu {
+        project: project.clone(),
+        new_workspace: Rc::new(move |window, cx| {
+            let _ = to_make.update(cx, |t, cx| t.open_new_workspace(made_in.clone(), window, cx));
+        }),
+        settings: Rc::new(move |window, cx| {
+            let page = PageId::ProjectGeneral(set.clone());
+            let _ = to_set.update(cx, |t, cx| t.open_settings_at(Some(page), window, cx));
+        }),
+    }
 }
 
 impl AppView {

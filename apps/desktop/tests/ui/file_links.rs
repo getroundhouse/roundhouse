@@ -282,7 +282,7 @@ fn marked(ui: &Ui<'_>) -> Option<SharedString> {
     ui.cx.read_entity(&ui.pane().unwrap(), |pane, cx| pane.diff.as_ref()?.all_files.read(cx).marked())
 }
 
-fn listed(paths: &[&str], folders: &[&str]) -> WorktreeFiles {
+pub(crate) fn listed(paths: &[&str], folders: &[&str]) -> WorktreeFiles {
     let strings = |names: &[&str]| names.iter().map(ToString::to_string).collect();
     WorktreeFiles { paths: strings(paths), folders: strings(folders), truncated: false }
 }

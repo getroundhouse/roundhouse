@@ -19,7 +19,7 @@ use super::bar;
 use crate::app::AppView;
 use crate::reorder;
 use crate::reorder::{Arrangement, Drawn, Hold, Places};
-use crate::sidebar::{Standing, doing, standing};
+use crate::sidebar::{Standing, doing, row_menu, standing};
 
 /// As a table's rows are. The list places each row by its size, so what's drawn there takes it from here too.
 const ROW_SIZE: RowSize = RowSize::Large;
@@ -195,8 +195,26 @@ fn row(app: &AppView, workspace: &WorkspaceRow, line_text: &LineText, cx: &mut C
         .children(lines)
         .child(line_text.detail.set(div().flex_none().w(PROJECT_WIDTH).truncate().text_color(muted).child(project)))
         .child(row_button(app, workspace, &line_text.detail, cx));
+    let row = if workspace.status == WorkspaceStatus::Archived {
+        row.right_click_menu(archived_menu(app, &workspace.id, cx))
+    } else {
+        row.right_click_menu(row_menu(app, workspace, |t| &mut t.home.hold, cx))
+    };
     // In from the pane's edges, as a list's rows are, since the list places each row itself.
     div().w_full().px(look::ROWS_INSET).child(row).into_any_element()
+}
+
+fn archived_menu(
+    app: &AppView,
+    id: &WorkspaceId,
+    cx: &Context<AppView>,
+) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static {
+    let (this, off) = (cx.weak_entity(), !app.is_free(cx));
+    let (id, restored) = (id.clone(), id.clone());
+    let restore: client_ui::Choose = Rc::new(move |_, cx| {
+        let _ = this.update(cx, |t, cx| t.restore(restored.clone(), cx));
+    });
+    move |menu, _, _| client_ui::archived_workspace_rows(menu, &id, &restore, off)
 }
 
 fn row_button(app: &AppView, workspace: &WorkspaceRow, small: &Placed, cx: &mut Context<AppView>) -> AnyElement {

@@ -61,13 +61,13 @@ Click the `+` after the tabs and choose **New chat** or **New terminal**. Like `
 
 The file tab, the subagent tab and the proposal tab sit at the far left, before the chats, and the terminals come after them.
 
-Right-clicking a tab also marks its chat read, or unread again.
+Right-click a chat's tab to mark it read or unread, rename it, copy a link to it or close it. The file tab's menu finds, copies and closes [its file](../the-diff.md#a-files-menu).
 
 While the chat's agent is running, the same menu has **Restart agent**. It stops the agent's CLI and starts it again on the same conversation, which then has the project's MCP servers as they are now, the chat's account and the [CLI version its worker uses](../../concepts/the-hub.md#agent-downloads). Use it for an agent that's stuck, or a chat you've moved to another account. If the agent is working, or has commands running in the background, it asks first, since restarting stops them. An agent that's idle restarts at once.
 
 If the model keeps rejecting a request, you can [rebuild its context and retry](../../guides/rebuild-context-and-retry.md) from the error card to start a new conversation in the same tab.
 
-![A tab's menu, with Restart agent under Rename…](../../../spec/screens/chat-menu-restart.png)
+![A tab's menu, with Restart agent under Copy link](../../../spec/screens/chat-menu-restart.png)
 
 ## Closing and reopening
 

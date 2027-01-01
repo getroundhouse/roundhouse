@@ -14,7 +14,7 @@ use test_hub::{AgentTurn, TestHub, Turn};
 
 use crate::support::{Ui, scripted_workspace};
 
-fn png(height: u32) -> Vec<u8> {
+pub(crate) fn png(height: u32) -> Vec<u8> {
     let mut png = Cursor::new(Vec::new());
     let image = image::RgbaImage::from_pixel(4, height, image::Rgba([200, 30, 30, 255]));
     image.write_to(&mut png, image::ImageFormat::Png).unwrap();
@@ -62,7 +62,11 @@ fn replied<'a>(cx: &'a mut TestAppContext, reply: &str, kept: &[(&str, u32)]) ->
     replied_with(cx, reply, &kept)
 }
 
-fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, kept: &[(&str, MediaType, Vec<u8>)]) -> (TestHub, Ui<'a>) {
+pub(crate) fn replied_with<'a>(
+    cx: &'a mut TestAppContext,
+    reply: &str,
+    kept: &[(&str, MediaType, Vec<u8>)],
+) -> (TestHub, Ui<'a>) {
     let hub = TestHub::new();
     let mut images = Vec::new();
     for (address, media_type, data) in kept {

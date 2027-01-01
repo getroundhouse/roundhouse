@@ -2,14 +2,15 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use client_ui::references::Waiter;
+use client_ui::{FilePlace, ImageFile, ImageMenu};
 use gpui_kit::component::h_flex;
 use gpui_kit::component::text::markdown_ast::{Delete, Emphasis, Image, Link, LinkReference, Node, Strong};
 use gpui_kit::component::text::{
     InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin,
 };
 use gpui_kit::{
-    AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, px,
+    AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _,
+    Pixels, StatefulInteractiveElement as _, Styled as _, StyledImage as _, TestSupportExt as _, Window, div, img, px,
 };
 use look::Hand as _;
 use parking_lot::Mutex;
@@ -17,6 +18,7 @@ use protocol::event::{LinkedImage, SkippedImage};
 
 use super::super::LinkedImages;
 use super::super::loading::Ready;
+use crate::FileLinks;
 use crate::images_that_open::{self, Picture};
 use crate::videos::expand;
 
@@ -44,11 +46,12 @@ pub(crate) fn taken_at(node: &MarkdownNode) -> Option<usize> {
 pub(in super::super) fn to_draw<W: Waiter>(
     linked: &LinkedImages<W>,
     waiter: W,
-    kept: &[LinkedImage],
-    skipped: &[SkippedImage],
+    (kept, skipped): (&[LinkedImage], &[SkippedImage]),
+    files: Option<&FileLinks>,
     extensions: MarkdownExtensions,
 ) -> MarkdownExtensions {
-    let lookup = Lookup { linked: linked.clone(), waiter, kept: kept.into(), skipped: skipped.into() };
+    let (kept, skipped) = (kept.into(), skipped.into());
+    let lookup = Lookup { linked: linked.clone(), waiter, kept, skipped, files: files.cloned() };
     let alone = lookup.clone();
     extensions
         .block_renderer(ALONE, move |node: &MarkdownNode, window: &mut Window, cx: &mut App| {
@@ -73,6 +76,13 @@ pub(super) struct Pointed {
 impl Pointed {
     pub(super) fn element(&self) -> ElementId {
         ElementId::Name(format!("linked-image/{}", self.at).into())
+    }
+
+    /// One written into the text has no name, so it's known by its kind.
+    fn file_name(&self, file: &gpui_kit::Image) -> String {
+        let path = LinkedImage::path(&self.address);
+        let name = path.as_deref().and_then(|path| path.rsplit('/').next()).filter(|name| !name.is_empty());
+        name.map_or_else(|| format!("Image.{}", file.format().extension()), ToOwned::to_owned)
     }
 }
 
@@ -156,9 +166,18 @@ struct Lookup<W> {
     pub(super) waiter: W,
     pub(super) kept: Arc<[LinkedImage]>,
     skipped: Arc<[SkippedImage]>,
+    files: Option<FileLinks>,
 }
 
 impl<W: Waiter> Lookup<W> {
+    fn menu(&self, image: &Pointed, picture: &Picture) -> ImageMenu {
+        let menu = ImageMenu::new(ImageFile::new(image.file_name(&picture.file), picture.file.clone()));
+        match self.files.as_ref().and_then(|files| files.menu(&image.address, FilePlace::Picture)) {
+            Some(rows) => menu.with(rows),
+            None => menu,
+        }
+    }
+
     fn failure(&self, image: &Pointed, window: &Window, cx: &App) -> Option<AnyElement> {
         let failure = self.skipped.iter().find(|skipped| skipped.address == image.address)?;
         Some(
@@ -174,11 +193,16 @@ impl<W: Waiter> Lookup<W> {
             if let Some(error) = self.failure(image, window, cx) {
                 return Some(error);
             }
-            let Ready { picture, player } = self.ready(image, cx)?;
-            Some(match player {
+            Some(match self.ready(image, cx)? {
                 // In a row, as an image is, so it's no taller than its own shape.
-                Some(player) => h_flex().id(image.element()).w_full().child(player).test_support().into_any_element(),
-                None => images_that_open::whole(div().id(image.element()), picture),
+                Ready::Video { player, .. } => {
+                    h_flex().id(image.element()).w_full().child(player).test_support().into_any_element()
+                }
+                Ready::Image(picture) => {
+                    let picture = Picture::from(picture);
+                    let menu = self.menu(image, &picture);
+                    images_that_open::whole(div().id(image.element()), picture, menu, window)
+                }
             })
         });
         // Nothing while it loads, or if it can't be shown, as the kit draws one.
@@ -190,17 +214,27 @@ impl<W: Waiter> Lookup<W> {
         if let Some(error) = self.failure(image, window, cx) {
             return error;
         }
-        let Some(Ready { picture, player }) = self.ready(image, cx) else {
-            return div().size(height).into_any_element();
-        };
-        let ready = Picture::from(picture);
-        let (shape, drawn) = (ready.size.shape(), images_that_open::drawn(&ready.image));
-        let frame = div().id(image.element());
-        let frame = match player {
-            Some(player) => frame.hand().on_click(move |_: &ClickEvent, window, cx| expand(player.clone(), window, cx)),
-            None => images_that_open::opening(frame, ready),
-        };
-        frame.w(height * shape).h(height).child(drawn).test_support().into_any_element()
+        let frame = div().id(image.element()).h(height);
+        match self.ready(image, cx) {
+            Some(Ready::Image(picture)) => {
+                let picture = Picture::from(picture);
+                let frame = frame.w(height * picture.size.shape()).child(images_that_open::drawn(&picture));
+                let menu = self.menu(image, &picture);
+                images_that_open::opening(frame, picture, menu, window)
+            }
+            Some(Ready::Video { still, player }) => {
+                let drawn = img(still.image).size_full().object_fit(ObjectFit::Contain);
+                let opens = move |_: &ClickEvent, window: &mut Window, cx: &mut App| expand(player.clone(), window, cx);
+                frame
+                    .w(height * still.size.shape())
+                    .child(drawn)
+                    .hand()
+                    .on_click(opens)
+                    .test_support()
+                    .into_any_element()
+            }
+            None => div().size(height).into_any_element(),
+        }
     }
 
     /// Starts it loading the first time it's asked for.

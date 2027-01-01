@@ -7,11 +7,15 @@ use gpui_kit::{
     App, AppContext as _, Bounds, Context, Corners, DevicePixels, ElementId, ParsedSvg, Pixels, Point, RenderImage,
     Size, SvgRenderer, SvgSize, Task, Window, px,
 };
+use image::RgbaImage;
 use look::pixels;
 
+use super::decoding::ONE_PICTURE;
+use super::frames::first_frame;
 use super::parsing::{SafeSvg, safe};
 use super::reading::TileOrigin;
 use super::size::PixelSize;
+use super::tiled::swap_red_and_blue;
 
 #[derive(Clone)]
 pub struct Drawing {
@@ -66,6 +70,17 @@ impl Drawing {
     /// Also used where the Markdown renderer can only take an image.
     pub fn preview(&self) -> &Arc<RenderImage> {
         &self.preview
+    }
+
+    /// Twice the size it says, as sharp as a 2× screen draws it, or as much of that as fits one picture.
+    pub(super) fn pixels(&self) -> Option<RgbaImage> {
+        let scale = (pixels(ONE_PICTURE) / pixels(self.size.longest_side())).min(gpui_kit::SMOOTH_SVG_SCALE_FACTOR);
+        let extent = Size::new(px(pixels(self.size.width)), px(pixels(self.size.height)));
+        let resolution = extent.to_device_pixels(scale).map(|length| length.max(DevicePixels(1)));
+        let drawn = self.renderer.render_parsed(&self.paths, SvgSize::ExactSize(resolution)).ok()?;
+        let mut pixels = first_frame(&drawn)?;
+        swap_red_and_blue(&mut pixels);
+        Some(pixels)
     }
 
     /// The same transform for every tile, including a partial tile at the right or bottom.

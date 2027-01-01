@@ -205,7 +205,7 @@ impl Document {
             Change::Kept | Change::Removed | Change::Added => written,
         };
         let draws = match &shown.images {
-            Some(images) => Draws::document(images),
+            Some(images) => Draws::document(images, self.selection.file_links.as_ref()),
             None => Draws::default(),
         };
         let text = self.texts.drawing(Of::Document(ix), || self.texts.draw(&self.selection, &written, draws));
@@ -243,10 +243,11 @@ impl Steps for Document {
 }
 
 impl Render for Document {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let blocks = list(self.list.clone(), cx.processor(|this, ix, _, cx| this.block(ix, cx))).size_full();
         let selecting = Scrolled::new("document-frames", Blocks(self.list.clone()), &self.selection, blocks);
-        with_step_keys(self.selection.with_keys(div().size_full().child(selecting)), cx)
+        let page = with_step_keys(self.selection.with_keys(div().size_full().child(selecting)), cx);
+        self.selection.with_menu(page, window)
     }
 }
 

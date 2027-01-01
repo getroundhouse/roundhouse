@@ -6,18 +6,15 @@ use gpui_kit::{AssetSource, Result, SharedString};
 gpui_kit::assets::icon_assets!(
     Extra,
     [
-        ArchiveRestore,
         ArrowUpDown,
         Bookmark,
         CircleDashed,
         CircleQuestionMark,
-        CodeXml,
         Columns2,
         Flag,
         House,
         Image,
         Keyboard,
-        ListTree,
         Lock,
         QrCode,
         RotateCcwClock,

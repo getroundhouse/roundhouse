@@ -59,6 +59,7 @@ mod sidebar;
 pub mod sidebar_tabs;
 mod sides;
 mod sounds;
+pub mod system_opens;
 mod timers;
 mod tool_sign_in;
 pub mod updates;
@@ -248,7 +249,7 @@ fn install_platform_globals(installed: Option<String>, cx: &mut App) {
     }
     cx.set_global(sounds::Speaker);
     cx.set_global(dock::Tile);
-    cx.set_global(file_view::SystemOpens);
+    cx.set_global(system_opens::SystemOpens);
     cx.set_global(permissions::System::THIS_MACHINES);
     dictation_ui::watch_keyboard(cx);
     dictation_ui::watch_other_apps(cx);

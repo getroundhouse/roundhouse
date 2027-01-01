@@ -5,6 +5,7 @@
 
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{ChangeStatus, ChangedFile, ChangedFileAt, FileDiffBody, LineCounts};
+use scenes::support::MENU;
 use test_hub::WorkerReads;
 
 use super::world::{current, page_with, summarized};
@@ -57,5 +58,8 @@ fn each_file_at_a_path_listed_twice_shows_its_own_diff(cx: &mut TestAppContext) 
         ui.wait(row, |ui| drawn(ui) == Some(lines));
         let asked = read.lock().last().map(|(at, _)| at.clone());
         assert_eq!(asked, Some(ChangedFileAt { untracked, path: "a.txt".into() }), "{row} asked for as listed");
+        ui.right_click("show-file-tab");
+        assert_eq!(ui.shows_label(MENU, "Show in All files"), untracked, "{row}: whether its file is still there");
+        ui.press("escape");
     }
 }

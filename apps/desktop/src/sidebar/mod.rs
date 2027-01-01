@@ -20,7 +20,7 @@ mod unread;
 pub(crate) use footer::CHANGELOG;
 pub(crate) use kept::Kept;
 pub(crate) use nav::navigation;
-pub(crate) use row::{doing, warning_popover};
+pub(crate) use row::{doing, row_menu, warning_popover};
 pub(crate) use standing::{Standing, needing_a_look, standing};
 
 mod workspace_list;

@@ -94,6 +94,11 @@ impl Listing {
     pub fn changed(&self) -> usize {
         self.rows.len().saturating_add(counted(self.left_out))
     }
+
+    pub fn row(&self, entry: &ChangedEntry) -> Option<&ChangedRow> {
+        let shared = self.rows.iter().filter(|row| row.path == entry.path).count() > 1;
+        self.rows.iter().find(|row| entry.is(&row.path, row.untracked, shared))
+    }
 }
 
 impl Review {

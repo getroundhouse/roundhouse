@@ -221,7 +221,8 @@ The pieces screens are built from, on the foundations the boards in `design/boar
   ![A handheld's menus](screens/phone/menus.png)
 
 - **What a right-click menu offers can mostly be done another way too, so someone who never right-clicks misses little,** as the owner decided, since nothing on screen says a menu is there. It's a leaning, not a law: a small convenience on something in view, such as marking a workspace read, can be only in its menu.
-- **Everything the app draws as a thing it knows has a right-click menu, every chip and every row,** as the owner decided. So once someone has found one, they'll try the rest, as a sidebar's row is expected to have one. *Not built:* the menu of every chip but an issue's and a pull request's, and of most rows but a workspace's in the sidebar, such as a file's in the file tree or in Changes, and a project's on Home.
+- **Everything the app draws as a thing it knows has a right-click menu, every chip and every row,** as the owner decided. So once someone has found one, they'll try the rest, as a sidebar's row is expected to have one. The owner made two exceptions, a subagent's chip and an MCP server's, whose menus would hold one row that repeats the click, or none. *Not built:* the menus of a text file's chip in a prompt and of rows in the palette, Settings and dialogs, and on a handheld, an image's and a link's.
+- **In a workspace on another machine, a file's menu leaves out Show in Finder and Open in default app,** rather than showing them off, as the owner decided. This computer can't reach the files.
 
 **Every kind of note at a menu's row's end, by its name.** Each is a kind in `look::NoteKind`. *Unconfirmed.*
 

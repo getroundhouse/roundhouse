@@ -4,13 +4,14 @@ use std::num::NonZeroU32;
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
+use client_ui::{FileIs, FilePlace};
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, Context, IntoElement as _, SharedString, Window};
 use look::IconSizing as _;
 use protocol::model::FilePath;
 
-use super::{PaneEvent, Showing, WorkspacePane, tab};
+use super::{FileMenus, Listed, Opens, Showing, WorkspacePane, tab};
 use crate::file_diff::FileDiff;
 use crate::file_view::{FileView, Leaving};
 use crate::patch::FileStatus;
@@ -270,25 +271,6 @@ impl WorkspacePane {
         }
     }
 
-    /// Adds `text` to the composer on a new line, and shows the chat with the composer ready to say more.
-    pub(super) fn add_to_composer(&mut self, text: String, cx: &mut Context<Self>) {
-        self.show_chat(cx);
-        let chat = self.active.clone();
-        self.with_window(cx, move |t, window, cx| {
-            if t.active != chat {
-                return;
-            }
-            if !t.can_edit() {
-                cx.emit(PaneEvent::Error("Wait for the draft to load, then add the comment again.".into()));
-                return;
-            }
-            let typed = t.composer.text(cx);
-            let joined = if typed.trim().is_empty() { text } else { format!("{}\n{text}", typed.trim_end()) };
-            t.composer.restore_at_end(joined, window, cx);
-            t.keep_typed(true, cx);
-        });
-    }
-
     pub(crate) fn comment_recovery<'a>(&self, cx: &'a App) -> Option<CommentRecovery<'a>> {
         let diff = self.diff.as_ref()?;
         let comments = diff.comments.read(cx);
@@ -365,7 +347,22 @@ impl WorkspacePane {
                 }
             }));
         // Two files can share a name, so the whole path is on the bar under the tab.
-        Some(tab.into_any_element())
+        Some(tab.right_click_menu(FileMenus::of(cx).of_tab()).into_any_element())
+    }
+
+    pub(super) fn listed_in_tab(&self, cx: &App) -> Option<Listed> {
+        let diff = self.diff.as_ref()?;
+        let tab = diff.tab.as_ref()?;
+        let is = match (&tab.path, tab.opened) {
+            (FilePath::Outside { .. }, _) => FileIs::Outside,
+            (FilePath::Worktree(path), Opened::Diff { untracked }) => {
+                let entry = ChangedEntry { path: path.clone().into(), untracked };
+                let status = diff.review.read(cx).listing()?.row(&entry).map(|row| row.status);
+                if status == Some(FileStatus::Removed) { FileIs::Deleted } else { FileIs::File }
+            }
+            (FilePath::Worktree(_), Opened::File) => FileIs::File,
+        };
+        Some(Listed { place: FilePlace::Tab, is, path: tab.path.clone(), opens: Opens::File })
     }
 }
 

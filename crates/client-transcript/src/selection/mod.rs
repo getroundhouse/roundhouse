@@ -9,6 +9,7 @@
 mod frames;
 mod geometry;
 mod keys;
+mod menu;
 mod paging;
 mod pieces;
 mod places;

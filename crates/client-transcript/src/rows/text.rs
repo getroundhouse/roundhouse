@@ -1,9 +1,10 @@
 //! Wherever a text is, it's known by [`crate::find::view_id`], from its first word to its record, so what it was parsed
 //! as while it was written carries over to its record.
 
-use gpui_kit::{AnyElement, ElementId};
+use gpui_kit::{AnyElement, ElementId, Window};
 use protocol::event::{LinkedImage, SkippedImage};
 
+use super::around::{BlockAround, TextHere};
 use super::tools::Toggle;
 use super::{InRow, Shared};
 use crate::find::Part;
@@ -15,23 +16,34 @@ pub(super) fn written(toggle: &Toggle, part: Part, text: &str, area: Option<Elem
     from_blocks(&Written { area, ..Written::found(place(toggle, part), &id, find, text) }, draws, shared)
 }
 
-/// Dimmed from its byte `unheard_from` on, if it was read out loud and not heard from there.
+/// Dimmed from its byte `unheard_from` on, if it was read out loud and not heard from there. It can't be copied whole
+/// until all of it is here.
 pub(super) fn reply(
     toggle: &Toggle,
     text: &str,
     images: &[LinkedImage],
     skipped: &[SkippedImage],
-    unheard_from: Option<usize>,
+    drawing: &BlockAround,
+    window: &Window,
 ) -> AnyElement {
     let (id, find, shared) = ((toggle.key.clone(), Part::Text), toggle.find, toggle.shared);
-    let written = Written { dimmed_from: unheard_from, ..Written::found(place(toggle, Part::Text), &id, find, text) };
-    let draws = Draws::agent(&shared.linked, &shared.references, Of::Event(toggle.seq), images, skipped);
-    from_blocks(&written, draws, shared)
+    let written =
+        Written { dimmed_from: drawing.unheard_from, ..Written::found(place(toggle, Part::Text), &id, find, text) };
+    let draws = shared.agent_text_with(Of::Event(toggle.seq), (images, skipped));
+    let prose = from_blocks(&written, draws, shared);
+    if drawing.text == TextHere::Start {
+        return prose;
+    }
+    shared.selection.with_reply_menu(toggle.key.element("reply"), prose, text, window)
 }
 
 impl Shared {
     pub(super) fn agent_text(&self, of: Of) -> Draws {
-        Draws::agent(&self.linked, &self.references, of, &[], &[])
+        self.agent_text_with(of, (&[], &[]))
+    }
+
+    fn agent_text_with(&self, of: Of, images: (&[LinkedImage], &[SkippedImage])) -> Draws {
+        Draws::agent(&self.linked, &self.references, of, images, self.selection.file_links.as_ref())
     }
 }
 
