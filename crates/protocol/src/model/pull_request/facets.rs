@@ -101,7 +101,7 @@ pub struct Stack {
     /// it is.
     #[n(3)]
     pub linear: Option<bool>,
-    /// Open pull requests in the stack, including this one if open, lowest first. `None` when unstacked or unread.
+    /// All pull requests in GitHub's stack, lowest first. Omitted when unstacked, unread or following a merge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(4)]
     pub members: Option<Vec<StackMember>>,
@@ -124,6 +124,10 @@ pub struct StackMember {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[n(6)]
     pub rollup: Option<ChecksRollup>,
+    /// Older hubs included only open members and omitted their state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[n(7)]
+    pub state: Option<PrState>,
 }
 
 /// The checks on the commit GitHub gives them on, which is the head, or the merge queue's test merge of it.

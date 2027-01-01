@@ -13,12 +13,13 @@ use gpui_kit::{
 };
 use look::{
     BarKind, BarSize, ButtonKind, ControlSize, Hand as _, IconSize, IconSizing as _, Space, Tooltipped as _, Type,
-    Typeset as _, Work,
+    Typeset as _,
 };
 use protocol::comparison::BaseMenu;
 use protocol::model::Observed;
 
-use super::{rail, row};
+use super::row;
+use super::status::Status;
 use crate::review::Review;
 use crate::{CommandHandle, QueryTask};
 
@@ -172,37 +173,29 @@ impl ComparisonPanel {
     /// A committed comparison links to the PR it shows. The usual bar acts on the workspace.
     pub fn status(&self, clearance: Pixels, window: &Window, cx: &App) -> Option<AnyElement> {
         let pr = self.selection.committed()?;
+        let status = Status::of(pr);
         let size = look::ControlSize::Regular;
         let url = pr.url.clone();
         let button = look::button("pull-request", look::ButtonKind::Outlined, size, format!("#{}", pr.number.get()))
-            .of_work(Work::Open)
+            .of_work(status.work)
             .tooltip(pr.title.clone())
             .after(Icon::new(Lucide::ArrowUpRight).sized(size.icon_with_words(), window))
             .on_click(move |_, _, cx| cx.open_url(&url));
-        let sign = rail::sign(pr);
-        let words = match sign {
-            Some(look::Sign::Problem) => "Checks failed",
-            Some(look::Sign::Waiting) => "Checks pending",
-            Some(look::Sign::Ready) => "Checks passed",
-            None => "Open",
-        };
         let colors = look::colors(cx);
         Some(
             look::bar(look::BarKind::Words, look::BarSize::Regular)
                 .id("pull-request-bar")
                 .clear(px(0.0), clearance)
-                .of_work(Work::Open)
+                .of_work(status.work)
                 .child(button)
-                .children(sign.map(|s| {
-                    Icon::new(s.icon()).sized(look::IconSize::Small, window).text_color(s.color(Work::Open, colors))
-                }))
+                .children(status.icon(cx).map(|icon| icon.sized(look::IconSize::Small, window)))
                 .child(
                     div()
                         .min_w_0()
                         .truncate()
                         .emphasis()
-                        .text_color(look::Sign::words(sign, Work::Open, colors))
-                        .child(words),
+                        .text_color(look::Sign::words(status.sign, status.work, colors))
+                        .child(status.words),
                 )
                 .into_any_element(),
         )

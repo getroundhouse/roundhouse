@@ -62,11 +62,46 @@ fn peers_without_stack_members_still_share_the_dependencies() {
         head: summary.head,
         base: summary.base,
         rollup: Some(ChecksRollup::Passed),
+        state: Some(PrState::Merged),
     }]);
     let sent = rrpc::encode(&stack).unwrap();
 
     assert_eq!(rrpc::decode::<Before>(&sent).unwrap(), before);
     assert_eq!(rrpc::decode::<Stack>(&sent).unwrap(), stack);
+}
+
+#[test]
+fn stack_members_from_before_states_are_still_readable() {
+    #[rrpc::message]
+    #[derive(Debug, PartialEq, Eq)]
+    struct Before {
+        #[n(1)]
+        number: crate::model::PullRequestNumber,
+        #[n(2)]
+        title: String,
+        #[n(3)]
+        url: String,
+        #[n(4)]
+        head: crate::model::CommitId,
+        #[n(5)]
+        base: crate::model::CommitId,
+        #[n(6)]
+        rollup: Option<ChecksRollup>,
+    }
+    let pr = crate::fixtures::pull_request(3);
+    let summary = pr.summary.said;
+    let before = Before {
+        number: pr.number,
+        title: summary.about.title,
+        url: summary.about.url,
+        head: summary.head,
+        base: summary.base,
+        rollup: Some(ChecksRollup::Passed),
+    };
+    let mut member: StackMember = rrpc::decode(&rrpc::encode(&before).unwrap()).unwrap();
+    assert_eq!(member.state, None);
+    member.state = Some(PrState::Merged);
+    assert_eq!(rrpc::decode::<Before>(&rrpc::encode(&member).unwrap()).unwrap(), before);
 }
 
 #[test]

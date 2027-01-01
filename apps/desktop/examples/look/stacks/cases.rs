@@ -166,6 +166,7 @@ fn request(n: u8, first: u8) -> OwnPullRequest {
                 let pr = member(i);
                 let said = pr.summary.said;
                 StackMember {
+                    state: Some(said.state),
                     number: pr.number,
                     title: said.about.title,
                     url: said.about.url,
