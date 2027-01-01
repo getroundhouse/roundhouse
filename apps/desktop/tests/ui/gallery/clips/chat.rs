@@ -1,7 +1,7 @@
 #![cfg(test)]
 
+use desktop_scenes::clips::{Clip, FOCUS, Frames, Shot, Step, Target};
 use gpui_kit::px;
-use scenes::clips::{Clip, FOCUS, Frames, Shot, Step, Target};
 
 use super::folder::record_into_its_folder;
 

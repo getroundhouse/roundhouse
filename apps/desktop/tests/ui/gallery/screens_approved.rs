@@ -2,8 +2,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use desktop_scenes::{Scene, screens};
 use gpui_kit::PlatformTextSystem;
-use scenes::{Scene, desktop as screens};
 use spec_screens::{DESKTOP, report};
 
 use super::{
@@ -81,13 +81,14 @@ fn check_all_screens() -> Vec<String> {
                 loop {
                     let ix = next.fetch_add(1, Ordering::Relaxed);
                     let Some(&screen) = all.get(ix) else { break };
-                    let _checking = CheckingScreen(screen.name);
-                    let scenes::Capture { picture, problems: capture_problems, .. } = screen.draw(&text_system);
+                    let name = screen.name();
+                    let _checking = CheckingScreen(name);
+                    let desktop_scenes::Capture { picture, problems: capture_problems, .. } = screen.draw(&text_system);
                     let screen_problems = if capture_problems.is_empty() {
-                        DESKTOP.look_at(screen.name, &picture)
+                        DESKTOP.look_at(name, &picture)
                     } else {
-                        DESKTOP.keep_to_look_at(screen.name, &picture);
-                        capture_problems.into_iter().map(|problem| format!("{}: {problem}", screen.name)).collect()
+                        DESKTOP.keep_to_look_at(name, &picture);
+                        capture_problems.into_iter().map(|problem| format!("{name}: {problem}")).collect()
                     };
                     if !screen_problems.is_empty() {
                         found.push((ix, screen_problems));
@@ -109,7 +110,7 @@ fn check_all_screens() -> Vec<String> {
 fn every_screen_looks_as_approved() {
     let mut problems = check_all_screens();
     let names: Vec<&str> = screens()
-        .map(|s| s.name)
+        .map(Scene::name)
         .chain([
             pull_requests::NAME,
             elsewhere_strip::NAME,
@@ -159,7 +160,7 @@ impl Drop for CheckingScreen {
 fn every_screen_has_a_different_name() {
     let mut seen = std::collections::HashSet::new();
     let twice: Vec<String> = screens()
-        .map(|screen| screen.name)
+        .map(Scene::name)
         .filter(|name| !seen.insert(*name))
         .map(|name| format!("{name} is the name of more than one screen"))
         .collect();

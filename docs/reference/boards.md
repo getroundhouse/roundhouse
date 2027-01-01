@@ -64,7 +64,7 @@ A board runs the scene with made-up data and actions, drawing a still picture of
 - **Mobile and Settings pages.** `scene("phone/goal")` shows a whole device. `scene("settings-pages/chatgpt-browser")` shows one page. Neither accepts `.window()`.
 - **Crop and highlight.** `.cut(x, y, width, height)` measures points from the top left of the scene or window. Each `.ring(x, y, width, height)` marks a box relative to the top left after the cut.
 
-On a Mac, `scenes::names()` lists the names boards accept. Under `tools/scenes/src/`, see `gallery/catalog.rs` and `phone/catalog.rs` for the app galleries, `gallery/boards/` for extra desktop states and `settings.rs` for individual Settings pages.
+On a Mac, the [board catalog](../../tools/board/src/catalog.rs) looks up scenes from both apps. The [desktop](../../tools/desktop-scenes/src/gallery/catalog.rs) and [mobile](../../tools/mobile-scenes/src/phone/catalog.rs) galleries list each app’s scenes. The desktop renderer also supplies [extra board scenes](../../tools/desktop-scenes/src/gallery/boards/) and [individual Settings pages](../../tools/desktop-scenes/src/settings.rs).
 
 ## Laying out the board
 

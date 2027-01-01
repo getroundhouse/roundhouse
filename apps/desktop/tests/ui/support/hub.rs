@@ -3,11 +3,11 @@
 use std::process::Command;
 
 use desktop::app::Linking;
+use desktop_scenes::support::{SERVICE, paired_hub};
 use gpui_kit::{AppContext as _, ElementId};
 use local_hub::Daemon;
 use local_hub::service::{Definition, Manager};
 use protocol::client::admin::HubStatus;
-use scenes::support::{SERVICE, paired_hub};
 
 use super::{TestDaemon, Ui, click};
 
@@ -30,7 +30,7 @@ impl TestDaemon {
         std::mem::replace(self.hub.daemon_mut().unwrap(), Daemon::in_place("/nonexistent/roundhoused"))
     }
 
-    /// There's none until [`scenes::support::install_a_service`] writes one where this says.
+    /// There's none until [`desktop_scenes::support::install_a_service`] writes one where this says.
     pub(crate) fn look_for_a_service(&mut self) -> std::path::PathBuf {
         let at = self.dir.path().join(SERVICE);
         let definition = Definition { manager: Manager::Launchd, path: at.clone() };

@@ -1,4 +1,3 @@
-#[cfg(target_os = "macos")]
 pub fn microphones(headset: Option<&str>, cx: &mut gpui_kit::App) {
     let mut inputs = vec![sound::MicrophoneChoice { id: "built-in".into(), name: "iPhone Microphone".into() }];
     if let Some(id) = headset {

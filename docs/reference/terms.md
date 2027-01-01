@@ -165,7 +165,7 @@ Start with "Easily confused" and "Ending things", which cover the words most lik
 | Design system | What every screen is built from: its foundations, and the components built on them. The foundation boards have the foundations and `docs/spec/components.md` the components. A component of one area, such as a call's line, isn't one of them, as `docs/standards/area-components.md` says. A rule about one place in the app isn't the design system's, even when it's about how it looks | `look` |
 | Design, the | What the product looks like and what a person does with it. See `docs/standards/design.md` for how it's settled on boards before it's built | `design/boards` |
 | Board | A design written in Rust, showing components, scenes, questions and options. See `docs/reference/boards.md` | `tools/board`, `design/boards` |
-| Scene | A named state of the app defined by made-up data, actions and what to show. Drawing it produces a still picture | `tools/scenes`, `scene("goal-steps")` |
+| Scene | A named state of the app defined by made-up data, actions and what to show. Drawing it produces a still picture | `tools/desktop-scenes`, `tools/mobile-scenes`, `scene("goal-steps")` |
 | Gallery | Tests that compare selected scenes, component sheets and the components framed on ready boards with approved pictures | `docs/spec/screens/` |
 | Feature board | The board a feature's design is on, with each part of its area that it owns, such as the board of a chat's calls with a call's line. A large feature, such as the chat, has a board that brings its features' boards together. A foundation and each of `look`'s components has a separate board instead | `design/boards` |
 | Ready | Of a part of the design: settled by the owner, so it can be built | None |

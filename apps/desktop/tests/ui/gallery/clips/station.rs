@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use scenes::clips::{Clip, Frames, Shot, Step, Target, at_sants};
+use desktop_scenes::clips::{Clip, Frames, Shot, Step, Target, at_sants};
 
 use super::folder::record_into_its_folder;
 

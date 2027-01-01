@@ -14,7 +14,8 @@ Decide [what deserves a test](testing.md#what-deserves-a-test) first. Pick the n
 | A component | Input, focus and layout shared by every use of the component | Beside the component, such as [top bars](../../crates/look/src/top_bars/tests.rs) |
 | The app window | Bindings, navigation, focus between controls and visible results that depend on how the app puts the parts together. Use real input in a headless window | `apps/desktop/tests/ui/` and `apps/mobile-ios/tests/ui/` |
 | App scenes, component sheets, icons and ready boards' frames | Each matches its approved picture | `apps/desktop/tests/ui/gallery/`, `apps/mobile-ios/tests/ui/gallery/` and `design/boards/gallery.rs` |
-| Extra scenes for boards | Each draws and settles | `tools/scenes/` |
+| Extra desktop scenes for boards | Each draws and settles | `tools/desktop-scenes/src/gallery/boards/` |
+| Combined scene catalog | Each name is unique, finds its scene and matches the board checker’s list | `tools/board/src/model/check.rs` |
 | The repo's rules | Dependencies, licenses, file length and lint inheritance, against the real dependency graph | `tools/policy/` |
 | The guide's tool | That it publishes each page and refuses a link, heading or picture that isn't there, against made-up guides. CI's `guide` job builds the real one | `tools/guide/tests/` |
 | The third-party tool | That it makes each copy in `third_party/` it pins and keeps its patches in step with it, against stand-ins for upstream's repository and this one | `tools/third-party-sync/tests/` |

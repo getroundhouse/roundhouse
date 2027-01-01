@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use client_core::records::WorkspacePullRequest;
 use desktop::pull_request::{self, Lookup};
+use desktop_scenes::fixtures::{checked, open};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     Context, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, PlatformTextSystem, Render,
@@ -16,7 +17,6 @@ use protocol::model::{
     Local, MergeState, Observed, OwnPullRequest, OwnSummary, PrState, PullRequestDetail, QueueState, RepositoryUnseen,
     Review, Standing, Summary, WorkspaceStatus,
 };
-use scenes::fixtures::{checked, open};
 use spec_screens::Picture;
 
 use super::headless;
@@ -76,7 +76,7 @@ fn states() -> Vec<State> {
     let free = [
         Said::Looking,
         Said::NoPullRequest,
-        Said::Unseen(Box::new(scenes::fixtures::signed_in_unseen())),
+        Said::Unseen(Box::new(desktop_scenes::fixtures::signed_in_unseen())),
         merged(),
         with(|pr| pr.state = PrState::Closed),
         with(|pr| pr.queue = Some(QueueState::AwaitingChecks)),

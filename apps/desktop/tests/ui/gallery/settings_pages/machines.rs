@@ -5,9 +5,9 @@ use client_core::records::Snapshot;
 use desktop::settings_pages::{
     Cli, Commands, Connections, Installation, ProviderPage, ScriptContext, ScriptDraft, WorkspaceScripts,
 };
+use desktop_scenes::fixtures as worlds;
 use gpui_kit::{Context, Div, IntoElement, Render, Window};
 use protocol::model::{AgentKind, ConfiguredProvider, HubId, ProviderSettings, ProviderStatus};
-use scenes::fixtures as worlds;
 
 use super::picture::{draw, snapshot};
 
@@ -154,7 +154,7 @@ fn a_projects_machines_and_its_shared_scripts() {
     look::preload_highlighting();
     let mut differences = Vec::new();
     for (name, width, height) in [("machines", 800.0, 660.0), ("machines-small", 520.0, 670.0)] {
-        let view = scenes::settings::ProjectMachines(snapshot(connections()));
+        let view = desktop_scenes::settings::ProjectMachines(snapshot(connections()));
         differences.extend(draw(name, width, height, view));
     }
     differences.extend(super::picture::page("settings-pages/machines-local"));

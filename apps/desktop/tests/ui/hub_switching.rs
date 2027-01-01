@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use client_dial::PairedHub;
 use desktop::last_input::last_input_was;
+use desktop_scenes::support::MENU;
 use gpui_kit::{TestAppContext, point, px};
 use protocol::client::ClientRequest;
-use scenes::support::MENU;
 use test_hub::{TestHub, Turn};
 
 use crate::menus::choose;

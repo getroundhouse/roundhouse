@@ -84,7 +84,7 @@ worker = { workspace = true, features = ["testing"] }
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2.workspace = true
 objc2-foundation = { workspace = true, features = ["NSURL", "NSValue", "NSError"] }
-scenes.workspace = true
+mobile-scenes.workspace = true
 gpui_platform_apple.workspace = true
 
 [lints]

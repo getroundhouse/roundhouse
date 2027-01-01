@@ -7,9 +7,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use desktop_scenes::clips::{Clip, Done, FPS, Pointer, record};
 use gpui_kit::PlatformTextSystem;
 use image::RgbaImage;
-use scenes::clips::{Clip, Done, FPS, Pointer, record};
 
 use super::pointer;
 use super::video::Video;

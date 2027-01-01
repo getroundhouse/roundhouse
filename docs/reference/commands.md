@@ -20,7 +20,7 @@ cargo test --locked -p PACKAGE FILTER   # Tests whose names contain FILTER
 cargo test --locked               # The backend, with a fake agent. Needs no GPUI
 cargo build -p daemon -p worker-app && cargo run -p desktop --bin roundhouse-desktop -- --note "What to try"   # The app, hub and worker, which `cargo run` alone doesn't build. Its sidebar and title name this checkout and say the note
 cargo run -p desktop --example look -- <workspace> diff --note "What it shows"   # The app, opened on a view, for screenshots
-cargo test --locked -p scenes                        # On a Mac, check that extra board scenes draw and settle
+cargo test --locked -p desktop-scenes                # On a Mac, check that extra board scenes draw and settle
 
 # Galleries run on a Mac, outside CI. See docs/spec/README.md for the approved pictures.
 # Prefix a gallery command with ROUNDHOUSE_UPDATE_SCREENS=1 to update pictures. Changing a confirmed picture needs the owner.

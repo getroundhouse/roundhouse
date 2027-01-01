@@ -6,9 +6,9 @@
 
 use std::collections::BTreeMap;
 
+use desktop_scenes::to_pixels;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{ElementId, Window};
-use scenes::to_pixels;
 use serde::Serialize;
 use spec_screens::{DESKTOP, UPDATE};
 

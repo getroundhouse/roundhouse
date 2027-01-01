@@ -7,6 +7,7 @@ use std::ptr::NonNull;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use desktop_scenes::clips::FPS;
 use image::RgbaImage;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -24,7 +25,6 @@ use objc2_core_video::{
     kCVReturnSuccess,
 };
 use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
-use scenes::clips::FPS;
 
 /// Bits a second the encoder aims for. Text has hard edges, which take more than film does to keep sharp.
 const BITS_A_SECOND: i64 = 16_000_000;

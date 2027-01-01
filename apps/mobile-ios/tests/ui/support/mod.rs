@@ -11,7 +11,7 @@ mod test_daemon;
 mod transcript;
 
 pub(crate) use hub::{a_workspace, den, paired};
-pub(crate) use phone::{Phone, TIMEOUT, asleep, id, paired_vault};
 #[cfg(target_os = "macos")]
-pub(crate) use scenes::microphones;
+pub(crate) use mobile_scenes::microphones;
+pub(crate) use phone::{Phone, TIMEOUT, asleep, id, paired_vault};
 pub(crate) use test_daemon::TestDaemon;

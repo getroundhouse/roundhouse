@@ -3,9 +3,9 @@
 
 #![cfg(test)]
 
+use desktop_scenes::clips::{Frames, Pointer};
+use desktop_scenes::to_pixels;
 use image::{Rgba, RgbaImage};
-use scenes::clips::{Frames, Pointer};
-use scenes::to_pixels;
 
 /// To its outside, in points.
 const RADIUS: f32 = 9.0;

@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use client_core::ClientError;
 use client_core::this_device::Preferences;
@@ -24,8 +24,6 @@ use crate::phone::screens::{Device, Hub, Model, SCRIPT, Screen, Step};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 const TIMEOUT: Duration = Duration::from_secs(20);
-const SAME_IN_A_ROW: usize = 3;
-const BETWEEN_PICTURES: Duration = Duration::from_millis(50);
 
 pub(crate) fn take(screen: &Screen, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut phone = Phone::open(&screen.hub, device, text_system);
@@ -331,15 +329,7 @@ impl Phone {
     }
 
     pub(super) fn settle(&mut self) -> Picture {
-        let deadline = Instant::now() + TIMEOUT;
-        let (mut last, mut same) = (self.picture(), 1);
-        while same < SAME_IN_A_ROW && Instant::now() < deadline {
-            waiting::thread::for_what_mustnt_happen(BETWEEN_PICTURES);
-            let next = self.picture();
-            same = if next == last { same + 1 } else { 1 };
-            last = next;
-        }
-        Picture { image: last, settled: same >= SAME_IN_A_ROW }
+        spec_screens::settle(TIMEOUT, || self.picture()).into()
     }
 
     #[expect(clippy::unwrap_used, reason = "a failed step invalidates the scene")]

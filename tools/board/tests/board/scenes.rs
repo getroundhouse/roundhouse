@@ -22,8 +22,8 @@ fn a_scene_shows_the_apps_pixels_without_any_saved_pictures() {
     let board = Checked::new(app_states).unwrap();
     let text: std::sync::Arc<dyn gpui_kit::PlatformTextSystem> =
         std::sync::Arc::new(gpui_platform_apple::AppleTextSystem::new());
-    let desktop = scenes::find("goal-steps").unwrap().draw(&text);
-    let phone = scenes::find("phone/goal").unwrap().draw(&text);
+    let desktop = desktop_scenes::find("goal-steps").unwrap().draw(&text);
+    let phone = mobile_scenes::screens().find(|scene| scene.name() == "goal").unwrap().draw(&text);
 
     let check = |id, edge, expected: RgbaImage| {
         let shown = drawn_alone(&board, id);
@@ -32,9 +32,11 @@ fn a_scene_shows_the_apps_pixels_without_any_saved_pictures() {
         assert!(picture == expected, "{id} differs from the app");
     };
     check("steps", 0, desktop.picture.image);
-    let scenes::SceneWindow::CroppedFrom(window) = desktop.window else { panic!("expected a crop of the window") };
+    let desktop_scenes::SceneWindow::CroppedFrom(window) = desktop.window else {
+        panic!("expected a crop of the window")
+    };
     check("window", 4, window);
-    check("phone", 0, imageops::crop_imm(&phone.picture.image, 20, 40, 560, 800).to_image());
+    check("phone", 0, imageops::crop_imm(&phone.image, 20, 40, 560, 800).to_image());
     let outline = board::outlined(&board, None).unwrap();
     assert!(outline.contains("scene in its window #window"), "{outline}");
 
