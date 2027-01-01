@@ -4,6 +4,8 @@ use super::board::{Board, Question};
 use super::each::{Options, options_of};
 use super::node::{Node, Scene};
 use super::walk::{Element, elements};
+#[cfg(all(test, target_os = "macos"))]
+use crate::catalog;
 use crate::id::Id;
 use crate::nearest::nearest;
 use crate::refusal::{Place, Problem};
@@ -111,7 +113,20 @@ fn nothing_with(named_by: &'static str, id: &Id, names: &[&str]) -> Problem {
 #[cfg(all(test, target_os = "macos"))]
 #[test]
 fn the_checker_knows_exactly_the_scenes_the_apps_can_draw() {
-    let mut names: Vec<_> = scenes::names().collect();
+    let mut names: Vec<_> = catalog::names().collect();
     names.sort_unstable();
     assert_eq!(SCENES, names.join("\n"));
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn each_scene_has_a_unique_name_that_finds_it() {
+    let mut seen = HashSet::new();
+    for name in catalog::names() {
+        match catalog::find(&name).unwrap() {
+            catalog::Scene::Desktop(scene) => assert_eq!(name, scene.name()),
+            catalog::Scene::Mobile(scene) => assert_eq!(name, format!("phone/{}", scene.name())),
+        }
+        assert!(seen.insert(name.clone()), "duplicate scene {name}");
+    }
 }

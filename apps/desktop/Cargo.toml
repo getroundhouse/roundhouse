@@ -122,7 +122,7 @@ windows-resources.workspace = true
 [dev-dependencies]
 kept-recordings.workspace = true
 model-asr-nemotron.workspace = true
-scenes.workspace = true
+desktop-scenes.workspace = true
 agents = { workspace = true, features = ["testing"] }
 client-core = { workspace = true, features = ["testing"] }
 code-view = { workspace = true, features = ["testing"] }

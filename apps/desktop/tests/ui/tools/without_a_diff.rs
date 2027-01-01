@@ -4,12 +4,12 @@ use std::num::NonZeroU32;
 
 use code_view::CodeView;
 use desktop::workspace_pane::WorkspacePane;
+use desktop_scenes::support::chip;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileVersion, LineCounts, Observation, Observed, Rev,
 };
-use scenes::support::chip;
 use test_hub::TestHub;
 use test_hub::events::text;
 

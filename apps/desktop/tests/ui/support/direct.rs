@@ -7,11 +7,11 @@ use client_core::this_device::{SidebarPreferences, read_json};
 use client_dial::ClientRuntime;
 use desktop::app::HubSource;
 use desktop::checkout::Checkout;
+use desktop_scenes::support::hub_source;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::settings::Effort;
 use protocol::event::EventBody;
 use protocol::model::{ChatId, ModelName, Seq};
-use scenes::support::hub_source;
 use tempfile::TempDir;
 use test_hub::{TestHub, Turn};
 

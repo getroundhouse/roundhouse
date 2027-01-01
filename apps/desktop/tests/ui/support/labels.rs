@@ -1,7 +1,7 @@
 //! Finds what's drawn by its label, for what a test can't know the ID of, such as a tool call's line.
+use desktop_scenes::support::{MENU, open_menu_item};
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{App, AppContext as _, ElementId, SharedString, Window};
-use scenes::support::{MENU, open_menu_item};
 
 use super::Ui;
 use super::click::{click_at, pressable};

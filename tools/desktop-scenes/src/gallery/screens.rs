@@ -1,4 +1,5 @@
 use look::Region;
+use spec_screens::long_chats::many_turns;
 use spec_screens::{chats, question_chats};
 use test_hub::{TestHub, Turn};
 
@@ -12,7 +13,7 @@ use super::worlds::{
     following_pull_request, planning, queue_held, queued, queued_compaction, setup_failed, steered, streaming, titled,
     unread, unread_titled, waiting_on_checks, waiting_on_stacks, with_lines, working_background,
 };
-use super::{long_chats, pictures};
+use super::{outline, pictures};
 
 /// The workspace a screen selects, in the first repository, below the ones the sidebar always has.
 pub const FOCUS: &str = "aspen";
@@ -159,35 +160,35 @@ pub(crate) const SCREENS: &[Screen] = &[
     Screen { name: "queue-held", hub: Some(queue_held), frame: QUEUE, steps: &[Step::Select(FOCUS)] },
     Screen {
         name: "outline",
-        hub: Some(|| chat_world(Turn::Idle, long_chats::many_turns())),
+        hub: Some(|| chat_world(Turn::Idle, many_turns())),
         frame: OUTLINE,
         steps: &[
             Step::Select(FOCUS),
             Step::Hover { on: Target::Id(Region::Outline.id()), shows: "outline-list" },
-            Step::Click(long_chats::FOURTEENTH_PROMPT),
+            Step::Click(outline::FOURTEENTH_PROMPT),
             Step::MoveAway,
         ],
     },
     Screen {
         name: "outline-list",
-        hub: Some(|| chat_world(Turn::Idle, long_chats::many_turns())),
+        hub: Some(|| chat_world(Turn::Idle, many_turns())),
         frame: OUTLINE,
         steps: &[
             Step::Select(FOCUS),
             Step::Hover { on: Target::Id(Region::Outline.id()), shows: "outline-list" },
-            Step::Click(long_chats::FOURTEENTH_PROMPT),
+            Step::Click(outline::FOURTEENTH_PROMPT),
             Step::MoveAway,
             Step::Hover { on: Target::Id(Region::Outline.id()), shows: "outline-list" },
         ],
     },
     Screen {
         name: "latest-button",
-        hub: Some(|| chat_world(Turn::Idle, long_chats::many_turns())),
+        hub: Some(|| chat_world(Turn::Idle, many_turns())),
         frame: Frame::Around(Part::Region(Region::LatestButton), &[Part::Region(Region::Composer)]),
         steps: &[
             Step::Select(FOCUS),
             Step::Hover { on: Target::Id(Region::Outline.id()), shows: "outline-list" },
-            Step::Click(long_chats::FOURTEENTH_PROMPT),
+            Step::Click(outline::FOURTEENTH_PROMPT),
             Step::MoveAway,
         ],
     },

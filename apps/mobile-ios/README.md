@@ -17,7 +17,7 @@ To check the camera on a phone, tap **+**, then **Take Photo**. Check that decli
 
 To check the iOS pasteboard, copy two photos in Photos, touch and hold the message field and tap **Paste**. Check that both appear once, in order. Copy a screenshot and tap the photo suggestion above the keyboard. Send the three images without typing and check that they appear in the chat.
 
-The gallery draws scenes from `tools/scenes/src/phone/` with the device's size and safe area. It compares those drawings and the component sheets with approved pictures in `docs/spec/screens/phone/`. See `.context/gallery/phone/` for the latest drawings.
+The gallery draws scenes from `tools/mobile-scenes/src/phone/` with the device's size and safe area. It compares those drawings and the component sheets with approved pictures in `docs/spec/screens/phone/`. See `.context/gallery/phone/` for the latest drawings.
 
 On an iPhone Duo the status bar can run down one side. With the phone closed and upright, the iOS 27.2 Simulator gives the app 466 by 678 points and reserves 84 on the right, 34 at the bottom and none at the top. Use the window's current safe area for layout. A swipe back still starts at the edge of the display.
 

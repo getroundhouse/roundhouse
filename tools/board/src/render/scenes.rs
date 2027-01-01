@@ -39,7 +39,7 @@ pub(super) fn images(board: &Board, alone: Option<&Address>) -> Result<SceneImag
 fn draw_scenes(wanted: BTreeMap<&str, Views>, images: &mut SceneImages) -> Result<(), RenderError> {
     use std::cell::LazyCell;
 
-    use scenes::SceneWindow;
+    use desktop_scenes::SceneWindow;
 
     use crate::view::SceneImage;
 
@@ -50,7 +50,7 @@ fn draw_scenes(wanted: BTreeMap<&str, Views>, images: &mut SceneImages) -> Resul
     let text = super::text_system::text_system()?;
     for (name, views) in wanted {
         let failed = |why| RenderError::Scene { name: name.to_owned(), why };
-        let scene = scenes::find(name).ok_or_else(|| failed("unknown scene".into()))?;
+        let scene = crate::catalog::find(name).ok_or_else(|| failed("unknown scene".into()))?;
         let capture = scene.draw(&text);
         if !capture.problems.is_empty() {
             return Err(failed(capture.problems.join("\n")));

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use gpui_kit::PlatformTextSystem;
-use scenes::{Scene, mobile};
+use mobile_scenes::{Scene, screens};
 use spec_screens::{PHONE, report};
 
 use super::components::{self, SHEETS};
@@ -13,8 +13,7 @@ use super::components::{self, SHEETS};
 const MAX_SCREEN_WORKERS: usize = 12;
 
 fn names() -> impl Iterator<Item = &'static str> {
-    let screens = mobile().map(|screen| screen.name);
-    screens.chain(SHEETS.iter().map(|sheet| sheet.name))
+    screens().map(Scene::name).chain(SHEETS.iter().map(|sheet| sheet.name))
 }
 
 enum Work {
@@ -25,7 +24,7 @@ enum Work {
 #[test]
 fn every_phone_screen_looks_as_approved() {
     look::preload_highlighting();
-    let all: Vec<Work> = mobile().map(Work::Screen).chain(SHEETS.iter().map(Work::Sheet)).collect();
+    let all: Vec<Work> = screens().map(Work::Screen).chain(SHEETS.iter().map(Work::Sheet)).collect();
     let next = AtomicUsize::new(0);
     let available = std::thread::available_parallelism().map_or(4, usize::from);
     let workers = available.min(MAX_SCREEN_WORKERS).min(all.len().max(1));
@@ -42,7 +41,7 @@ fn every_phone_screen_looks_as_approved() {
                     let ix = next.fetch_add(1, Ordering::Relaxed);
                     let Some(work) = all.get(ix) else { break };
                     let (name, picture) = match *work {
-                        Work::Screen(screen) => (screen.name, screen.draw(&text_system).picture),
+                        Work::Screen(screen) => (screen.name(), screen.draw(&text_system)),
                         Work::Sheet(sheet) => (sheet.name, components::take(sheet, &text_system)),
                     };
                     let item_problems = PHONE.look_at(name, &picture);

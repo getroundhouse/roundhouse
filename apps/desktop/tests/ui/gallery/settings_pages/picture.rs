@@ -1,8 +1,8 @@
 #![cfg(test)]
 use std::sync::Arc;
 
+pub(super) use desktop_scenes::settings::snapshot;
 use gpui_kit::{PlatformTextSystem, Render};
-pub(super) use scenes::settings::snapshot;
 use spec_screens::DESKTOP;
 
 fn system() -> Arc<dyn PlatformTextSystem> {
@@ -10,11 +10,11 @@ fn system() -> Arc<dyn PlatformTextSystem> {
 }
 
 pub(super) fn draw<V: Render>(name: &str, width: f32, height: f32, view: V) -> Vec<String> {
-    let picture = scenes::settings::draw(&system(), width, height, view);
+    let picture = desktop_scenes::settings::draw(&system(), width, height, view);
     DESKTOP.look_at(&format!("settings-pages/{name}"), &picture)
 }
 
 pub(super) fn page(name: &str) -> Vec<String> {
-    let scene = scenes::find(name).unwrap();
+    let scene = desktop_scenes::find(name).unwrap();
     DESKTOP.look_at(name, &scene.draw(&system()).picture)
 }

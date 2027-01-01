@@ -8,6 +8,8 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 #[cfg(target_os = "macos")]
+mod catalog;
+#[cfg(target_os = "macos")]
 mod gallery;
 mod id;
 mod listed;

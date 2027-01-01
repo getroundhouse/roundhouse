@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use scenes::clips::{Clip, FOCUS, Frames, Shot, Step, chat_world};
+use desktop_scenes::clips::{Clip, FOCUS, Frames, Shot, Step, chat_world};
 use test_hub::events::{text, turn, user_prompt};
 use test_hub::{TestHub, Turn};
 

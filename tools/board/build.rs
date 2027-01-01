@@ -8,18 +8,23 @@ use std::{env, fs};
 use syn::{Expr, Item, Lit, Member, Type};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let src = Path::new("../scenes/src");
-    println!("cargo::rerun-if-changed={}", src.display());
+    let desktop = Path::new("../desktop-scenes/src");
+    let mobile = Path::new("../mobile-scenes/src");
     let mut names = Vec::new();
-    for (folder, prefix) in [("gallery", ""), ("gallery/boards", ""), ("phone", "phone/")] {
-        for file in fs::read_dir(src.join(folder))? {
+    for (folder, prefix) in
+        [(desktop.join("gallery"), ""), (desktop.join("gallery/boards"), ""), (mobile.join("phone"), "phone/")]
+    {
+        println!("cargo::rerun-if-changed={}", folder.display());
+        for file in fs::read_dir(folder)? {
             let path = file?.path();
             if path.extension().is_some_and(|ext| ext == "rs") {
                 read(&path, prefix, &mut names)?;
             }
         }
     }
-    read(&src.join("settings.rs"), "", &mut names)?;
+    let settings = desktop.join("settings.rs");
+    println!("cargo::rerun-if-changed={}", settings.display());
+    read(&settings, "", &mut names)?;
     names.sort_unstable();
     let out = env::var_os("OUT_DIR").ok_or("no build directory")?;
     fs::write(Path::new(&out).join("scenes.txt"), names.join("\n"))?;
