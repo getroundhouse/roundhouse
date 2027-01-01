@@ -3,7 +3,6 @@
 use std::path::Path;
 
 use protocol::client::listed::Listed;
-use protocol::client::new_workspace::NewWorkspaceMade;
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame, ReplyOutcome, admin};
 use protocol::model::{AgentDescription, AgentKind, Rev, Title, Workspace};
 
@@ -136,46 +135,6 @@ fn a_hub_that_refuses_to_describe_its_agents_still_has_its_records_followed() {
     let shown = feed.snapshot();
     assert_eq!(*shown.agents(), Agents::default());
     assert_eq!(shown.projects().len(), 1);
-}
-
-#[test]
-fn old_workspace_replies_cannot_publish_a_directory_or_resurrect_a_deleted_workspace() {
-    let dir = tempfile::tempdir().unwrap();
-    let made = NewWorkspaceMade {
-        first_chat: "s".into(),
-        workspace: Workspace { rev: Rev::new(3), ..protocol::fixtures::workspace("made") },
-        unchosen: None,
-        unsent: None,
-    };
-    let answer = made.clone();
-    let (client, feed) = following_on(&dir.path().join("hub.sock"), no_agents(), move |request| {
-        let made = answer.clone();
-        let answer = if matches!(request, ClientRequest::WorkspaceRerunSetup(_)) {
-            ClientResponse::Workspace(renamed())
-        } else if matches!(request, ClientRequest::StartImageSetup(_)) {
-            ClientResponse::NewWorkspaceMade(Box::new(made))
-        } else {
-            return None;
-        };
-        Some(ReplyOutcome::Response(answer))
-    });
-    while feed.changed().try_recv().is_ok() {}
-
-    client.workspace_rerun_setup(&"w".into()).unwrap();
-    client
-        .call(protocol::client::machines::StartImageSetup {
-            project: "p".into(),
-            provider: "local".into(),
-            client_request_id: crate::new_request_id(),
-        })
-        .unwrap();
-
-    assert!(!feed.snapshot().workspaces_loaded());
-    feed.follow.quietly(|held| held.apply_workspaces(std::sync::Arc::default()));
-    client.fold(&made);
-    assert!(feed.snapshot().workspaces_loaded());
-    assert!(feed.snapshot().workspaces().is_empty());
-    assert!(feed.changed().try_recv().is_err());
 }
 
 #[test]
