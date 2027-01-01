@@ -5,14 +5,13 @@ use protocol::client::queue::Queue;
 use protocol::client::window::{PromptState, SentPrompt};
 use protocol::model::Seq;
 
-/// Whether the hub is still getting ready what the agent starts with. It's usually over in a moment, so it's worded
-/// only once it's `lasting`, which whoever shows it times.
-pub fn may_pass(view: &ChatControlState) -> bool {
-    view.delivery.waiting == Some(Waiting::Preparing)
+/// These waits usually pass in a moment. Time each reason separately before showing it.
+pub fn timed_wait(view: &ChatControlState) -> Option<Waiting> {
+    view.delivery.waiting.filter(|why| matches!(why, Waiting::Connection | Waiting::Preparing))
 }
 
 /// What each prompt still on its way waits for, by its place in the transcript. One that should go in a moment has
-/// nothing to say. `agent` is what the person calls the chat's agent. See [`may_pass`] for `lasting`.
+/// nothing to say. `agent` is what the person calls the chat's agent. See [`timed_wait`] for `lasting`.
 pub fn of_prompts(view: &ChatControlState, sent: &[SentPrompt], agent: &str, lasting: bool) -> Vec<(Seq, String)> {
     let Some((first, rest)) = sent.split_first() else { return Vec::new() };
     let what = match first.state {
@@ -93,6 +92,9 @@ pub fn of_stop(view: &ChatControlState) -> Option<String> {
 
 /// Follows "Waiting for". `None` for what usually passes in a moment, and for a reason this build can't name.
 fn waited_for(view: &ChatControlState, agent: &str, lasting: bool) -> Option<String> {
+    if !lasting && timed_wait(view).is_some() {
+        return None;
+    }
     let what = match view.delivery.waiting? {
         Waiting::Held(hold) => match hold {
             Hold::ChatClosed => "the chat to be reopened",
@@ -106,14 +108,13 @@ fn waited_for(view: &ChatControlState, agent: &str, lasting: bool) -> Option<Str
         Waiting::Files => "its files to reach the agent’s machine",
         Waiting::Connection => "the agent’s machine to be reached",
         Waiting::AgentEnding => return Some(format!("{agent} to stop")),
-        Waiting::Preparing if lasting => return Some(format!("what {agent} needs to start")),
+        Waiting::Preparing => return Some(format!("what {agent} needs to start")),
         Waiting::AnotherAgent => "the agent before it to finish",
         Waiting::Login => "an account the new agent can use",
         Waiting::AgentUnfit => "a mode the new agent has",
         Waiting::Approval => "your answer to the agent",
         Waiting::TurnEnd => "this turn to finish",
-        Waiting::Preparing
-        | Waiting::Handoff
+        Waiting::Handoff
         | Waiting::Replay
         | Waiting::AgentStarting
         | Waiting::Input
@@ -160,11 +161,16 @@ mod tests {
     }
 
     #[test]
-    fn what_the_agent_starts_with_is_named_only_once_it_takes_long() {
-        let chat = view(ChatStatus::Preparing, Some(Waiting::Preparing));
+    fn connecting_and_preparing_are_named_only_once_the_wait_lasts() {
         let prompts = [sent(3, PromptState::Pending)];
-        assert!(may_pass(&chat) && of_prompts(&chat, &prompts, "Codex", false).is_empty());
-        assert_eq!(of_prompts(&chat, &prompts, "Codex", true)[0].1, "Waiting for what Codex needs to start");
+        for (reason, note) in [
+            (Waiting::Connection, "Waiting for the agent’s machine to be reached"),
+            (Waiting::Preparing, "Waiting for what Codex needs to start"),
+        ] {
+            let chat = view(ChatStatus::Preparing, Some(reason));
+            assert!(of_prompts(&chat, &prompts, "Codex", false).is_empty(), "{reason:?}");
+            assert_eq!(of_prompts(&chat, &prompts, "Codex", true)[0].1, note);
+        }
     }
 
     #[test]
@@ -192,8 +198,13 @@ mod tests {
         failed.delivery.suspended = Some(Suspension::Exit);
         assert_eq!(of_queue(&failed, &queue, "Codex", false).unwrap(), "Queued, waiting since the agent exited");
         let mut behind = view(ChatStatus::Preparing, Some(Waiting::Connection));
-        behind.delivery.has_pending = true;
         assert_eq!(of_queue(&behind, &queue, "Codex", false), None);
+        assert_eq!(
+            of_queue(&behind, &queue, "Codex", true).unwrap(),
+            "Queued, waiting for the agent’s machine to be reached"
+        );
+        behind.delivery.has_pending = true;
+        assert_eq!(of_queue(&behind, &queue, "Codex", true), None);
         queue.rows.clear();
         assert_eq!(of_queue(&view(ChatStatus::Stopped, None), &queue, "Codex", false), None, "nothing's queued");
     }
