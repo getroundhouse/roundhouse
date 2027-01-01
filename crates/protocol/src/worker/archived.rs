@@ -26,6 +26,9 @@ pub struct ArchivedBranch {
     pub name: BranchName,
     #[n(2)]
     pub commit: CommitId,
+    /// The branch tracked on origin, the only remote a fresh managed clone recreates.
+    #[n(3)]
+    pub origin_branch: Option<BranchName>,
 }
 
 #[rrpc::message]

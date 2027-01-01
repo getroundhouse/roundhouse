@@ -93,7 +93,11 @@ fn stand_ins(
     let registry = WorkerRegistry::with_default(WorkerConfig {
         workspace_root: "/ws".into(),
         archive_bundle: Some(ArchivedGit {
-            branches: vec![ArchivedBranch { name: "birch/start".into(), commit: "c0ffee".into() }],
+            branches: vec![ArchivedBranch {
+                name: "birch/start".into(),
+                commit: "c0ffee".into(),
+                origin_branch: Some("birch/start".into()),
+            }],
             bundle: Some(ArchivedBundle::from(b"BODY".as_slice())),
             bundle_omitted: false,
         }),

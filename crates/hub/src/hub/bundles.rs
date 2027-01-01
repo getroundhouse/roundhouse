@@ -123,7 +123,11 @@ async fn save_on_disk(dir: &Path, id: &WorkspaceId, archived: &ArchivedGit) -> R
         branches: archived
             .branches
             .iter()
-            .map(|b| StoredBranch { name: b.name.clone(), commit: b.commit.clone() })
+            .map(|b| StoredBranch {
+                name: b.name.clone(),
+                commit: b.commit.clone(),
+                origin_branch: b.origin_branch.clone(),
+            })
             .collect(),
         has_bundle: archived.bundle.is_some(),
         bundle_omitted: archived.bundle_omitted,
@@ -155,6 +159,8 @@ async fn save_on_disk(dir: &Path, id: &WorkspaceId, archived: &ArchivedGit) -> R
 struct StoredBranch {
     name: BranchName,
     commit: CommitId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin_branch: Option<BranchName>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -239,7 +245,11 @@ fn load_stored(id: &WorkspaceId, meta_path: &Path, bundle_path: &Path) -> Result
         None
     };
     Ok(Some(ArchivedGit {
-        branches: stored.branches.into_iter().map(|b| ArchivedBranch { name: b.name, commit: b.commit }).collect(),
+        branches: stored
+            .branches
+            .into_iter()
+            .map(|b| ArchivedBranch { name: b.name, commit: b.commit, origin_branch: b.origin_branch })
+            .collect(),
         bundle,
         bundle_omitted: stored.bundle_omitted,
     }))
