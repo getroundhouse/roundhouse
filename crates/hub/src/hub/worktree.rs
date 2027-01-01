@@ -16,8 +16,8 @@ impl Hub {
     ) -> Result<FileDiff, ApiError> {
         let workspaces::WorkspaceFileDiff { id, path: file, untracked, from, first_line } = asked;
         let worktree = self.ready_worktree(&id).await?;
-        let (path, base_ref) = (worktree.path().to_owned(), worktree.workspace().base_ref.clone());
-        let diff = worker::DiffFile { path, base_ref, file, untracked, from, first_line };
+        let worker::SummarizeChanges { path, base_ref, review } = worktree.changes();
+        let diff = worker::DiffFile { path, base_ref, file, untracked, from, first_line, review };
         worktree.link().call(diff).await
     }
 

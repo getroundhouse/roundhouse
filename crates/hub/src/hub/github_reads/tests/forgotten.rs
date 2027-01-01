@@ -113,6 +113,7 @@ async fn an_archived_workspaces_pull_request_that_couldnt_be_read_again_is_tried
 #[test]
 fn a_forgotten_pull_request_is_tried_again_only_once_its_due_and_less_often_each_time() {
     let link = |n: u64| protocol::model::PullRequestLink {
+        review: None,
         repository: GithubRepositoryName::named("o/r"),
         number: IssueNumber::try_from(n).unwrap(),
         url: format!("https://github.com/o/r/pull/{n}"),

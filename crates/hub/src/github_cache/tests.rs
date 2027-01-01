@@ -238,6 +238,7 @@ fn checks_of_another_head_than_the_summarys_are_left_out() {
     assert_eq!(cache.fresh_pull_request(&item(7), fresh, fresh), Some(given(&read)), "of the head they ran on");
 
     let link = PullRequestLink {
+        review: None,
         repository: project(),
         number: IssueNumber::try_from(7).unwrap(),
         url: read.said().about.url.clone(),

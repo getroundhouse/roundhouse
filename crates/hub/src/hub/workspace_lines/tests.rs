@@ -60,7 +60,7 @@ async fn a_turn_that_ends_keeps_the_lines_and_files_with_the_workspace() {
     assert_eq!(files, kept, "as of the same read");
     assert_eq!(at_workspace_level(&hub, &workspace.id).await, [told, files]);
     let path = workspace.path.clone().unwrap();
-    let wanted = SummarizeChanges { path, base_ref: workspace.base_ref.clone() };
+    let wanted = SummarizeChanges { path, base_ref: workspace.base_ref.clone(), review: None };
     assert_eq!(asked.requests::<SummarizeChanges>(), [wanted]);
 }
 

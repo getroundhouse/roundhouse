@@ -11,7 +11,7 @@ pub use facets::{
     CheckCounts, CheckFailure, CheckState, Checks, ChecksRollup, History, Mergeability, ObservedCheck, PullRequest,
     Read, Stack, StackMember, Summary,
 };
-pub use link::{PullRequestLink, PullRequestLinked};
+pub use link::{PullRequestLink, PullRequestLinked, ReviewCommits};
 pub use phase::Phase;
 pub use standing::Standing;
 pub(crate) use status::deserialize_looked;

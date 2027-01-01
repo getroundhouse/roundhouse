@@ -20,6 +20,7 @@ fn workspace(
     state: Option<PrState>,
 ) -> (PollWorkspace, Option<PrState>, Option<Branches>) {
     let link = state.map(|_| PullRequestLink {
+        review: None,
         repository: GithubRepositoryName::named("o/r"),
         number: IssueNumber::try_from(7).unwrap(),
         url: "https://github.com/o/r/pull/7".to_string(),

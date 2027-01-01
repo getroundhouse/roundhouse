@@ -28,6 +28,7 @@ async fn diff_of(
     let asked = DiffFile {
         path: worktree.to_str().unwrap().into(),
         base_ref: None,
+        review: None,
         file: file.into(),
         untracked,
         from: from.map(str::to_string),
@@ -90,7 +91,7 @@ fn changing_each_kind(dir: &Path) -> std::path::PathBuf {
 async fn diff_file_takes_each_kind_of_change_against_the_summary_s_base_with_its_version() {
     let dir = tempfile::tempdir().unwrap();
     let repo = changing_each_kind(dir.path());
-    let summary = ChangeSummaries::default().summarize(&given(), &repo, None).await.unwrap();
+    let summary = ChangeSummaries::default().summarize(&given(), &repo, None, None).await.unwrap();
     let patch = |holds, lacks| Expected::Patch { holds, lacks };
     let cases = [
         (("a.txt", false), None, patch(&["-one\n", "+uno\n", "+two\n"], &[])),
@@ -142,7 +143,7 @@ async fn diff_file_takes_a_link_as_itself_and_reads_nothing_through_one_out_of_t
     write(dir.path(), "outside.txt", "secret\n");
     std::os::unix::fs::symlink(dir.path().join("outside.txt"), repo.join("link.txt")).unwrap();
     std::os::unix::fs::symlink(dir.path(), repo.join("up")).unwrap();
-    let summary = ChangeSummaries::default().summarize(&given(), &repo, None).await.unwrap();
+    let summary = ChangeSummaries::default().summarize(&given(), &repo, None, None).await.unwrap();
 
     let link = diff_of(&repo, ("link.txt", true), None, 0).await.unwrap();
     let through_a_link = diff(&repo, "up/outside.txt", None, 0).await.unwrap();

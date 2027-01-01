@@ -4,6 +4,7 @@ use std::process::{ExitStatus, Stdio};
 use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{BranchName, CommitId, GitFile, GitStatus};
+use protocol::worker::ReviewBase;
 use tokio::process::Command;
 
 use super::{Worktrees, base_image, nul_separated};
@@ -249,28 +250,54 @@ fn parse_status(output: &str) -> GitStatus {
     status
 }
 
-/// [`diff_base`], failing when HEAD has no commit yet.
+pub(super) fn full_id(id: &str) -> bool {
+    matches!(id.len(), 40 | 64) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// All live listings and patches use the same starting point. Selecting an explicit comparison bypasses it.
 pub(super) async fn compared_base(
     given: &Environment,
     worktree: &Path,
     base_ref: Option<&str>,
+    review: Option<&ReviewBase>,
 ) -> Result<CommitId, ApiError> {
-    let base = diff_base(given, worktree, base_ref).await?;
-    base.ok_or_else(|| git_error("HEAD has no commit yet, so there's nothing to compare it with"))
+    if let Some(review) = review
+        && let Some(start) = Box::pin(review_start(given, worktree, review)).await?
+    {
+        return Ok(start);
+    }
+    if let Some(base) = base_ref
+        && let Some(start) = merge_base(given, worktree, base, "HEAD").await?
+    {
+        return Ok(start);
+    }
+    commit_of(given, worktree, "HEAD")
+        .await?
+        .ok_or_else(|| git_error("HEAD has no commit yet, so there's nothing to compare it with"))
 }
 
-/// The commit a diff is taken from, by full object ID, so a client can read a file as it was there: the merge base with
-/// `base_ref`, or HEAD's commit when there's no base ref or no merge base. `None` only when HEAD has no commit yet.
-pub(super) async fn diff_base(
-    given: &Environment,
-    worktree: &Path,
-    base_ref: Option<&str>,
-) -> Result<Option<CommitId>, ApiError> {
-    if let Some(base) = base_ref {
-        let merge_base = git(given, worktree, &["merge-base", base, "HEAD"]).await?;
-        if merge_base.status.success() {
-            return Ok(Some(CommitId::from(merge_base.stdout.trim())));
-        }
+/// A fetch may already include some or all of the submitted commits. Compare from their original fork while the
+/// checkout still contains them. A different branch or a rebase goes back to the workspace's usual base.
+async fn review_start(given: &Environment, worktree: &Path, review: &ReviewBase) -> Result<Option<CommitId>, ApiError> {
+    let (base, head) = (review.commits.base.as_str(), review.commits.head.as_str());
+    if !full_id(base) || !full_id(head) {
+        return Ok(None);
     }
-    commit_of(given, worktree, "HEAD").await
+    // GitHub can know commits this clone hasn't fetched yet. A workspace watch must never fetch them.
+    let given = super::bases::offline(given);
+    let contains = ["merge-base", "--is-ancestor", head, "HEAD"];
+    let (branch, contains, start) = tokio::join!(
+        super::branches::checked_out(&given, worktree),
+        git(&given, worktree, &contains),
+        merge_base(&given, worktree, base, head),
+    );
+    if branch.as_ref() == Some(&review.branch) && contains?.status.success() {
+        return start;
+    }
+    Ok(None)
+}
+
+async fn merge_base(given: &Environment, worktree: &Path, base: &str, tip: &str) -> Result<Option<CommitId>, ApiError> {
+    let output = git(given, worktree, &["merge-base", base, tip]).await?;
+    Ok(output.status.success().then(|| CommitId::from(output.stdout.trim())))
 }

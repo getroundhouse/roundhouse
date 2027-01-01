@@ -52,7 +52,7 @@ impl Announcer {
         hub.chat_changed(&self.chat, &committed.facts);
         if committed.turn_ended {
             hub.read_pull_request_after_turn(&self.chat.workspace_id);
-            hub.read_lines_after_turn(&self.chat.workspace_id);
+            hub.refresh_lines(&self.chat.workspace_id);
         }
         if committed.forget_cache {
             self.cache(hub).forgotten();

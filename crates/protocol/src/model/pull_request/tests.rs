@@ -286,6 +286,7 @@ fn any_pull_request() -> impl Strategy<Value = OwnPullRequest> {
 fn which_pull_request_the_hub_found_reads_back_as_it_was() {
     use crate::model::{GithubRepositoryName, IssueNumber, PullRequestLink};
     let link = PullRequestLink {
+        review: None,
         repository: GithubRepositoryName::named("o/r"),
         number: IssueNumber::try_from(7).unwrap(),
         url: "https://github.com/o/r/pull/7".into(),

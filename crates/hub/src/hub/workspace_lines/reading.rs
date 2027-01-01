@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::model::WorkspaceId;
-use protocol::worker::SummarizeChanges;
 use tracing::{debug, warn};
 
 use crate::hub::Hub;
@@ -15,8 +14,8 @@ use crate::worker_link::WorkerLink;
 const READ: Limits = Limits { work: Duration::from_secs(30), after: Duration::from_secs(10) };
 
 impl Hub {
-    /// Reads the workspace's lines after a turn, only from a worker it has, since a read nobody waits on starts none.
-    pub(crate) fn read_lines_after_turn(self: &Arc<Self>, id: &WorkspaceId) {
+    /// Reads the workspace's lines only from a worker it has, since a read nobody waits on starts none.
+    pub(crate) fn refresh_lines(self: &Arc<Self>, id: &WorkspaceId) {
         if let Some(link) = self.running_worker(id) {
             self.read_lines(id, &link);
         }
@@ -47,7 +46,7 @@ impl Hub {
         step("reading the workspace's record");
         let Ok(ready) = self.ready_workspace(id).await else { return };
         let read_at_ms = self.now_ms();
-        let asked = SummarizeChanges { path: ready.path().to_owned(), base_ref: ready.workspace().base_ref.clone() };
+        let asked = ready.changes();
         step(format!("asking {link} to sum up its changes"));
         let summary = match link.call(asked).await {
             Ok(summary) => summary,

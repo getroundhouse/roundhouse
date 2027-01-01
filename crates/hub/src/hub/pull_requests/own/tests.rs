@@ -106,6 +106,7 @@ fn a_repository_or_a_remote_elsewhere_than_github_has_none_to_read() {
 #[test]
 fn only_what_was_found_on_a_branch_can_be_another_branchs() {
     let link = PullRequestLink {
+        review: None,
         repository: name("o/r"),
         number: IssueNumber::try_from(7).unwrap(),
         url: "https://github.com/o/r/pull/7".into(),

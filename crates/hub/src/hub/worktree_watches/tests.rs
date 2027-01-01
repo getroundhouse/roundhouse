@@ -43,7 +43,13 @@ async fn the_changes_are_watched_only_while_followed_and_nothing_is_once_there_s
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_with_worktree(dir.path());
     let branches = Watched::Branches { path: "/w".into() };
-    let changed = |base: &str| Watched::Changes { path: "/w".into(), base_ref: Some(base.into()) };
+    let changed = |base: &str| {
+        Watched::Changes(protocol::worker::SummarizeChanges {
+            path: "/w".into(),
+            base_ref: Some(base.into()),
+            review: None,
+        })
+    };
 
     let unfollowed = hub.watches_wanted(&w()).await.unwrap();
     let _following = hub.follow([Followed::Workspace(w())]);

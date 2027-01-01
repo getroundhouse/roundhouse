@@ -17,7 +17,7 @@ const DIFF: &[&str] = &["--literal-pathspecs", "diff", "--no-ext-diff", "--no-te
 
 pub(crate) async fn diff_file(given: &Environment, asked: &DiffFile) -> Result<FileDiff, ApiError> {
     let worktree = Path::new(&asked.path);
-    let base = compared_base(given, worktree, asked.base_ref.as_deref()).await?;
+    let base = compared_base(given, worktree, asked.base_ref.as_deref(), asked.review.as_ref()).await?;
     let request = ComparedFile {
         base,
         tip: None,

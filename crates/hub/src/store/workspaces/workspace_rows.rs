@@ -1,9 +1,8 @@
 use protocol::model::{
-    BranchName, ClientRequestId, GithubRepositoryName, IssueNumber, PORTS_PER_WORKSPACE, ProjectId, PullRequestLinked,
-    SetupStatus, Title, Workspace, WorkspaceId, WorkspaceStatus,
+    BranchName, ClientRequestId, PORTS_PER_WORKSPACE, ProjectId, PullRequestLinked, SetupStatus, Title, Workspace,
+    WorkspaceId, WorkspaceStatus,
 };
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
-use serde::Serialize;
 
 use super::super::follows::Judged;
 use super::super::instances::{InstanceStage, record_instance};
@@ -107,23 +106,7 @@ pub(in super::super) fn workspace_from_row(row: &Row) -> rusqlite::Result<Worksp
 /// `None` until it has looked. Without how many files were uncommitted, which the hub keeps in the observation
 /// `WorkspacePullRequest`.
 fn linked_text(linked: Option<&PullRequestLinked>) -> Result<Option<String>, StoreError> {
-    let stored = |linked: &PullRequestLinked| {
-        let link = linked.link.as_ref().map(|link| StoredLink {
-            repository: &link.repository,
-            number: link.number,
-            url: &link.url,
-        });
-        serde_json::to_string(&link)
-    };
-    Ok(linked.map(stored).transpose()?)
-}
-
-/// Reads back as [`PullRequestLink`](protocol::model::PullRequestLink).
-#[derive(Serialize)]
-struct StoredLink<'a> {
-    repository: &'a GithubRepositoryName,
-    number: IssueNumber,
-    url: &'a str,
+    Ok(linked.map(serde_json::to_string).transpose()?)
 }
 
 fn with_workspace_values<R>(

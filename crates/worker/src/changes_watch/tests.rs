@@ -251,7 +251,7 @@ impl Drop for Watched {
 impl Watched {
     fn start(worktree: &Path) -> Self {
         let (latest, following) = latest();
-        let asked = SummarizeChanges { path: worktree.to_str().unwrap().into(), base_ref: None };
+        let asked = SummarizeChanges { path: worktree.to_str().unwrap().into(), base_ref: None, review: None };
         let passes = Arc::new(AtomicUsize::new(0));
         let count = passes.clone();
         let watching = watch_with(

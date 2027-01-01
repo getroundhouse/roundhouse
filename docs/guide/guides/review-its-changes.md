@@ -2,6 +2,8 @@
 
 The Changes tab lists everything a workspace changes. Read the diff, comment on the lines you'd change, and send the comments back to the agent.
 
+When your pull request merges into the workspace's base branch, **Changes** keeps showing the work you merged. Edit another file on the same branch and it joins the list. If you started the workspace from `main` and your stack merges into `main`, the list includes the lower pull requests as they merge too.
+
 ## On an iPhone or iPad
 
 Tap **Changes** above the composer to see what the whole workspace changed against its base. That includes work you haven't committed and work from other chats. The row appears when there are changes.

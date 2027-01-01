@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{Workspace, WorkspaceId, WorkspaceStatus};
+use protocol::worker::{ReviewBase, SummarizeChanges};
 
 use super::Hub;
 use crate::error::internal;
@@ -36,6 +37,14 @@ impl ReadyWorkspace {
         &self.path
     }
 
+    pub(crate) fn changes(&self) -> SummarizeChanges {
+        SummarizeChanges {
+            path: self.path.clone(),
+            base_ref: self.workspace.base_ref.clone(),
+            review: ReviewBase::of(&self.workspace),
+        }
+    }
+
     pub(crate) fn into_parts(self) -> (Workspace, String) {
         (self.workspace, self.path)
     }
@@ -57,6 +66,10 @@ impl ReadyWorktree {
 
     pub(crate) fn path(&self) -> &str {
         self.ready.path()
+    }
+
+    pub(crate) fn changes(&self) -> SummarizeChanges {
+        self.ready.changes()
     }
 
     pub(crate) fn link(&self) -> &Arc<WorkerLink> {

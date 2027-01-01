@@ -49,7 +49,7 @@ impl Hub {
             _ => return Ok(self.cached_diff(&ask, base)),
         };
         let observed = self.now_ms();
-        let request = SummarizeChanges { path: ready.path().to_owned(), base_ref: w.base_ref };
+        let request = ready.changes();
         let Ok(result) = timeout_at(until, ready.link().call(request)).await else {
             return Ok(self.cached_diff(&ask, base));
         };
@@ -183,8 +183,8 @@ fn answer(
 }
 
 async fn more(ready: &ReadyWorktree, after: ChangedFileAt, occurrence: usize) -> Result<ChangedFilesPage, ApiError> {
-    let (path, base_ref) = (ready.path().to_owned(), ready.workspace().base_ref.clone());
-    ready.link().call(ListChangedFiles { path, base_ref, after, occurrence }).await
+    let SummarizeChanges { path, base_ref, review } = ready.changes();
+    ready.link().call(ListChangedFiles { path, base_ref, after, occurrence, review }).await
 }
 
 fn entry(file: ChangedFile, selected: Option<usize>, omitted: PatchRead) -> FileRead {

@@ -23,7 +23,7 @@ fn untracked(path: &str) -> ChangedFileAt {
 
 async fn page(summaries: &ChangeSummaries, worktree: &Path, after: &ChangedFileAt) -> ChangedFilesPage {
     let path = worktree.to_str().unwrap().to_owned();
-    let asked = ListChangedFiles { path, base_ref: None, after: after.clone(), occurrence: 1 };
+    let asked = ListChangedFiles { path, base_ref: None, review: None, after: after.clone(), occurrence: 1 };
     summaries.page(&given(), &asked).await.unwrap()
 }
 
@@ -46,7 +46,7 @@ async fn changed_files_past_a_summary_are_read_a_page_at_a_time_to_the_last() {
     let repo = changing_five(dir.path());
     let summaries = ChangeSummaries::listing_at_most(BOUND);
 
-    let summary = summaries.summarize(&given(), &repo, None).await.unwrap();
+    let summary = summaries.summarize(&given(), &repo, None, None).await.unwrap();
     let first = page(&summaries, &repo, &summary.files[BOUND - 1].at()).await;
     let last = page(&summaries, &repo, &first.files[BOUND - 1].at()).await;
 
@@ -75,6 +75,6 @@ async fn changed_files_added_or_removed_between_two_pages_shift_nothing_after_wh
 
     assert_eq!(after, untracked("u2.txt"));
     assert_eq!((at(&next.files), next.left_out), (vec![untracked("u3.txt"), untracked("u4.txt")], 0));
-    let summary = summaries.summarize(&given(), &repo, None).await.unwrap();
+    let summary = summaries.summarize(&given(), &repo, None, None).await.unwrap();
     assert_eq!(at(&summary.files), [tracked("b.txt"), untracked("t0.txt")], "a new summary has what moved behind");
 }

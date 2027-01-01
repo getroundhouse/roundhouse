@@ -8,8 +8,8 @@ use crate::model::CommitId;
 #[rrpc::message]
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ChangeSummary {
-    /// The merge base with the workspace's base ref, or HEAD's commit when there's no base ref or no merge base. A
-    /// file's lines change when this does, though its version doesn't.
+    /// The starting commit of this comparison. The workspace uses the recorded review's merge base when it can,
+    /// otherwise the merge base with its base ref or HEAD. A file's lines can change with this alone.
     #[n(1)]
     pub base_commit: CommitId,
     /// Including the files `files` leaves out.

@@ -1,7 +1,7 @@
 use protocol::client::ApiError;
 use protocol::model::{ChangeStatus, CommitId, FileDiffBody};
-use protocol::worker::DiffFile;
 use protocol::worker::reads::{DiffPage, FileRead, PatchRead, TARGET_ANSWER_BYTES};
+use protocol::worker::{DiffFile, SummarizeChanges};
 use tokio::time::{Instant, timeout_at};
 
 use crate::hub::ready::ReadyWorktree;
@@ -53,9 +53,11 @@ pub(super) async fn load(ready: &ReadyWorktree, page: &mut DiffPage, until: Inst
 
 /// Count omitted lines only for a requested patch. A different base invalidates the whole page.
 async fn patch(ready: &ReadyWorktree, base: &CommitId, entry: &FileRead) -> Result<Option<PatchRead>, ApiError> {
+    let SummarizeChanges { path, base_ref, review } = ready.changes();
     let mut ask = DiffFile {
-        path: ready.path().to_owned(),
-        base_ref: ready.workspace().base_ref.clone(),
+        path,
+        base_ref,
+        review,
         file: entry.file.path.clone(),
         untracked: entry.file.status == ChangeStatus::Untracked,
         from: entry.file.from.clone(),

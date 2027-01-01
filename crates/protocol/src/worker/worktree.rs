@@ -12,6 +12,25 @@ pub struct GitStatus {
     pub archive_checkout: Option<String>,
 }
 
+/// Git checks both the checkout and ancestry. Either can change before a watch receives its next request.
+#[rrpc::message]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ReviewBase {
+    #[n(1)]
+    pub branch: model::BranchName,
+    #[n(2)]
+    pub commits: model::ReviewCommits,
+}
+
+impl ReviewBase {
+    pub fn of(workspace: &model::Workspace) -> Option<Self> {
+        Some(Self {
+            commits: workspace.pull_request_linked()?.review.clone()?,
+            branch: workspace.pull_request_branch.clone()?,
+        })
+    }
+}
+
 /// Taken against the same base as [`SummarizeChanges`].
 #[rrpc::message]
 #[derive(Clone, Debug, PartialEq)]
@@ -28,16 +47,20 @@ pub struct DiffFile {
     pub from: Option<String>,
     #[n(6)]
     pub first_line: u32,
+    #[n(7)]
+    pub review: Option<ReviewBase>,
 }
 
 /// Summarizes a worktree's changes, with no patch.
 #[rrpc::message]
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SummarizeChanges {
     #[n(1)]
     pub path: String,
     #[n(2)]
     pub base_ref: Option<String>,
+    #[n(3)]
+    pub review: Option<ReviewBase>,
 }
 
 #[rrpc::message]
@@ -53,6 +76,8 @@ pub struct ListChangedFiles {
     /// their bad bytes are replaced.
     #[n(4)]
     pub occurrence: usize,
+    #[n(5)]
+    pub review: Option<ReviewBase>,
 }
 
 #[rrpc::message]

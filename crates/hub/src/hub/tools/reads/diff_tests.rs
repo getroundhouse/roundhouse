@@ -1,6 +1,9 @@
-use protocol::model::{ChangeStatus, ChangeSummary, ChangedFile, ChangedFilesPage, FileDiff, FileDiffBody};
+use protocol::model::{
+    ChangeStatus, ChangeSummary, ChangedFile, ChangedFilesPage, FileDiff, FileDiffBody, GithubRepositoryName,
+    IssueNumber, PullRequestLink, PullRequestLinked, ReviewCommits,
+};
 use protocol::worker::reads::{DiffPosition, FilePosition, PatchRead, ReadWorkspaceDiff, WorkspaceDiffRead};
-use protocol::worker::{DiffFile, ListChangedFiles, SummarizeChanges};
+use protocol::worker::{DiffFile, ListChangedFiles, ReviewBase, SummarizeChanges};
 use test_worker::WorkerAnswer;
 
 use crate::hub::observations::WorkspaceChanges;
@@ -29,6 +32,18 @@ fn summary() -> ChangeSummary {
 async fn a_selected_path_past_the_summary_is_looked_up_before_reporting_unchanged() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let review = ReviewBase {
+        branch: "feature".into(),
+        commits: ReviewCommits { base: "destination".into(), head: "submitted".into() },
+    };
+    let link = PullRequestLink {
+        repository: GithubRepositoryName::named("example/project"),
+        number: IssueNumber::try_from(7).unwrap(),
+        url: "https://github.com/example/project/pull/7".into(),
+        review: Some(review.commits.clone()),
+    };
+    let linked = PullRequestLinked { link: Some(link) };
+    hub.store.set_workspace_pull_request(&"w".into(), Some(&linked), Some(&review.branch)).unwrap();
     asked.on(|_: &SummarizeChanges| Some(Ok(summary())));
     asked.on(|_: &ListChangedFiles| {
         let renamed = ChangedFile { status: ChangeStatus::Renamed, from: Some("old".into()), ..file("b") };
@@ -47,6 +62,9 @@ async fn a_selected_path_past_the_summary_is_looked_up_before_reporting_unchange
     assert_eq!(page.files[0].patch, PatchRead::Unchanged);
     assert_eq!(page.files[1].file.path, "b");
     assert_eq!(page.files[1].patch, PatchRead::Binary);
+    assert!(asked.requests::<SummarizeChanges>().iter().any(|ask| ask.review.as_ref() == Some(&review)));
+    assert_eq!(asked.requests::<ListChangedFiles>()[0].review.as_ref(), Some(&review));
+    assert_eq!(asked.requests::<DiffFile>()[0].review.as_ref(), Some(&review));
     let listed: Vec<_> = asked.requests::<ListChangedFiles>().into_iter().map(|list| list.after.path).collect();
     assert_eq!(listed, ["a"]);
     let diffed: Vec<_> = asked.requests::<DiffFile>().into_iter().map(|diff| (diff.file, diff.from)).collect();
