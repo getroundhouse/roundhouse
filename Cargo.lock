@@ -16148,7 +16148,7 @@ dependencies = [
 name = "test-hub"
 version = "0.1.0"
 dependencies = [
- "agents",
+ "agent-interface",
  "async-trait",
  "client-core",
  "flume",

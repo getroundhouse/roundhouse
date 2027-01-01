@@ -7,7 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-agents.workspace = true
+agent-interface.workspace = true
 async-trait.workspace = true
 client-core = { workspace = true, features = ["testing"] }
 flume.workspace = true

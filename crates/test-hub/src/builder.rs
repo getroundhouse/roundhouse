@@ -328,9 +328,9 @@ fn offer_for(description: AgentDescription) -> AgentOffer {
         // `AgentOffer::discoverable` through `TestHubBuilder::agent_offers`.
         ModelSource::Static(protocol::fixtures::claude_models())
     } else {
-        match agents::model_source(description.kind) {
-            Some(agents::ModelSource::Static(catalog)) => ModelSource::Static(catalog),
-            Some(agents::ModelSource::Discoverable { direct }) => ModelSource::Discoverable { direct },
+        match agent_interface::model_source(description.kind) {
+            Some(agent_interface::ModelSource::Static(catalog)) => ModelSource::Static(catalog),
+            Some(agent_interface::ModelSource::Discoverable { direct }) => ModelSource::Discoverable { direct },
             None => ModelSource::Static(protocol::capability::settings::ModelCatalog::default()),
         }
     };
