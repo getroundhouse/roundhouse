@@ -46,20 +46,28 @@ const WINDOWS_FILTER: &str = "not (package(agents-managed) | package(daemon))
 impl Selection {
     pub(crate) fn nextest_args(&self, packages: &[Package]) -> Result<Vec<String>> {
         let mut args = vec!["--locked".into(), "--profile".into(), self.suite.profile().into()];
-        if self.suite == Suite::Windows {
-            for package in WINDOWS_WHOLE.iter().copied().chain(["agents-managed", "daemon"]) {
-                args.extend(["-p".into(), package.into()]);
-            }
-        } else {
-            args.push("--workspace".into());
-        }
         let mut filter = match self.suite {
-            Suite::Linux => "all()".into(),
-            Suite::Macos => macos::filterset(packages)?,
-            Suite::Windows => WINDOWS_FILTER.into(),
-            Suite::MacosApps => {
-                args.extend(["--run-ignored".into(), "only".into()]);
-                "binary_id(=daemon::e2e) & test(/^computer::/)".into()
+            Suite::Linux => {
+                args.push("--workspace".into());
+                "all()".into()
+            }
+            Suite::Macos | Suite::MacosApps => {
+                let tests = macos::Tests::from_workspace(packages)?;
+                for package in tests.packages() {
+                    args.extend(["-p".into(), package.into()]);
+                }
+                if self.suite == Suite::MacosApps {
+                    args.extend(["--run-ignored".into(), "only".into()]);
+                    "binary_id(=daemon::e2e) & test(/^computer::/)".into()
+                } else {
+                    tests.filterset()
+                }
+            }
+            Suite::Windows => {
+                for package in WINDOWS_WHOLE.iter().copied().chain(["agents-managed", "daemon"]) {
+                    args.extend(["-p".into(), package.into()]);
+                }
+                WINDOWS_FILTER.into()
             }
         };
         if !self.filter.is_empty() {

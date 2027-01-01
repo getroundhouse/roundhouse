@@ -149,7 +149,7 @@ mod tests {
             assert!(args(&stress.nextest).windows(2).any(|pair| pair == ["--stress-count", "20"]));
             assert!(build.report.is_none() && list.report.is_none());
             assert!(matches!(stress.report, Some(Report::Stress(_))));
-            assert!(stress.doctests.is_none());
+            assert!(build.doctests.is_none() && stress.doctests.is_none());
         }
     }
 
@@ -179,9 +179,18 @@ mod tests {
     }
 
     #[test]
-    fn only_the_separate_mac_app_run_selects_ignored_tests() {
+    fn mac_runs_build_the_same_packages_but_only_the_app_run_selects_ignored_tests() {
+        fn packages(plan: &Plan) -> Vec<&str> {
+            args(&plan.nextest).windows(2).filter(|pair| pair[0] == "-p").map(|pair| pair[1]).collect()
+        }
+
         let mac = plan(&["run", "macos"]);
         let apps = plan(&["run", "macos-apps"]);
+        for plan in [&mac, &apps] {
+            assert!(!args(&plan.nextest).contains(&"--workspace"));
+            assert!(packages(plan).contains(&"desktop"));
+        }
+        assert_eq!(packages(&mac), packages(&apps));
         assert!(matches!(mac.report, Some(Report::Check)));
         assert!(!args(&mac.nextest).contains(&"--run-ignored"));
         assert!(args(&mac.nextest).iter().any(|arg| arg.contains("not test(/^gallery::/)")));
