@@ -147,7 +147,7 @@ fn pick(ui: &mut Ui<'_>, picked: &Picked, agent: AgentKind) {
 }
 
 fn codex_hub() -> TestHub {
-    TestHub::builder().agent_offers(crate::support::agent_offers()).build()
+    TestHub::builder().adapters(agents::offers()).build()
 }
 
 fn codex_models() -> ModelCatalog {

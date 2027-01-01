@@ -91,7 +91,7 @@ pub fn antigravity_models() -> protocol::capability::settings::ModelCatalog {
 
 #[expect(clippy::unwrap_used, reason = "a broken fixture must stop the capture")]
 fn titled_with_agents() -> TestHub {
-    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let hub = TestHub::builder().adapters_with_static_claude(agents::offers()).build();
     let focus = sidebar(&hub);
     converse(&hub, &focus);
     let titles = [

@@ -129,7 +129,7 @@ fn context_limits() -> Vec<Limit> {
 }
 
 pub(in crate::gallery) fn plan_login() -> TestHub {
-    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let hub = TestHub::builder().adapters_with_static_claude(agents::offers()).build();
     super::scenarios::conversation_on(&hub);
     hold(&hub, vec![work()]);
     hub.accounts().set_default(&claude_default(&work().account.id));

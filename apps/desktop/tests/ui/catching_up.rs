@@ -184,7 +184,7 @@ fn a_dialog_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has
 /// After reconnecting, the shared catalog subscription automatically picks up updated models without manual retry.
 #[gpui_kit::test]
 fn the_catalog_watch_resubscribes_after_a_new_connection(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
+    let hub = TestHub::builder().adapters(agents::offers()).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, Turn::Idle, Vec::new());

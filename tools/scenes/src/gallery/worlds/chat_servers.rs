@@ -100,7 +100,7 @@ fn working(hub: &TestHub, chat: &ChatId) {
 }
 
 fn codex_hub() -> TestHub {
-    TestHub::builder().agents(agents::descriptions()).build()
+    TestHub::builder().adapters_with_static_claude(agents::offers()).build()
 }
 
 #[expect(clippy::unwrap_used, reason = "the scene depends on this test data")]

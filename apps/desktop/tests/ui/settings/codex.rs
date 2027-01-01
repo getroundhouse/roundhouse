@@ -17,7 +17,7 @@ const GO: &str = "continue-chatgpt";
 const OPEN: &str = "https://auth.openai.com/api/accounts/authorize";
 
 fn hub() -> TestHub {
-    TestHub::builder().agents(agents::descriptions()).build()
+    TestHub::builder().adapters_with_static_claude(agents::offers()).build()
 }
 
 fn choose(ui: &mut Ui<'_>) {

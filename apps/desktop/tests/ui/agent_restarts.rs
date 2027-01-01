@@ -12,7 +12,7 @@ use crate::tool_servers::{named, open_card, plug_says, said};
 const RESTART: &str = "ChatControls.restart";
 
 fn running(agent: AgentKind, status: Turn) -> (TestHub, ChatId) {
-    let hub = TestHub::builder().agents(agents::descriptions()).build();
+    let hub = TestHub::builder().adapters_with_static_claude(agents::offers()).build();
     let project = hub.project("signals");
     let workspace = hub.workspace(&project, "ledger");
     let chat = hub.chat(&workspace, status, Vec::new());

@@ -36,7 +36,7 @@ fn a_github_account_whose_username_isnt_known_is_drawn_by_its_number(cx: &mut Te
 
 #[gpui_kit::test]
 fn the_model_picker_waits_while_discovery_is_running(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
+    let hub = TestHub::builder().adapters(agents::offers()).build();
     let client = hub.connect("test").unwrap();
     let login =
         client.account_connect(AgentKind::Claude, "Work", protocol::model::LoginToken::new("tok"), None).unwrap();

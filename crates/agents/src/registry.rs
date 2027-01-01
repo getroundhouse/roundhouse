@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use agent_interface::ModelSource;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, ModelCatalog, Settings, Speed};
 use protocol::model::{AgentAccount, AgentDescription, AgentKind, ModelName, ModelService};
@@ -23,20 +24,19 @@ pub enum AgentPreflight {
     NotLoggedIn,
 }
 
-/// How the hub obtains the model catalog for an agent kind (adapter-internal, never on the wire).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ModelSource {
-    /// Fixed list shipped with this build.
-    Static(ModelCatalog),
-    /// Discovered via a direct API (when the login uses it) or an ephemeral preflight worker.
-    Discoverable { direct: Option<ModelService> },
-}
-
 pub fn descriptions() -> Vec<AgentDescription> {
     vec![claude::description(), codex::description(), antigravity::description()]
 }
 
-pub fn model_source(kind: AgentKind) -> Option<ModelSource> {
+/// Pairs each client-facing description with the model source the hub uses for it.
+pub fn offers() -> impl Iterator<Item = (AgentDescription, ModelSource)> {
+    descriptions().into_iter().filter_map(|description| {
+        let source = model_source(description.kind)?;
+        Some((description, source))
+    })
+}
+
+fn model_source(kind: AgentKind) -> Option<ModelSource> {
     match kind {
         AgentKind::Codex => Some(ModelSource::Discoverable { direct: Some(ModelService::OpenAi) }),
         AgentKind::Claude | AgentKind::Antigravity => Some(ModelSource::Discoverable { direct: None }),

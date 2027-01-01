@@ -129,7 +129,7 @@ fn files_given_back_to_the_dialog_fit_as_many_as_a_prompt_carries_and_it_says_wh
 /// Made from another workspace, so the new one's pane is made after the prompt comes back.
 #[gpui_kit::test]
 fn a_failed_first_prompt_stays_in_its_chat_when_another_workspace_is_chosen(cx: &mut TestAppContext) {
-    let hub = TestHub::builder().agent_offers(crate::support::agent_offers()).build();
+    let hub = TestHub::builder().adapters(agents::offers()).build();
     let mut models = protocol::fixtures::claude_models();
     hub.offer_models(AgentKind::Claude, &models);
     let project = hub.project("signals");

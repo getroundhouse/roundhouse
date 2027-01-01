@@ -41,13 +41,13 @@ mod unattended;
 
 pub use agent_interface::{
     Activity, AgentError, AgentOutput, AgentProcess, CallFailed, CliProcess, ExecutionReport, Handoff, HandoffOutcome,
-    HubToolServer, NoAccount, NoTitle, NotHandedOff, REPLY_WAIT,
+    HubToolServer, ModelSource, NoAccount, NoTitle, NotHandedOff, REPLY_WAIT,
 };
 pub use context_dir::ContextFolder;
 pub use options::{AgentOptions, BinaryLookup, DrainGrace, Instructions, RenewLogin};
 pub use protocol::paths::{ENV_ANTIGRAVITY_BIN, ENV_CLAUDE_BIN, ENV_CODEX_BIN};
 pub use registry::{
-    AgentPreflight, ModelSource, account, descriptions, model_source, package_manifest, preflight, preflight_until,
-    selection, spawn, static_models, supports_model_discovery,
+    AgentPreflight, account, descriptions, offers, package_manifest, preflight, preflight_until, selection, spawn,
+    static_models, supports_model_discovery,
 };
 pub use tool_servers::{ComputerServer, ToolServers};
