@@ -137,9 +137,10 @@ mod tokens;
 pub use ids::{
     AccountId, AccountSignInId, AgentConversationId, ApprovalId, AskKey, AttachmentId, BranchName, ChatId,
     ChildWorktreeId, ClientMessageId, ClientRequestId, CommandId, CommentId, CommitId, DeviceId, FollowId,
-    GithubAccountId, GithubAppSlug, GithubRepositoryId, GithubSignInId, GithubUserCode, GithubUsername, HubId, HubKey,
-    InstanceId, MessageId, ProjectId, ProposalId, ProviderName, RemoteName, RepositoryId, RpcId, SectionId, SubagentId,
-    TaskId, TerminalId, ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WorkerTarget, WorkspaceId,
+    GithubAccountId, GithubAppSlug, GithubRepositoryId, GithubSignInId, GithubStackId, GithubUserCode, GithubUsername,
+    HubId, HubKey, InstanceId, MessageId, ProjectId, ProposalId, ProviderName, RemoteName, RepositoryId, RpcId,
+    SectionId, SubagentId, TaskId, TerminalId, ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WorkerTarget,
+    WorkspaceId,
 };
 mod machines;
 pub use machines::{ImageBuild, ImageState, MachineSettings, WorkspaceScripts};

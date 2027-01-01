@@ -27,7 +27,7 @@ Two tabs switch what it lists:
 ## Comparing changes
 
 - **The base** is the starting point for the diff. Git compares from the common ancestor of that base and the tip. To [choose a different base](../guides/review-its-changes.md#choose-what-to-compare), open the menu above the files. Search by branch or tag name, or enter a commit ID or its unique prefix.
-- **A pull request number** in a stack selects its committed tip. Its diff is read-only. Click **Checkout** to include local edits again and comment on the workspace's changes.
+- **A pull request number** in a stack compares its committed tip with its own base. You can select open, merged and closed pull requests. Its diff is read-only. Click **Checkout** to include local edits again and comment on the workspace's changes.
 - **Shift-click or drag** between two numbers to compare them. The lower one is the base. With the stack focused, use the arrow keys to move the tip, `Shift` and an arrow to move the base, or `Home` to return to the workspace.
 - **Update** is available in a project linked to your own checkout when its local default branch is behind its remote. It fast-forwards that branch to the remote commit Git last fetched. If Update is disabled, update the branch yourself or pick the remote as the base. A managed clone offers workspace branches and remote branches.
 

@@ -1,5 +1,7 @@
 //! Reads many asks at once in rounds, each asking for what every ask needs next in as few queries as GitHub allows.
 
+use std::collections::BTreeSet;
+
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::GithubToken;
 use serde_json::Value;
@@ -9,10 +11,11 @@ use super::graphql::NoAnswer;
 use super::query::{self, Asked, Part};
 use super::reading::Reading;
 use super::said::{RateLimit, failed, failed_about, incomplete, usage};
+use super::stacks::Stacks;
 use crate::Github;
 
-/// Each part asks for up to a hundred checks and a hundred of its stack, and GitHub counts a query's points and time by
-/// how much it could bring, so fifty keep a query to a few points and well inside GitHub's ten seconds.
+/// Each part can ask for up to a hundred checks or stack entries. GitHub counts a query's points and time by how
+/// much it could bring, so fifty keep a query to a few points and well inside GitHub's ten seconds.
 pub(super) const PARTS_A_QUERY: usize = 50;
 
 /// All told. Most asks are read in two queries a second or so apart, so one that moves twice in a row is moving all the
@@ -65,25 +68,27 @@ impl Github {
         let (mut summaries, mut rules, mut facets) = (Vec::new(), Vec::new(), Vec::new());
         let mut reading: Vec<(usize, Reading)> = asks.iter().cloned().map(Reading::new).enumerate().collect();
         for attempt in 1..=ATTEMPTS {
-            self.read_rounds(token, &mut reading, &mut spent).await;
+            let mut stacks = Stacks::default();
+            self.read_rounds(token, &mut reading, &mut spent, &mut stacks).await;
+            let memberships = stacks.memberships();
             for (index, mut read) in std::mem::take(&mut reading) {
                 let read_summaries = read.take_summaries();
                 let read_rules = read.read_rules();
-                match read.finish() {
+                match read.finish(&memberships) {
                     Err(unread) if unread.error.code == ErrorCode::Conflict && attempt < ATTEMPTS => {
                         reading.push((index, Reading::new(asks[index].clone())));
                     }
                     answer => {
                         let repository = &asks[index].repository;
-                        let answer = answer.map(|(snapshot, read)| {
-                            let read_at_ms = snapshot.observed_at_ms;
+                        let answer = answer.map(|(pulls, read)| {
+                            let read_at_ms = pulls.snapshot.observed_at_ms;
                             facets.extend(read.into_iter().map(|(number, read)| FacetsRead {
                                 repository: repository.clone(),
                                 number,
                                 facets: read,
                                 read_at_ms,
                             }));
-                            snapshot
+                            pulls
                         });
                         summaries.extend(read_summaries.into_iter().map(|(number, summary)| SummaryRead {
                             repository: repository.clone(),
@@ -108,17 +113,21 @@ impl Github {
         PullRequestsRead { answers, summaries, rules, facets, rate_limit: spent.rate_limit, refused: spent.refused }
     }
 
-    async fn read_rounds(&self, token: &GithubToken, reading: &mut [(usize, Reading)], spent: &mut Spent) {
+    async fn read_rounds(
+        &self,
+        token: &GithubToken,
+        reading: &mut [(usize, Reading)],
+        spent: &mut Spent,
+        stacks: &mut Stacks,
+    ) {
         for _ in 0..ROUNDS_AT_MOST {
-            let wanted: Vec<(usize, Vec<Part>)> =
-                reading.iter().enumerate().map(|(at, (_, read))| (at, read.parts())).collect();
-            let batches = batches(wanted.into_iter().filter(|(_, parts)| !parts.is_empty()).collect());
+            let batches = batches(wanted(reading, stacks));
             if batches.is_empty() {
                 return;
             }
             for batch in batches {
                 match self.spend(token, &written(reading, &batch), spent).await {
-                    Ok(answer) => take(&answer, &batch, reading),
+                    Ok(answer) => take(&answer, &batch, reading, stacks),
                     Err(error) => {
                         for (at, _) in &batch {
                             reading[*at].1.fail(error.clone(), None);
@@ -131,6 +140,22 @@ impl Github {
             read.fail(incomplete(), None);
         }
     }
+}
+
+/// All asks sharing a stack use the same pages, including the last check for changes.
+fn wanted(reading: &mut [(usize, Reading)], stacks: &Stacks) -> Vec<(usize, Vec<Part>)> {
+    let mut parts: Vec<_> = reading.iter_mut().map(|(_, read)| read.parts(stacks)).collect();
+    if parts.iter().all(Vec::is_empty) {
+        parts = reading.iter().map(|(_, read)| read.confirmations(stacks)).collect();
+    }
+    let mut requested = BTreeSet::new();
+    for ask in &mut parts {
+        ask.retain(|part| {
+            let Part::Stack { id, .. } = part else { return true };
+            requested.insert(id.clone())
+        });
+    }
+    parts.into_iter().enumerate().filter(|(_, parts)| !parts.is_empty()).collect()
 }
 
 fn written(reading: &[(usize, Reading)], batch: &[(usize, Vec<Part>)]) -> String {
@@ -166,7 +191,7 @@ pub(super) fn batches(wanted: Vec<(usize, Vec<Part>)>) -> Vec<Vec<(usize, Vec<Pa
 }
 
 /// An error whose path names no ask's part, such as one about the query itself, fails them all.
-fn take(answer: &Value, batch: &[(usize, Vec<Part>)], reading: &mut [(usize, Reading)]) {
+fn take(answer: &Value, batch: &[(usize, Vec<Part>)], reading: &mut [(usize, Reading)], stacks: &mut Stacks) {
     for error in answer["errors"].as_array().into_iter().flatten() {
         let path: Vec<&str> = error["path"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         let asked = path.first().and_then(|alias| alias.strip_prefix('r')).and_then(|at| at.parse::<usize>().ok());
@@ -184,7 +209,7 @@ fn take(answer: &Value, batch: &[(usize, Vec<Part>)], reading: &mut [(usize, Rea
         let read = &mut reading[*at].1;
         read.take_repository(repository);
         for part in parts {
-            read.take(part, &repository[part.alias()]);
+            read.take(part, &repository[part.alias()], stacks);
         }
     }
 }

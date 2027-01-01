@@ -139,6 +139,8 @@ ids!(
     /// The GraphQL `id`, such as `R_kgDOJbBqvw`, which GitHub keeps through a rename and a move to another owner.
     #[rrpc::message(transparent)]
     GithubRepositoryId,
+    /// The GraphQL node shared by every pull request in a stack.
+    GithubStackId,
     /// A UUID chosen by the client that opens the terminal, so opening it again can't open two. It names files, so the
     /// worker refuses one that can't name a file.
     #[rrpc::message(transparent)]

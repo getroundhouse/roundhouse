@@ -131,7 +131,12 @@ impl Workspaces {
     }
 
     pub(super) async fn told(&mut self, hub: &Hub, told: &Told) {
-        let of = |item: &Item| told.kept.contains(item) || told.forgotten.contains(item);
+        let of = |item: &Item| {
+            told.kept.contains(item)
+                || told.forgotten.contains(item)
+                || told.brief_changed.contains(item)
+                || told.stack_changed.contains(item)
+        };
         let told: Vec<_> = self.linked.iter().filter(|(_, item)| of(item)).map(|(id, _)| id.clone()).collect();
         for id in told {
             self.again(hub, &id).await;

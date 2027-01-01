@@ -7,9 +7,10 @@ use github::{PullRequestState, PullRequests, StandIn};
 use protocol::client::{ErrorCode, HubNotice, ObservationNotice};
 use protocol::model::{
     GithubRepositoryName, IssueNumber, Level, Observation, ObservationKey, Observed, OwnPullRequestDetail,
-    OwnPullRequestSaid, PrState, PullRequest, PullRequestLink, PullRequestLinked, Reference, ReferenceAsk,
-    RepositoryUnseen,
+    OwnPullRequestSaid, PrState, PullRequest, PullRequestLink, PullRequestLinked, PullRequestNumber, Reference,
+    ReferenceAsk, RepositoryUnseen,
 };
+use protocol::worker::ReadPullRequests;
 
 use crate::hub::tests::hub_on_github;
 use crate::hub::{Followed, Hub};
@@ -341,4 +342,57 @@ async fn a_pull_request_that_s_both_a_workspace_s_and_a_chip_s_is_read_once_and_
     };
     assert_eq!(chip_said, workspace_s.pull_request, "the chip says what the workspace's says");
     assert_eq!(references.queries(), 0, "read once, for the workspace, and not again for the chip");
+}
+
+#[tokio::test]
+async fn reading_a_lower_pull_request_updates_the_workspace_above_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let references = github::References::default();
+    let (hub, pulls, _github) = crate::hub::tests::hub_on_github_with(dir.path(), &references).await;
+    tokio::spawn(hub.clone().observe_github());
+    pulls.set(3, PullRequestState::Closed);
+    pulls.set(7, PullRequestState::Open);
+    pulls.stack(&[3, 7]);
+    let mut feed = hub.subscribe_feed();
+    let stack = |notice| {
+        let Observed::AsOf { value, .. } = detail(notice)? else { return None };
+        Some(value.pull_request?.stack.expect("the stack stays visible throughout"))
+    };
+    let three = PullRequestNumber::try_from(3).unwrap();
+    hub.workspace_pull_request("w".into()).await.unwrap();
+    let before = next(&mut feed, stack).await;
+    assert!(before.dependencies.is_empty());
+    assert_eq!(before.linear, Some(true));
+
+    let ask = ReadPullRequests { pull_requests: three.into() };
+    pulls.set(3, PullRequestState::Open);
+    hub.remote_for_agent(&"w".into(), ask.clone()).await.unwrap();
+
+    let reopened = next(&mut feed, stack).await;
+    assert_eq!(reopened.dependencies, [three]);
+    assert_eq!(reopened.linear, None, "the workspace's head hasn't been compared with the reopened dependency");
+
+    pulls.set(3, PullRequestState::Merged);
+    hub.remote_for_agent(&"w".into(), ask).await.unwrap();
+
+    let after = next(&mut feed, stack).await;
+    assert!(after.dependencies.is_empty());
+    assert_eq!(after.members.unwrap()[0].state, Some(PrState::Merged));
+
+    // A chip can learn about either PR without reading the stack.
+    for n in [3, 7] {
+        let mut pr = protocol::fixtures::pull_request(n);
+        if n == 7 {
+            pr.summary.said.state = PrState::Merged;
+        }
+        references.set(Reference::PullRequest(pr));
+        hub.github_cache.age(Duration::from_mins(5));
+        let ask = ReferenceAsk { repository: own(), number: IssueNumber::try_from(n).unwrap() };
+        hub.references_read(&"w".into(), vec![ask]).await.unwrap();
+        let changed = next(&mut feed, stack).await;
+        assert_eq!(changed.dependencies, [three]);
+        let members = changed.members.unwrap();
+        assert_eq!(members[0].state, Some(PrState::Open));
+        assert_eq!(members[1].state, Some(if n == 7 { PrState::Merged } else { PrState::Open }));
+    }
 }

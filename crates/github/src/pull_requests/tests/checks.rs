@@ -156,29 +156,6 @@ fn effective_requirements_union_rules_and_protections_and_missing_checks_wait() 
 }
 
 #[test]
-fn native_stacks_include_only_open_dependencies_below_the_target() {
-    let mut metadata = Metadata::read(
-        &json!({"number":7,"state":"OPEN","headRefOid":"h", "baseRefOid":"b", "stackEntry":{"position":3},
-        "stack":{"baseRefName":"main"}}),
-    )
-    .unwrap();
-    let mut entries = vec![
-        json!({"position":1,"pullRequest":{"number":2,"state":"MERGED"}}),
-        json!({"position":2,"pullRequest":reader::pull_request(3)}),
-        json!({"position":3,"pullRequest":reader::pull_request(7)}),
-        json!({"position":4,"pullRequest":{"number":8,"state":"CLOSED"}}),
-    ];
-    let open = metadata.include(entries.clone()).unwrap().unwrap();
-    assert_eq!(open.iter().map(|member| member.number.get()).collect::<Vec<_>>(), [3, 7]);
-
-    entries[1]["pullRequest"] = json!({"number":3,"state":"OPEN"});
-    assert_eq!(metadata.include(entries).unwrap(), None, "one entry lacks its display fields");
-    assert_eq!(metadata.dependencies, [PullRequestNumber::try_from(3).unwrap()]);
-    assert_eq!(metadata.destination, "main");
-    assert!(metadata.include(vec![json!({"position":2,"pullRequest":null})]).is_err());
-}
-
-#[test]
 fn incomplete_pagination_is_an_error_not_an_empty_connection() {
     assert!(next(&json!({"pageInfo":{}})).is_err());
     assert!(next(&json!({"pageInfo":{"hasNextPage":true,"endCursor":null}})).is_err());

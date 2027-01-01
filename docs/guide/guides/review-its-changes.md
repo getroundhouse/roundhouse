@@ -29,9 +29,9 @@ The button beside the line totals shows the files as a list of paths or in folde
 
 Click the base above the files to compare the workspace with another branch, tag or commit. Choose **Last commit** to see only uncommitted changes, including new files. Changing the comparison leaves your branch and files alone.
 
-If your pull request belongs to a stack, the numbers beside the files show the stack in order. Point to a number for its title.
+If your pull request belongs to a stack, the numbers beside the files show the stack in order, including merged and closed pull requests. You can review the stack even after every pull request has merged. Point to a number for its title.
 
-1. Click a number to see that pull request's committed changes against its parent.
+1. Click a number to see that pull request's committed changes against the base GitHub reports for it.
 2. To include more of the stack, click the base above the files and point to a lower pull request. The highlighted numbers show what you'll include. The stronger highlight marks the last pull request in the comparison.
 3. Click to apply the range or press `Esc` to cancel. The pull request you pick as the base is excluded.
 

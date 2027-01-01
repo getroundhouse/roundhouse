@@ -1,18 +1,15 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use github::Rules;
-use parking_lot::Mutex;
+use github::{Rules, RulesRead};
 use protocol::model::{BranchName, GithubRepositoryName};
-use tracing::warn;
 
 use super::file::Row;
 use super::kept::{KEPT_FOR, millis};
 use super::keys::{BranchOf, Facet, Subject};
 
-/// A read of them that fails fails the read of the pull requests into it, so nothing's kept of why.
 #[derive(Default)]
-pub(super) struct KeptRules(Mutex<HashMap<BranchOf, KeptRule>>);
+pub(super) struct KeptRules(HashMap<BranchOf, KeptRule>);
 
 struct KeptRule {
     rules: Rules,
@@ -20,76 +17,67 @@ struct KeptRule {
     asked_at_ms: i64,
 }
 
+impl KeptRule {
+    fn fresh(&mut self, fresh_for: Duration, now_ms: i64) -> Option<Rules> {
+        if now_ms - self.read_at_ms >= millis(fresh_for) {
+            return None;
+        }
+        self.asked_at_ms = now_ms;
+        Some(self.rules.clone())
+    }
+}
+
 impl KeptRules {
-    pub(super) fn load(&self, row: &Row) {
-        let (Subject::Branch(branch), Facet::Rules) = (&row.subject, row.facet) else { return };
+    pub(super) fn load(&mut self, branch: &BranchOf, row: &Row) {
         let Ok(rules) = serde_json::from_str(&row.said) else { return };
         let kept = KeptRule { rules, read_at_ms: row.read_at_ms, asked_at_ms: row.read_at_ms };
-        self.0.lock().insert(branch.clone(), kept);
+        self.0.insert(branch.clone(), kept);
     }
 
-    /// Counts as their being asked about.
+    pub(super) fn for_branch(&mut self, key: &BranchOf, fresh_for: Duration, now_ms: i64) -> Option<Rules> {
+        self.0.get_mut(key)?.fresh(fresh_for, now_ms)
+    }
+
+    /// Before querying GitHub we don't yet know the destination branches.
     pub(super) fn known(
-        &self,
+        &mut self,
         repository: &GithubRepositoryName,
         fresh_for: Duration,
         now_ms: i64,
     ) -> Vec<(BranchName, Rules)> {
-        let repository = BranchOf::new(repository, BranchName::from("")).repository().to_owned();
-        let mut kept = self.0.lock();
-        let fresh = kept
+        self.0
             .iter_mut()
-            .filter(|(branch, kept)| branch.repository() == repository && now_ms - kept.read_at_ms < millis(fresh_for));
-        fresh
-            .map(|(branch, kept)| {
-                kept.asked_at_ms = now_ms;
-                (branch.branch().clone(), kept.rules.clone())
-            })
+            .filter(|(branch, _)| branch.repository().eq_ignore_ascii_case(repository.as_str()))
+            .filter_map(|(branch, kept)| Some((branch.branch().clone(), kept.fresh(fresh_for, now_ms)?)))
             .collect()
     }
 
-    /// Keeps what `read` found, but for those a read begun since has kept.
-    pub(super) fn keep(&self, read: Vec<(BranchOf, Rules)>, read_at_ms: i64, now_ms: i64) -> Vec<Row> {
-        let mut kept = self.0.lock();
-        let mut rows = Vec::new();
-        for (branch, rules) in read {
-            if kept.get(&branch).is_some_and(|kept| kept.read_at_ms > read_at_ms) {
-                continue;
-            }
-            match serde_json::to_string(&rules) {
-                Ok(said) => {
-                    rows.push(Row { subject: Subject::Branch(branch.clone()), facet: Facet::Rules, said, read_at_ms });
-                }
-                Err(error) => {
-                    warn!(
-                        name: "github_cache.rules_unencoded",
-                        %error,
-                        "Couldn't write a branch's rules for the cache's file"
-                    );
-                }
-            }
-            kept.insert(branch, KeptRule { rules, read_at_ms, asked_at_ms: now_ms });
+    pub(super) fn keep(&mut self, read: RulesRead, read_at_ms: i64, now_ms: i64) -> Option<Row> {
+        let RulesRead { repository, branch, rules } = read;
+        let key = BranchOf::new(&repository, branch);
+        if self.0.get(&key).is_some_and(|kept| kept.read_at_ms > read_at_ms) {
+            return None;
         }
-        rows
+        let row = Row::new(Subject::Branch(key.clone()), Facet::Rules, &rules, read_at_ms);
+        self.0.insert(key, KeptRule { rules, read_at_ms, asked_at_ms: now_ms });
+        row
     }
 
-    pub(super) fn forget_unasked(&self, now_ms: i64) -> Vec<(Subject, Facet)> {
-        let mut forgotten = Vec::new();
-        self.0.lock().retain(|branch, kept| {
+    pub(super) fn forget_unasked(&mut self, now_ms: i64, forgotten: &mut Vec<(Subject, Facet)>) {
+        self.0.retain(|branch, kept| {
             let keep = now_ms - kept.asked_at_ms < millis(KEPT_FOR);
             if !keep {
                 forgotten.push((Subject::Branch(branch.clone()), Facet::Rules));
             }
             keep
         });
-        forgotten
     }
 
     #[cfg(test)]
-    pub(super) fn age(&self, by: Duration) {
-        for kept in self.0.lock().values_mut() {
-            kept.read_at_ms -= millis(by);
-            kept.asked_at_ms -= millis(by);
+    pub(super) fn age(&mut self, by_ms: i64) {
+        for kept in self.0.values_mut() {
+            kept.read_at_ms -= by_ms;
+            kept.asked_at_ms -= by_ms;
         }
     }
 }

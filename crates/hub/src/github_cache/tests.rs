@@ -32,11 +32,11 @@ fn issue(n: u64) -> Reference {
     })
 }
 
-fn project() -> GithubRepositoryName {
+pub(super) fn project() -> GithubRepositoryName {
     GithubRepositoryName::named("example/project")
 }
 
-fn pull_request(n: u64, read_at_ms: i64) -> PullRequest {
+pub(super) fn pull_request(n: u64, read_at_ms: i64) -> PullRequest {
     let mut pull_request = protocol::fixtures::pull_request(n);
     pull_request.summary.read_at_ms = read_at_ms;
     for read_at in [
@@ -52,17 +52,18 @@ fn pull_request(n: u64, read_at_ms: i64) -> PullRequest {
     pull_request
 }
 
-fn summary_of(pull_request: &PullRequest) -> Reference {
+pub(super) fn summary_of(pull_request: &PullRequest) -> Reference {
     Reference::PullRequest(PullRequest { history: None, stack: None, checks: None, ..pull_request.clone() })
 }
 
-fn facets(pull_request: &PullRequest) -> PullFacets {
+pub(super) fn facets(pull_request: &PullRequest) -> PullFacets {
     let summary = pull_request.said().clone();
     let checks = Checks { head: summary.head.clone(), revision: Some(summary.head.clone()), reported: Vec::new() };
     PullFacets {
         summary,
         history: pull_request.history_said().unwrap().clone(),
         stack: pull_request.stack_said().unwrap().clone(),
+        membership: None,
         checks,
     }
 }
@@ -70,9 +71,15 @@ fn facets(pull_request: &PullRequest) -> PullFacets {
 fn keep_pull(cache: &GithubCache, pull_request: &PullRequest) {
     let read_at_ms = pull_request.summary.read_at_ms;
     let item = item(pull_request.number.get());
-    cache.keep(vec![(item, Ok(Some(summary_of(pull_request))))], read_at_ms);
+    let read = vec![(item, Ok(Some(summary_of(pull_request))))];
     let (number, facets) = (pull_request.number, facets(pull_request));
-    cache.keep_pulls(vec![FacetsRead { repository: project(), number, facets, read_at_ms }]);
+    cache.keep_read(
+        None,
+        read,
+        read_at_ms,
+        vec![FacetsRead { repository: project(), number, facets, read_at_ms }],
+        Vec::new(),
+    );
 }
 
 fn given(pull_request: &PullRequest) -> PullRequest {
@@ -81,7 +88,7 @@ fn given(pull_request: &PullRequest) -> PullRequest {
     PullRequest { checks: Some(Read { said, read_at_ms: pull_request.summary.read_at_ms }), ..pull_request.clone() }
 }
 
-fn item(n: u64) -> Item {
+pub(super) fn item(n: u64) -> Item {
     Item::new(&GithubRepositoryName::named("Example/Project"), IssueNumber::try_from(n).unwrap())
 }
 
@@ -89,7 +96,7 @@ fn found(n: u64) -> ReferenceRead {
     ReferenceRead::Found { reference: Box::new(issue(n)) }
 }
 
-fn open(path: &Path) -> GithubCache {
+pub(super) fn open(path: &Path) -> GithubCache {
     GithubCache::open(Arc::new(CacheFile::open(path, &[&super::PART])), crate::clock::Clock::system())
 }
 
@@ -267,4 +274,21 @@ fn an_open_pull_request_is_fresh_only_with_its_branchs_rules() {
     cache.keep_rules(vec![(project(), BranchName::from("main"), Rules::default())], now_ms());
 
     assert_eq!(cache.fresh_pull_request(&item(7), fresh, fresh), Some(given(&open)));
+}
+
+#[test]
+fn reading_a_pull_request_only_renews_the_rules_for_its_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = open(&dir.path().join("github-cache.db"));
+    let now = now_ms();
+    keep_pull(&cache, &pull_request(7, now));
+    let rules = ["main", "other"].map(|branch| (project(), BranchName::from(branch), Rules::default()));
+    cache.keep_rules(rules.into(), now);
+    cache.age(KEPT_FOR.checked_sub(Duration::from_hours(1)).unwrap());
+
+    cache.pull_request(&item(7)).unwrap();
+    cache.age(Duration::from_hours(2));
+    cache.keep(Vec::new(), now);
+
+    assert_eq!(cache.rules_of(&project(), Duration::MAX), [(BranchName::from("main"), Rules::default())]);
 }

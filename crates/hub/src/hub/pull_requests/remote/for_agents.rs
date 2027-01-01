@@ -30,11 +30,11 @@ impl Hub {
             )
         })?;
         jobs::step("waiting for GitHub to answer for the pull requests");
-        let ask = PullRequestsAsk { repository, selection, known_rules: Vec::new() };
+        let ask = PullRequestsAsk::selected(repository, selection).with_open_dependencies();
         let read = self.read_pull_requests(&reads_as, &token, vec![ask], Asked::Agent.leaving()).await;
         self.github_said(&reads_as, read.rate_limit);
         let answer = read.answers.into_iter().next().ok_or_else(|| ApiError::new(ErrorCode::Worker, "no answer"))?;
-        let snapshot = answer.map_err(|unread| unread.error)?;
+        let snapshot = answer.map_err(|unread| unread.error)?.snapshot;
         Ok((snapshot, held))
     }
 }

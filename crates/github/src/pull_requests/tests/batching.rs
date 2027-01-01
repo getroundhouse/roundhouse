@@ -9,12 +9,14 @@ async fn asks_read_together_share_their_queries_and_one_that_fails_fails_no_othe
     let gone = json!({"type":"NOT_FOUND","path":["r1"],"message":"Could not resolve to a Repository."});
     let (_, project) = repository(0, "project", &[("p3", pull_request(3))]);
     let first = answer_with(json!({"r0": project, "r1": null}), 4900, &[gone]);
-    let second = answer(vec![repository(0, "project", &[("b0", rules()), ("v3", pull_request(3))])]);
+    let confirmed =
+        answer(vec![repository(0, "project", &[("b0", rules()), ("s3", pull_request(3)), ("v3", pull_request(3))])]);
 
-    let (read, queries) = read(vec![first, second], vec![ask("project", &[3]), ask("gone", &[5])]).await;
+    let stack = answer(vec![repository(0, "project", &[("s3", pull_request(3))])]);
+    let (read, queries) = read(vec![first, stack, confirmed], vec![ask("project", &[3]), ask("gone", &[5])]).await;
 
     let [project, gone] = <[_; 2]>::try_from(read.answers).unwrap();
-    let project = project.unwrap();
+    let project = project.unwrap().snapshot;
     assert_eq!(project.pull_requests.iter().map(|row| row.number).collect::<Vec<_>>(), [number(3)]);
     let gone = gone.unwrap_err();
     assert_eq!((gone.error.code, gone.affected), (ErrorCode::Unavailable, Vec::new()));
@@ -24,7 +26,7 @@ async fn asks_read_together_share_their_queries_and_one_that_fails_fails_no_othe
         .map(|read| (read.number.get(), read.summary.as_ref().map(|summary| summary.about().unwrap().comments)))
         .collect();
     assert_eq!(summaries, [(3, Ok(2))], "#3's summary, and none of the repository that isn't there");
-    assert_eq!(queries.len(), 2);
+    assert_eq!(queries.len(), 3);
     assert!(queries[0].contains("r0: repository(") && queries[0].contains("r1: repository("), "{}", queries[0]);
     assert!(!queries[1].contains("r1: repository("), "{}", queries[1]);
 }

@@ -2,21 +2,20 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use github::{Checks, FacetsRead, PullFacets, Rules};
+use github::{FacetsRead, Rules, RulesRead};
 use parking_lot::Mutex;
 use protocol::model::{
-    BranchName, GithubAccountId, GithubRepositoryName, IssueNumber, PrState, PullRequest, PullRequestLink, Read,
-    Reference, ReferenceRead,
+    BranchName, GithubAccountId, GithubRepositoryName, PrState, PullRequest, PullRequestLink, Reference, ReferenceRead,
 };
 use tokio::sync::{broadcast, watch};
 use tracing::warn;
 
-use super::file::{GithubFile, Row};
-use super::keys::{BranchOf, Facet, Item, Subject};
-use super::pulls::KeptPulls;
-use super::rules::KeptRules;
-use super::summary::{Kept, KeptSummary};
-use super::told::Told;
+use super::file::GithubFile;
+use super::keys::{BranchOf, Item};
+use super::pulls::Records;
+use super::stacks::StackDetail;
+use super::summary::KeptSummary;
+use super::told::{Told, Update};
 use crate::cache_file::CacheFile;
 use crate::clock::Clock;
 
@@ -25,13 +24,12 @@ use crate::clock::Clock;
 pub(super) const KEPT_FOR: Duration = Duration::from_hours(24 * 7);
 
 pub(crate) struct GithubCache {
-    items: Mutex<HashMap<Item, Kept>>,
+    records: Mutex<Records>,
     /// Each with what tells an ask that wants it too that the read is over, however it ended, so the ask waits for its
     /// answer rather than asking GitHub again.
     reading: Mutex<HashMap<(Item, GithubAccountId), watch::Receiver<()>>>,
-    rules: KeptRules,
-    pulls: KeptPulls,
-    file: GithubFile,
+    /// Only writers take this lock. They apply updates to memory and SQLite in the same order.
+    writer: Mutex<GithubFile>,
     clock: Clock,
     pub(super) told: broadcast::Sender<Told>,
 }
@@ -72,17 +70,18 @@ impl GithubCache {
             );
             Vec::new()
         });
-        let (mut items, rules, pulls) = (HashMap::new(), KeptRules::default(), KeptPulls::default());
+        let mut records = Records::default();
         for row in rows {
-            rules.load(&row);
-            pulls.load(&row);
-            let Row { subject: Subject::Item(item), facet: Facet::Summary, said, read_at_ms } = row else { continue };
-            if let Some(kept) = Kept::load(&said, read_at_ms) {
-                items.insert(item, kept);
-            }
+            records.load(&row);
         }
         let told = broadcast::Sender::new(super::told::KEPT_TOLD);
-        Self { items: Mutex::new(items), reading: Mutex::new(HashMap::new()), rules, pulls, file, clock, told }
+        Self {
+            records: Mutex::new(records),
+            reading: Mutex::new(HashMap::new()),
+            writer: Mutex::new(file),
+            clock,
+            told,
+        }
     }
 
     /// Each once: those this ask is to read itself, which no other is reading, and the reads by other asks of the rest,
@@ -94,13 +93,16 @@ impl GithubCache {
         fresh_for: Duration,
     ) -> (Option<Reading<'_>>, Vec<watch::Receiver<()>>) {
         let now_ms = self.clock.now_ms();
-        let kept = self.items.lock();
+        let records = self.records.lock();
         let mut reading = self.reading.lock();
         let (over, waiting) = watch::channel(());
         let (mut mine, mut theirs) = (Vec::new(), Vec::new());
         for item in items {
-            let fresh =
-                kept.get(item).and_then(|k| k.read_at(account)).is_some_and(|at| now_ms - at < millis(fresh_for));
+            let fresh = records
+                .items
+                .get(item)
+                .and_then(|k| k.read_at(account))
+                .is_some_and(|at| now_ms - at < millis(fresh_for));
             if fresh || mine.contains(item) {
                 continue;
             }
@@ -127,29 +129,42 @@ impl GithubCache {
         read: Vec<(Item, Result<Option<Reference>, String>)>,
         read_at_ms: i64,
     ) {
-        let now_ms = self.clock.now_ms();
-        let forgotten = self.forget_unasked(now_ms);
-        let mut rows = Vec::new();
-        let mut told = Vec::new();
-        {
-            let mut items = self.items.lock();
-            for (item, said) in read {
-                let kept = items.entry(item.clone()).or_default();
-                kept.asked_at_ms = now_ms;
-                rows.extend(kept.record(&item, account, said, read_at_ms));
-                if kept.read_by(account) {
-                    told.push(item);
-                }
-            }
-        }
-        self.write(&forgotten, &rows);
-        self.tell(told, &forgotten);
+        self.keep_read(account, read, read_at_ms, Vec::new(), Vec::new());
     }
 
-    fn write(&self, forgotten: &[(Subject, Facet)], rows: &[Row]) {
-        if let Err(error) = self.file.keep(forgotten, rows) {
+    /// Blocks on the file. Readers can use the new values while the write is in progress.
+    pub(crate) fn keep_read(
+        &self,
+        account: Option<&GithubAccountId>,
+        read: Vec<(Item, Result<Option<Reference>, String>)>,
+        read_at_ms: i64,
+        facets: Vec<FacetsRead>,
+        rules: Vec<RulesRead>,
+    ) {
+        let writer = self.writer.lock();
+        let now_ms = self.clock.now_ms();
+        let mut forgotten = Vec::new();
+        let mut update = Update::default();
+        {
+            let mut records = self.records.lock();
+            records.forget_unasked(now_ms, &mut forgotten);
+            for rule in rules {
+                update.rows.extend(records.rules.keep(rule, read_at_ms, now_ms));
+            }
+            for (item, said) in read {
+                let kept = records.items.entry(item.clone()).or_default();
+                kept.asked_at_ms = Some(now_ms);
+                kept.record(&item, account, said, read_at_ms, &mut update);
+                if kept.read_by(account) {
+                    update.told.kept.insert(item);
+                }
+            }
+            records.keep(facets, &mut update);
+        }
+        if let Err(error) = writer.keep(&forgotten, &update.rows) {
             warn!(name: "github_cache.unkept", %error, "Couldn't keep what was read from GitHub in the cache's file");
         }
+        self.tell(update.told, &forgotten);
     }
 
     /// Each facet read within `fresh_for`, and its checks of the head its summary is at, judged by its branch's rules
@@ -161,128 +176,80 @@ impl GithubCache {
         fresh_for: Duration,
         rules_fresh_for: Duration,
     ) -> Option<PullRequest> {
-        let now_ms = self.clock.now_ms();
-        let pull_request = self.pull_request_summary(item, now_ms, Clone::clone)?;
-        if now_ms - pull_request.summary.read_at_ms >= millis(fresh_for) {
-            return None;
-        }
-        let past = self.pulls.fresh(item, &pull_request.said().head, fresh_for, now_ms)?;
-        let pull_request = PullRequest { history: past.history, stack: past.stack, ..pull_request };
-        let rules = self.rules_into(&pull_request, rules_fresh_for);
-        // A merged or closed one has no checks to judge, so it needs none.
-        if rules.is_none() && pull_request.said().state == PrState::Open {
-            return None;
-        }
-        Some(judged(pull_request, past.checks?, rules.as_ref()))
+        self.known(item, StackDetail::Members, Some(fresh_for), rules_fresh_for)
     }
 
     pub(crate) fn linked_state(&self, link: &PullRequestLink) -> Option<PrState> {
         let item = Item::new(&link.repository, link.number);
-        self.pull_request_summary(&item, self.clock.now_ms(), |pr| {
-            (pr.said().about.url == link.url).then_some(pr.said().state)
-        })?
+        self.records.lock().items.get_mut(&item)?.linked(&link.url, self.clock.now_ms())?.state
     }
 
-    /// Archived workspaces with only a summary or checks from before a push need a full read.
     pub(crate) fn has_details(&self, link: &PullRequestLink) -> bool {
         let item = Item::new(&link.repository, link.number);
-        let now_ms = self.clock.now_ms();
-        let head = self.pull_request_summary(&item, now_ms, |pr| {
-            (pr.said().about.url == link.url).then(|| pr.said().head.clone())
-        });
-        head.flatten().is_some_and(|head| self.pulls.complete(&item, &head, now_ms))
+        self.records.lock().has_details(&item, &link.url, self.clock.now_ms())
     }
 
-    /// The pull request, in whichever facets the cache has however old, but checks of another head than its summary's
-    /// are left out, so a push isn't taken for the commit before it. Counts as its being asked about.
+    /// Includes whatever is known, however old. A push leaves checks unknown until the new head is read.
     pub(crate) fn pull_request(&self, item: &Item) -> Option<PullRequest> {
+        self.known(item, StackDetail::Members, None, Duration::MAX)
+    }
+
+    pub(crate) fn pull_request_without_members(&self, item: &Item) -> Option<PullRequest> {
+        self.known(item, StackDetail::Dependencies, None, Duration::MAX)
+    }
+
+    fn known(
+        &self,
+        item: &Item,
+        detail: StackDetail,
+        fresh_for: Option<Duration>,
+        rules_fresh_for: Duration,
+    ) -> Option<PullRequest> {
         let now_ms = self.clock.now_ms();
-        let pull_request = self.pull_request_summary(item, now_ms, Clone::clone)?;
-        let past = self.pulls.known(item, &pull_request.said().head, now_ms);
-        let pull_request = PullRequest { history: past.history, stack: past.stack, ..pull_request };
-        let Some(checks) = past.checks else { return Some(pull_request) };
-        let rules = self.rules_into(&pull_request, Duration::MAX);
-        Some(judged(pull_request, checks, rules.as_ref()))
-    }
-
-    fn rules_into(&self, pull_request: &PullRequest, fresh_for: Duration) -> Option<Rules> {
-        let destination = &pull_request.stack_said()?.destination;
-        (self.rules_of(&pull_request.repository, fresh_for).into_iter())
-            .find(|(branch, _)| branch == destination)
-            .map(|(_, rules)| rules)
-    }
-
-    /// Counts as its being asked about.
-    fn pull_request_summary<T>(&self, item: &Item, now_ms: i64, read: impl FnOnce(&PullRequest) -> T) -> Option<T> {
-        let mut items = self.items.lock();
-        let kept = items.get_mut(item)?;
-        kept.asked_at_ms = now_ms;
-        let Reference::PullRequest(pull_request) = kept.found()? else { return None };
-        Some(read(pull_request))
-    }
-
-    /// Keeps what `read` found, but for one a read begun since has kept. Its summary is kept apart, as a read of
-    /// summaries keeps it. Blocks on the file.
-    pub(crate) fn keep_pulls(&self, read: Vec<FacetsRead>) {
-        let forgotten = self.forget_unasked(self.clock.now_ms());
-        let read: Vec<_> = (read.into_iter())
-            .filter_map(|FacetsRead { repository, number, facets, read_at_ms }| {
-                let number = IssueNumber::try_from(number.get()).ok()?;
-                let PullFacets { history, stack, checks, .. } = facets;
-                Some((Item::new(&repository, number), history, stack, checks, read_at_ms))
-            })
-            .collect();
-        let told = read.iter().map(|(item, ..)| item.clone()).collect();
-        let rows = self.pulls.keep(read);
-        self.write(&forgotten, &rows);
-        self.tell(told, &forgotten);
+        let mut records = self.records.lock();
+        let pr = records.known(item, detail, now_ms, fresh_for)?;
+        if pr.checks.is_none() {
+            return Some(pr.observe(None));
+        }
+        let rules = pr.stack.as_ref().and_then(|stack| {
+            let key = BranchOf::new(&pr.repository, stack.said.destination.clone());
+            records.rules.for_branch(&key, rules_fresh_for, now_ms)
+        });
+        drop(records);
+        if fresh_for.is_some() && rules.is_none() && pr.summary.said.state == PrState::Open {
+            return None;
+        }
+        Some(pr.observe(rules.as_ref()))
     }
 
     pub(crate) fn rules_of(&self, repository: &GithubRepositoryName, fresh_for: Duration) -> Vec<(BranchName, Rules)> {
-        self.rules.known(repository, fresh_for, self.clock.now_ms())
+        self.records.lock().rules.known(repository, fresh_for, self.clock.now_ms())
     }
 
-    /// Keeps what `read` found, but for those a read begun since has kept. Blocks on the file.
+    #[cfg(test)]
     pub(crate) fn keep_rules(&self, read: Vec<(GithubRepositoryName, BranchName, Rules)>, read_at_ms: i64) {
-        let now_ms = self.clock.now_ms();
-        let forgotten = self.forget_unasked(now_ms);
-        let read = read.into_iter().map(|(repository, branch, rules)| (BranchOf::new(&repository, branch), rules));
-        let rows = self.rules.keep(read.collect(), read_at_ms, now_ms);
-        self.write(&forgotten, &rows);
-        self.tell(Vec::new(), &forgotten);
-    }
-
-    fn forget_unasked(&self, now_ms: i64) -> Vec<(Subject, Facet)> {
-        let mut forgotten = self.rules.forget_unasked(now_ms);
-        forgotten.extend(self.pulls.forget_unasked(now_ms));
-        self.items.lock().retain(|item, kept| {
-            let keep = now_ms - kept.asked_at_ms < millis(KEPT_FOR);
-            if !keep {
-                forgotten.push((Subject::Item(item.clone()), Facet::Summary));
-            }
-            keep
-        });
-        forgotten
+        let rules = read.into_iter().map(|(repository, branch, rules)| RulesRead { repository, branch, rules });
+        self.keep_read(None, Vec::new(), read_at_ms, Vec::new(), rules.collect());
     }
 
     /// Doesn't count as its being asked about, so what works out what's sent of it from this keeps nothing longer than
     /// [`KEPT_FOR`].
     pub(crate) fn summary_kept(&self, item: &Item) -> Option<KeptSummary> {
-        self.items.lock().get(item)?.summary()
+        self.records.lock().items.get(item)?.summary()
     }
 
     pub(crate) fn summary_for(&self, item: &Item, account: &GithubAccountId) -> Option<ReferenceRead> {
-        let mut items = self.items.lock();
-        let kept = items.get_mut(item)?;
-        kept.asked_at_ms = self.clock.now_ms();
+        let mut records = self.records.lock();
+        let kept = records.items.get_mut(item)?;
+        kept.asked_at_ms = Some(self.clock.now_ms());
         kept.answer(account)
     }
 
     #[cfg(test)]
     pub(crate) fn summary(&self, item: &Item) -> Option<ReferenceRead> {
-        let mut items = self.items.lock();
-        let kept = items.get_mut(item)?;
-        kept.asked_at_ms = self.clock.now_ms();
+        let mut records = self.records.lock();
+        let kept = records.items.get_mut(item)?;
+        kept.asked_at_ms = Some(self.clock.now_ms());
         Some(match kept.summary()?.found {
             Some(reference) => ReferenceRead::Found { reference: Box::new(reference) },
             None => ReferenceRead::Missing,
@@ -291,11 +258,7 @@ impl GithubCache {
 
     #[cfg(test)]
     pub(crate) fn age(&self, by: Duration) {
-        for kept in self.items.lock().values_mut() {
-            kept.age(millis(by));
-        }
-        self.rules.age(by);
-        self.pulls.age(by);
+        self.records.lock().age(millis(by));
     }
 }
 
@@ -304,7 +267,52 @@ pub(super) fn millis(duration: Duration) -> i64 {
     i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
 }
 
-fn judged(pull_request: PullRequest, checks: Read<Checks>, rules: Option<&Rules>) -> PullRequest {
-    let said = github::judged(checks.said, pull_request.said(), rules);
-    PullRequest { checks: Some(Read { said, read_at_ms: checks.read_at_ms }), ..pull_request }
+#[test]
+fn a_busy_file_keeps_writes_in_order_while_readers_can_see_the_accepted_update() {
+    use super::tests::{facets, item, open, project, pull_request, summary_of};
+    use crate::store::now_ms;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("github-cache.db");
+    let file = Arc::new(CacheFile::open(&path, &[&super::PART]));
+    let cache = GithubCache::open(file.clone(), Clock::system());
+    let mut changes = cache.changes();
+    let now = now_ms();
+    let first = pull_request(7, now);
+    let mut next = pull_request(7, now + 1);
+    next.summary.said.about.body = "Revised".into();
+    next.summary.said.state = PrState::Merged;
+    let keep = |pr: &PullRequest| {
+        let read_at_ms = pr.summary.read_at_ms;
+        let read = vec![(item(7), Ok(Some(summary_of(pr))))];
+        let pull = FacetsRead { repository: project(), number: pr.number, facets: facets(pr), read_at_ms };
+        let rule = RulesRead { repository: project(), branch: "main".into(), rules: Rules::default() };
+        cache.keep_read(None, read, read_at_ms, vec![pull], vec![rule]);
+    };
+
+    std::thread::scope(|scope| {
+        file.with(&super::PART, |_| {
+            scope.spawn(|| keep(&first));
+            waiting::thread::wait("the first PR to be readable before the file is free", || {
+                cache.records.try_lock().is_some_and(|records| records.items.contains_key(&item(7)))
+            });
+            assert!(cache.writer.is_locked());
+            let visible = cache.fresh_pull_request(&item(7), Duration::MAX, Duration::MAX).unwrap();
+            assert_eq!(visible.said(), first.said());
+            assert!(changes.is_empty());
+            scope.spawn(|| keep(&next));
+            Ok(())
+        })
+        .unwrap()
+        .unwrap();
+    });
+
+    assert_eq!(changes.try_recv().unwrap().kept.len(), 1);
+    assert_eq!(changes.try_recv().unwrap().kept.len(), 1);
+    assert!(changes.is_empty());
+    let latest = cache.pull_request(&item(7)).unwrap();
+    assert_eq!(latest.said(), next.said());
+    drop(cache);
+    drop(file);
+    assert_eq!(open(&path).pull_request(&item(7)), Some(latest));
 }

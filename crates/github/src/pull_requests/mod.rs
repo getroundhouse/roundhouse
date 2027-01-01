@@ -1,7 +1,7 @@
 mod asked;
 mod facets;
-pub use asked::{FacetsRead, PullRequestsAsk, PullRequestsRead, RulesRead, SummaryRead, Unread};
-pub use facets::{Checks, PullFacets, Rules, judged, observe};
+pub use asked::{FacetsRead, PullRequestsAsk, PullRequestsRead, Pulls, RulesRead, SummaryRead, Unread};
+pub use facets::{Checks, PullFacets, PullRead, Rules};
 mod graphql;
 mod heads;
 pub use heads::{BRANCHES_A_QUERY, Headed, HeadsAsk, HeadsRead, HeadsUnread};
@@ -15,7 +15,9 @@ mod rounds;
 pub use rounds::Leaving;
 pub(crate) use rounds::Spent;
 mod said;
+mod stacks;
 pub use said::RateLimit;
 pub(crate) use said::{array, failed, incomplete, string};
+pub use stacks::{StackMembership, open_below};
 #[cfg(test)]
 mod tests;

@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
 use rusqlite::{Connection, TransactionBehavior, params};
+use serde::Serialize;
+use tracing::warn;
 
 use super::keys::{Facet, Subject};
 use crate::cache_file::{CacheFile, Part, drop_named};
@@ -8,7 +10,7 @@ use crate::store::columns::{ByColumn, Columns, OneValue, columns};
 
 /// Another is emptied, and the cache read from GitHub again, rather than migrated. Raise it with any change to the
 /// table, or to the form of what's written in `said`.
-pub(super) const VERSION: i64 = 5;
+pub(super) const VERSION: i64 = 7;
 
 pub(super) struct GithubFile(Arc<CacheFile>);
 
@@ -17,6 +19,21 @@ pub(super) struct Row {
     pub(super) facet: Facet,
     pub(super) said: String,
     pub(super) read_at_ms: i64,
+}
+
+impl Row {
+    pub(super) fn new<T: Serialize>(subject: Subject, facet: Facet, said: &T, read_at_ms: i64) -> Option<Self> {
+        let said = serde_json::to_string(said)
+            .inspect_err(|error| {
+                warn!(
+                    name: "github_cache.facet_unencoded",
+                    %error,
+                    "Couldn't encode a GitHub cache entry"
+                );
+            })
+            .ok()?;
+        Some(Self { subject, facet, said, read_at_ms })
+    }
 }
 
 columns! {
@@ -75,7 +92,7 @@ impl GithubFile {
         Ok(rows.unwrap_or_default())
     }
 
-    /// All at once, so a pull request's facets are never from two reads, even after a crash part way.
+    /// Apply one accepted update, including its expirations, in a single transaction.
     pub(super) fn keep(&self, forgotten: &[(Subject, Facet)], rows: &[Row]) -> rusqlite::Result<()> {
         self.0.with(&PART, |conn| {
             let tx = conn.transaction()?;

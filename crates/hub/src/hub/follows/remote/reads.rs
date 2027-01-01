@@ -112,7 +112,7 @@ impl Hub {
     pub(super) fn as_kept(&self, read: &PullRequestsSnapshot) -> PullRequestsSnapshot {
         let kept = read.pull_requests.iter().filter_map(|pull_request| {
             let number = IssueNumber::try_from(pull_request.number.get()).ok()?;
-            self.github_cache.pull_request(&Item::new(&pull_request.repository, number))
+            self.github_cache.pull_request_without_members(&Item::new(&pull_request.repository, number))
         });
         PullRequestsSnapshot {
             repository: read.repository.clone(),

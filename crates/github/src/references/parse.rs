@@ -1,6 +1,6 @@
 use protocol::client::ApiError;
 use protocol::model::{
-    About, ChecksRollup, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, Mergeability, PullRequest,
+    About, ChecksRollup, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, Mergeability,
     PullRequestNumber, REFERENCE_BODY_CHARS, Read, Reference, ReferenceLabel, Summary,
 };
 use serde_json::Value;
@@ -26,17 +26,11 @@ pub(crate) fn pull_request_reference(
     read_at_ms: i64,
 ) -> Result<Reference, ApiError> {
     let number = number(node).and_then(|number| PullRequestNumber::try_from(number).ok()).ok_or_else(incomplete)?;
-    Ok(Reference::PullRequest(PullRequest {
-        repository,
-        number,
-        summary: Read { said: summary(node)?, read_at_ms },
-        history: None,
-        stack: None,
-        checks: None,
-    }))
+    let summary = Read { said: summary(node)?, read_at_ms };
+    Ok(Reference::PullRequest(crate::PullRead::new(repository, number, summary).observe(None)))
 }
 
-pub(crate) fn summary(node: &Value) -> Result<Summary, ApiError> {
+fn summary(node: &Value) -> Result<Summary, ApiError> {
     let newest = array(&node["commits"], "nodes")?.last();
     let rollup = newest.and_then(|newest| newest["commit"]["statusCheckRollup"]["state"].as_str());
     let parse = |key: &str| node.get(key).cloned().ok_or_else(incomplete);

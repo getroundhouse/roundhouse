@@ -59,37 +59,26 @@ impl Hub {
         }
         let began_ms = self.now_ms();
         let mut read = self.github.read_pull_requests(token, asks, leaving).await;
-        self.keep_read_summaries(reads_as, std::mem::take(&mut read.summaries), began_ms).await;
-        let rules: Vec<_> = std::mem::take(&mut read.rules)
+        let account = reads_as.0.clone();
+        let summaries = std::mem::take(&mut read.summaries)
             .into_iter()
-            .map(|read| (read.repository, read.branch, read.rules))
-            .collect();
+            .filter_map(|SummaryRead { repository, number, summary }| {
+                let number = IssueNumber::try_from(number.get()).ok()?;
+                Some((Item::new(&repository, number), summary.map(Some).map_err(|error| error.message)))
+            })
+            .collect::<Vec<_>>();
+        let rules = std::mem::take(&mut read.rules);
         let pulls = std::mem::take(&mut read.facets);
         let cache = self.github_cache.clone();
         let kept = tokio::task::spawn_blocking(move || {
-            if !rules.is_empty() {
-                cache.keep_rules(rules, began_ms);
-            }
-            if !pulls.is_empty() {
-                cache.keep_pulls(pulls);
+            if !rules.is_empty() || !summaries.is_empty() || !pulls.is_empty() {
+                cache.keep_read(Some(&account), summaries, began_ms, pulls, rules);
             }
         });
         if let Err(error) = kept.await {
             tracing::warn!(name: "github.pull_requests_unkept", %error, "Couldn't keep what was read of pull requests");
         }
         read
-    }
-
-    /// Keeps in the cache what was read of each summary, so a chip of one says what the bar's read, or a wait's, found.
-    async fn keep_read_summaries(&self, reads_as: &ReadsAs, summaries: Vec<SummaryRead>, began_ms: i64) {
-        let read = summaries
-            .into_iter()
-            .filter_map(|SummaryRead { repository, number, summary }| {
-                let number = IssueNumber::try_from(number.get()).ok()?;
-                Some((Item::new(&repository, number), summary.map(Some).map_err(|error| error.message)))
-            })
-            .collect();
-        self.keep_summaries(reads_as, read, began_ms).await;
     }
 
     async fn keep_summaries(
