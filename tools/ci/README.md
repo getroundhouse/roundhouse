@@ -11,7 +11,7 @@ For example, `cargo nextest run --profile windows` applies Windows settings alon
 **Run the built `ci-tests` binary directly.** `cargo run` passes its package variables to the Cargo process that Nextest starts. The `ring` build script tracks `CARGO_MANIFEST_DIR` and `CARGO_PKG_*`, so switching between Clippy and tests rebuilds `ring` and its dependents.
 
 - [Linux](../../.github/workflows/ci-linux.yml) runs the whole workspace.
-- [macOS](../../.github/workflows/ci-macos.yml) builds the workspace. The [Mac selection](../ci-tests/src/macos/selection.rs) covers tests near platform-specific code, desktop UI tests and agent contracts. It excludes galleries. Regular CI can also run `macos-apps` when changes affect opening apps.
+- [macOS](../../.github/workflows/ci-macos.yml) lints the workspace. The [Mac selection](../ci-tests/src/macos/selection.rs) picks packages to build and tests to run. It covers tests near platform-specific code, desktop UI tests and agent contracts. It excludes galleries. Regular CI can also run `macos-apps` when changes affect opening apps.
 - [Windows](../../.github/workflows/ci-windows.yml) builds selected packages because some test targets need Unix. It runs only the contracts in `agents-managed` and selected end-to-end tests in `daemon`. Regular CI also runs doctests for packages tested in full and a [CLI smoke test](windows-smoke.sh).
 
 To reproduce the smoke test in Git Bash, run `cargo build --locked -p daemon -p worker-app -p cli --bins`, then `tools/ci/windows-smoke.sh .context/windows-smoke`. Pass a new directory each time.
@@ -19,6 +19,8 @@ To reproduce the smoke test in Git Bash, run `cargo build --locked -p daemon -p 
 ## Which jobs run
 
 [Plan](../../.github/workflows/ci.yml) selects checks for the proposed merge. The queue requires `checks` and can reuse a passing PR result for the exact Git tree. Otherwise it selects checks from the merge group's diff. [Windows](../../.github/workflows/windows.yml) runs separately so it stays advisory even when Stable checks the entire CI run on `main`.
+
+On pushes to `main`, all three platforms refresh their caches by building the same test packages as a PR without running the tests. Mac and Windows also prepare Chrome and the agent harnesses. Windows builds the CLI, hub and worker for the smoke test. Manual runs still execute tests, even on `main`.
 
 When GitHub requests CI for a merge group on `main`, [queue cleanup](../../.github/workflows/cancel-stale-ci.yml) cancels older merge-group CI runs whose commits have left the queue. GitHub can give a replacement group a different branch, so CI's per-branch concurrency setting alone cannot catch it.
 
@@ -30,7 +32,7 @@ Run `node --test tools/ci/*.test.mjs` to check workflow logic and setup scripts.
 
 Add shared packages to [linux-packages.sh](linux-packages.sh). If a tool affects compiled output, include its version in [linux-toolchain.sh](linux-toolchain.sh). Cargo can reuse a binary after its linker changes. Keep the toolchain hash in every cache restore prefix for `target/`.
 
-On `main`, the Linux workspace job builds tests to warm the cache. On PRs and merge groups it builds and runs them in separate steps to keep disk reads out of test times.
+On PRs and merge groups, Linux builds and runs tests in separate steps to keep disk reads out of test times.
 
 ### Timing the Linux policy tests
 

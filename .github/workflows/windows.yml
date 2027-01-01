@@ -40,3 +40,4 @@ jobs:
     uses: ./.github/workflows/ci-windows.yml
     with:
       sha: ${{ github.sha }}
+      warm: ${{ github.event_name == 'push' }}

@@ -13,6 +13,10 @@ on:
         description: Also run the tests that open apps
         type: boolean
         required: true
+      warm:
+        description: Build the Mac tests for the main cache without running them
+        type: boolean
+        default: false
       repetitions:
         description: Number of passes for a manual stress run
         type: number
@@ -30,7 +34,7 @@ env:
 jobs:
   # A fresh VM on the self-hosted Mac. The sticky disk holds the checkout, target/ and toolchains.
   lint-and-test:
-    name: macos-arm64 · ${{ inputs.repetitions && 'Stress tests' || 'Lint and test' }}
+    name: macos-arm64 · ${{ inputs.warm && 'Warm cache' || inputs.repetitions && 'Stress tests' || 'Lint and test' }}
     if: inputs.workspace
     permissions:
       contents: read
@@ -39,7 +43,7 @@ jobs:
     runs-on: >-
       homelab=${{ github.run_id }}/os=macos/arch=arm64/cpu=12/ram=16/disk=130/sticky=cargo:100gb/priority=${{ case(
         inputs.repetitions > 0, 5,
-        github.event_name == 'push', 30,
+        inputs.warm, 30,
         github.event_name == 'merge_group', 20,
         github.event.pull_request.user.login == 'renovate[bot]', 0,
         10) }}
@@ -82,15 +86,18 @@ jobs:
         id: chrome
         if: *helpers-ready
         run: target/debug/examples/chrome_for_tests
+      - name: Build Mac tests for the cache
+        if: ${{ !cancelled() && inputs.warm && steps.helpers.outcome == 'success' }}
+        run: target/debug/ci-tests build macos
       - name: Run workspace tests
-        if: ${{ !cancelled() && steps.agents.outcome == 'success' && steps.chrome.outcome == 'success' }}
+        if: ${{ !cancelled() && !inputs.warm && steps.agents.outcome == 'success' && steps.chrome.outcome == 'success' }}
         env:
           REPETITIONS: ${{ inputs.repetitions || 1 }}
           FILTER: ${{ inputs.filter }}
         run: target/debug/ci-tests run macos --repetitions "$REPETITIONS" --filter="$FILTER"
       - name: Test opening apps
-        if: ${{ !cancelled() && inputs.apps && steps.helpers.outcome == 'success' }}
+        if: ${{ !cancelled() && !inputs.warm && inputs.apps && steps.helpers.outcome == 'success' }}
         run: target/debug/ci-tests run macos-apps
       - name: Check for leftover hubs and workers
-        if: *helpers-ready
+        if: ${{ !cancelled() && !inputs.warm && steps.helpers.outcome == 'success' }}
         run: .github/hubs-left-running.sh

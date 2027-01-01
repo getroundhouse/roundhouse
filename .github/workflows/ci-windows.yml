@@ -6,6 +6,10 @@ on:
       sha:
         type: string
         required: true
+      warm:
+        description: Build the Windows tests and smoke binaries for the main cache without running them
+        type: boolean
+        default: false
       repetitions:
         description: Number of passes for a manual stress run
         type: number
@@ -22,14 +26,14 @@ env:
 
 jobs:
   lint-and-test:
-    name: win-amd64 · ${{ inputs.repetitions && 'Stress tests' || 'Lint and test' }}
+    name: win-amd64 · ${{ inputs.warm && 'Warm cache' || inputs.repetitions && 'Stress tests' || 'Lint and test' }}
     permissions:
       contents: read
       id-token: write
     runs-on: >-
       homelab=${{ github.run_id }}/os=windows/arch=amd64/cpu=4/ram=8/sticky=cargo:100gb/priority=${{ case(
         inputs.repetitions > 0, 5,
-        github.event_name == 'push', 30,
+        inputs.warm, 30,
         github.event.pull_request.user.login == 'renovate[bot]', 0,
         10) }}
     timeout-minutes: ${{ inputs.repetitions && 150 || 60 }}
@@ -59,7 +63,11 @@ jobs:
         run: target/debug/examples/agents_for_tests.exe
       - name: Prepare and start Chrome for Testing
         run: target/debug/examples/chrome_for_tests.exe
+      - name: Build Windows tests for the cache
+        if: inputs.warm
+        run: target/debug/ci-tests.exe build windows
       - name: Run workspace tests
+        if: ${{ !inputs.warm }}
         env:
           REPETITIONS: ${{ inputs.repetitions || 1 }}
           FILTER: ${{ inputs.filter }}
@@ -68,7 +76,7 @@ jobs:
         if: inputs.repetitions == 0
         run: cargo build --locked -p daemon -p worker-app -p cli --bins
       - name: Run the CLI and a hub it starts
-        if: inputs.repetitions == 0
+        if: ${{ !inputs.warm && inputs.repetitions == 0 }}
         id: smoke
         timeout-minutes: 5
         run: tools/ci/windows-smoke.sh "$RUNNER_TEMP/smoke"

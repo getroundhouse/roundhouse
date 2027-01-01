@@ -13,10 +13,28 @@ use super::cfg::{self, FileDifference};
 /// Desktop UI tests use the Mac's GPUI backend. Agent contract tests run each harness's Mac build.
 const WHOLE: &[&str] = &["desktop::ui", "agents-managed::contracts"];
 
-pub(crate) fn filterset(packages: &[Package]) -> Result<String> {
-    let tests = select(&targets_from(packages))?;
-    // The galleries' approved images differ on the Mac VM.
-    Ok(format!("({}) & not test(/^gallery::/)", super::filter::format(&tests)))
+pub(crate) struct Tests(BTreeMap<String, BTreeSet<String>>);
+
+impl Tests {
+    pub(crate) fn from_workspace(packages: &[Package]) -> Result<Self> {
+        Ok(Self(select(&targets_from(packages))?))
+    }
+
+    pub(crate) fn packages(&self) -> BTreeSet<&str> {
+        // Nextest names a library by its package and other binaries by package::target.
+        let mut packages: BTreeSet<_> =
+            self.0.keys().map(|id| id.split_once("::").map_or(id.as_str(), |(p, _)| p)).collect();
+        // Both Mac runs share the build, including daemon::e2e for the tests that open apps.
+        packages.insert("daemon");
+        // Selecting these build dependencies keeps Cargo's debug settings the same as in the workspace build.
+        packages.extend(["board-files", "libvpx-build", "windows-resources"]);
+        packages
+    }
+
+    pub(crate) fn filterset(&self) -> String {
+        // The galleries' approved images differ on the Mac VM.
+        format!("({}) & not test(/^gallery::/)", super::filter::format(&self.0))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,7 +218,7 @@ mod tests {
 
     use tempfile::TempDir;
 
-    use super::{TargetInfo, TargetKind, select};
+    use super::{TargetInfo, TargetKind, Tests, select};
 
     const MAC: &str = "#[cfg(target_os = \"macos\")]\nfn mac() {}\n";
     const SAME: &str = "fn everywhere() {}\n";
@@ -225,6 +243,20 @@ mod tests {
 
     fn set(items: &[&str]) -> BTreeSet<String> {
         items.iter().map(|item| (*item).to_string()).collect()
+    }
+
+    #[test]
+    fn a_mac_build_selects_each_package_once_across_libraries_binaries_and_integration_tests() {
+        let tests = Tests(BTreeMap::from([
+            ("browser".to_string(), set(&[""])),
+            ("browser::browser".to_string(), set(&["real_chrome"])),
+            ("cli::bin/roundhouse".to_string(), set(&["service"])),
+            ("desktop::ui".to_string(), set(&[""])),
+        ]));
+        assert_eq!(
+            tests.packages(),
+            BTreeSet::from(["board-files", "browser", "cli", "daemon", "desktop", "libvpx-build", "windows-resources"])
+        );
     }
 
     #[test]
