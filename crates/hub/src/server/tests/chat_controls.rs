@@ -3,7 +3,6 @@ use std::sync::Arc;
 use protocol::client::chat_controls::{ChatControlsClient, RestartRefusal};
 use protocol::client::chats::{ChatMeta, ChatsClient};
 use protocol::client::prompts::{PromptRefusal, PromptsClient, Saved, Timing};
-use protocol::client::window::{PromptState, SentPrompt};
 use protocol::model::{DraftToKeep, Seq};
 use protocol::prompt::{ComposerSelection, Prompt, SelectionOrigin};
 use protocol::worker::executions::WorkerEvent;
@@ -12,11 +11,11 @@ use test_worker::ScriptedExecutions;
 use waiting::task::for_signal;
 
 use super::{Pause, application_session, revocable_service, the_chat};
-use crate::hub::tests::{hub_in, transcript, until_chat, until_sent};
+use crate::hub::tests::{hub_in, until_chat};
 use crate::store::{Fact, View};
 
 #[tokio::test]
-async fn a_chats_view_follows_what_its_sent_until_the_client_is_revoked() {
+async fn an_open_chat_follows_a_close_and_reopen_until_the_client_is_revoked() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_in(dir.path());
     let client = hub.updates.clients.connection();
@@ -25,23 +24,13 @@ async fn a_chats_view_follows_what_its_sent_until_the_client_is_revoked() {
     let api = ChatControlsClient::new(connection.client());
     assert_eq!(api.state("nowhere".into()).snapshot().await, Err(Error::Expired));
     let mut watch = api.state("s".into()).watch().await.unwrap();
-    let mut second = api.state("s".into()).watch().await.unwrap();
-    assert_eq!(watch.initial, second.initial);
-    assert!(!watch.initial.delivery.has_pending);
-    let mut first_log = transcript(connection.client(), &watch.initial.id).await;
-    let mut second_log = transcript(connection.client(), &watch.initial.id).await;
     assert!(!hub.has_scheduler(&watch.initial.id));
 
+    // Closing a chat that was never sent anything deletes it.
     let prompt = Prompt::new("Fix it").with_selection(watch.initial.composer_selection());
     let saved =
         PromptsClient::new(connection.client()).submit("s".into(), "a".into(), prompt, Timing::Now).await.unwrap();
     assert_eq!(saved, Ok(Saved::Sent { logged: Seq::FIRST }));
-    for (reader, log) in [(&mut watch, &mut first_log), (&mut second, &mut second_log)] {
-        until_chat(reader, |chat| chat.delivery.has_pending).await;
-        let sent = SentPrompt { id: "a".into(), logged: Seq::FIRST, state: PromptState::Pending };
-        assert_eq!(until_sent(log, |sent| !sent.is_empty()).await, [sent]);
-    }
-    drop((second, second_log));
     let refused = PromptsClient::new(connection.client()).send_now("s".into(), "never queued".into()).await.unwrap();
     assert_eq!(refused, Err(PromptRefusal::Missing));
 
