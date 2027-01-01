@@ -276,7 +276,9 @@ jobs:
         with:
           ref: ${{ inputs.sha }}
           persist-credentials: false
-      - *linux-packages
+      # Without CJK glyphs the long-line wrapping test spends minutes searching fallback fonts.
+      - name: Install Linux packages and the kit's CJK fonts
+        run: LINUX_PACKAGES="$(tools/ci/linux-packages.sh) fonts-noto-cjk" .github/install-linux-packages.sh
       - *mold
       - name: Identify the build toolchain
         id: toolchain
