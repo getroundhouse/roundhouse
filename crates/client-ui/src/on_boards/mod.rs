@@ -19,6 +19,7 @@ mod project_archive;
 mod project_providers;
 mod push_access;
 mod request_icons;
+mod right_click_menus;
 mod settings_rows;
 mod stations;
 mod switching_agents;
@@ -57,6 +58,7 @@ pub use project_providers::{
 pub use protocol::model::ImageState as HistoryImage;
 pub use push_access::{PushCase, push_access, push_title};
 pub use request_icons::request_icons;
+pub use right_click_menus::{RightClicked, right_click_menu};
 pub use settings_rows::{LoginSet, ProviderSet, build_rows, image_actions, login_rows, machine_table, provider_rows};
 pub use stations::{StationView, station_view};
 pub use switching_agents::{AgentMenu, agent_picker};

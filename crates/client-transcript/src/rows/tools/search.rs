@@ -1,13 +1,14 @@
 use ::transcript::calls::files::file_name;
 use ::transcript::calls::lines::rows_text;
 use ::transcript::calls::{Found, Looks, listed, numbered as lines};
+use client_ui::FilePlace;
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, Role, StatefulInteractiveElement as _,
     Styled, TestSupportExt as _, Window, div,
 };
-use look::{Hand as _, Typeset as _, language};
+use look::{Hand as _, RightClickMenu as _, Typeset as _, language};
 
 use super::line::call_line;
 use super::{Answer, Toggle, block, line, numbered};
@@ -55,14 +56,17 @@ fn opened(found: &Found, toggle: &Toggle, window: &Window, cx: &App) -> Option<A
                 let label = block::found_label(toggle, part, file.path, window, cx);
                 let heading = if let Some(links) = &toggle.shared.selection.file_links {
                     let file = crate::FileLink::from_worker(file.path, file.lines.first().map(|(n, _)| *n));
-                    let open = links.open_from_call(file);
-                    label
+                    let (menu, open) = (links.menu_of(file.clone(), FilePlace::Chip), links.open_from_call(file));
+                    let label = label
                         .id(toggle.key.element(&part.name()))
                         .role(Role::Link)
                         .hand()
                         .on_click(move |_, _, cx| open(cx))
-                        .test_support()
-                        .into_any_element()
+                        .test_support();
+                    match menu {
+                        Some(menu) => label.right_click_menu(menu, window).into_any_element(),
+                        None => label.into_any_element(),
+                    }
                 } else {
                     label.into_any_element()
                 };

@@ -21,4 +21,4 @@ pub(super) use tries::Tries;
 mod tests;
 
 mod neighbors;
-pub(super) use neighbors::{Answers, Around, Asked, Asking, BlockAround, Closes, asks_questions, denied};
+pub(super) use neighbors::{Answers, Around, Asked, Asking, BlockAround, Closes, TextHere, asks_questions, denied};

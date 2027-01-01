@@ -8,7 +8,7 @@ use image_view::{Drawing, Picture as ViewPicture, PixelSize, Tiled};
 #[derive(Clone)]
 pub(crate) enum Drawable {
     /// A prompt's or a tool's, which GPUI decodes off the main thread as it's first drawn.
-    Undecoded(Arc<Image>),
+    Undecoded,
     Decoded(Decoded),
 }
 
@@ -17,11 +17,8 @@ pub(crate) enum Drawable {
 pub(crate) enum Decoded {
     Whole(Arc<RenderImage>),
     Drawing(Drawing),
-    /// Too big to draw as one picture: a smaller copy to draw in the column, and the image as it was read, to open.
-    Shrunk {
-        drawn: Arc<RenderImage>,
-        whole: Arc<Image>,
-    },
+    /// A smaller copy to draw in the column, of one too big to draw as one picture.
+    Shrunk(Arc<RenderImage>),
 }
 
 /// An image and its size, turned as its orientation says.
@@ -29,6 +26,8 @@ pub(crate) enum Decoded {
 pub(crate) struct Picture<D = Drawable> {
     pub(crate) image: D,
     pub(crate) size: PixelSize,
+    /// As it was read, which one too big for the column is opened from, and any is copied and saved from.
+    pub(crate) file: Arc<Image>,
 }
 
 impl Picture {
@@ -36,11 +35,32 @@ impl Picture {
     /// nothing. Decoding it takes a while, so it's for a background thread.
     pub(crate) fn shrunk_to_draw(self) -> Picture {
         match self.image {
-            Drawable::Undecoded(image) if !image_view::fits_one_picture(self.size) => {
-                let image = Decoded::shrunk(&image).map_or(Drawable::Undecoded(image), Drawable::Decoded);
+            Drawable::Undecoded if !image_view::fits_one_picture(self.size) => {
+                let image = Decoded::shrunk(&self.file).map_or(Drawable::Undecoded, Drawable::Decoded);
                 Picture { image, ..self }
             }
-            Drawable::Undecoded(_) | Drawable::Decoded(_) => self,
+            Drawable::Undecoded | Drawable::Decoded(_) => self,
+        }
+    }
+
+    pub(crate) fn inline(&self) -> ImageSource {
+        match &self.image {
+            Drawable::Undecoded => self.file.clone().into(),
+            Drawable::Decoded(decoded) => decoded.drawn().clone().into(),
+        }
+    }
+
+    pub(super) fn open(self, window: &mut Window, cx: &mut App) -> Opening {
+        match self.image {
+            Drawable::Decoded(Decoded::Drawing(drawing)) => {
+                Opening { now: Some(ViewPicture::Drawing(drawing)), cutting: None }
+            }
+            Drawable::Decoded(Decoded::Whole(drawn)) => Opening::whole(drawn, cx),
+            Drawable::Decoded(Decoded::Shrunk(drawn)) => Opening::from_bytes(self.file, Some(drawn), cx),
+            Drawable::Undecoded => match self.file.clone().get_render_image(window, cx) {
+                Some(drawn) => Opening::whole(drawn, cx),
+                None => Opening::from_bytes(self.file, None, cx),
+            },
         }
     }
 }
@@ -49,29 +69,6 @@ impl Picture {
 pub(super) struct Opening {
     pub(super) now: Option<ViewPicture>,
     pub(super) cutting: Option<Task<Option<Tiled>>>,
-}
-
-impl Drawable {
-    pub(crate) fn inline(&self) -> ImageSource {
-        match self {
-            Drawable::Undecoded(image) => image.clone().into(),
-            Drawable::Decoded(decoded) => decoded.drawn().clone().into(),
-        }
-    }
-
-    pub(super) fn open(self, window: &mut Window, cx: &mut App) -> Opening {
-        match self {
-            Self::Decoded(Decoded::Drawing(drawing)) => {
-                Opening { now: Some(ViewPicture::Drawing(drawing)), cutting: None }
-            }
-            Self::Decoded(Decoded::Whole(drawn)) => Opening::whole(drawn, cx),
-            Self::Decoded(Decoded::Shrunk { drawn, whole }) => Opening::from_bytes(whole, Some(drawn), cx),
-            Self::Undecoded(image) => match image.clone().get_render_image(window, cx) {
-                Some(drawn) => Opening::whole(drawn, cx),
-                None => Opening::from_bytes(image, None, cx),
-            },
-        }
-    }
 }
 
 impl Opening {
@@ -95,21 +92,20 @@ fn decode(image: &Image) -> Option<image::DynamicImage> {
 
 impl Decoded {
     /// `None` if it can't be decoded. It takes a while, so it's for a background thread.
-    pub(crate) fn shrunk(image: &Arc<Image>) -> Option<Decoded> {
-        let whole = decode(image)?;
-        Some(Decoded::Shrunk { drawn: image_view::one_picture(&whole), whole: image.clone() })
+    pub(crate) fn shrunk(image: &Image) -> Option<Decoded> {
+        Some(Decoded::Shrunk(image_view::one_picture(&decode(image)?)))
     }
 
     pub(crate) fn drawn(&self) -> &Arc<RenderImage> {
         match self {
             Decoded::Drawing(drawing) => drawing.preview(),
-            Decoded::Whole(drawn) | Decoded::Shrunk { drawn, .. } => drawn,
+            Decoded::Whole(drawn) | Decoded::Shrunk(drawn) => drawn,
         }
     }
 }
 
 impl From<Picture<Decoded>> for Picture {
     fn from(picture: Picture<Decoded>) -> Self {
-        Picture { image: Drawable::Decoded(picture.image), size: picture.size }
+        Picture { image: Drawable::Decoded(picture.image), size: picture.size, file: picture.file }
     }
 }

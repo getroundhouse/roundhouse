@@ -5,7 +5,7 @@ use gpui_kit::{
 use look::Lined as _;
 use protocol::model::WorkspaceStatus;
 
-use super::{Diff, Opened, PaneEvent, WorkspacePane};
+use super::{Diff, FileMenus, Opened, PaneEvent, WorkspacePane};
 use crate::all_files::{AllFiles, AllFilesEvent};
 use crate::changes::{Changes, ChangesEvent};
 use crate::file_comments::{Comments, CommentsEvent};
@@ -136,13 +136,13 @@ impl WorkspacePane {
         let comments = self.shown.comments().to_vec();
         let readable = self.worktree_readable();
         let review = cx.new(|cx| Review::new(hub.clone(), id.clone(), comments, readable, cx));
-        let links = Self::file_links(cx);
+        let (links, menus) = (Self::file_links(cx), FileMenus::of(cx));
         let comments = cx.new(|cx| Comments::new(review.clone(), cx));
         let file = cx.new(|cx| FileDiff::new(review.clone(), comments.clone(), links.clone(), cx));
         comments.read(cx).links.follow_records(self.records.clone());
         let viewer = cx.new(|cx| FileView::new(hub.clone(), id.clone(), self.window, links, comments.clone(), cx));
-        let changes = cx.new(|cx| Changes::new(review.clone(), cx));
-        let all_files = cx.new(|cx| AllFiles::new(hub, id, review.clone(), cx));
+        let changes = cx.new(|cx| Changes::new(review.clone(), menus.clone(), cx));
+        let all_files = cx.new(|cx| AllFiles::new(hub, id, review.clone(), menus, cx));
         let (tab, leaving_for, files_behind, sidebar_tab, following) = (None, None, false, TabShown::default(), 0);
         let list = changes.clone();
         let comparison = cx.new(|cx| {

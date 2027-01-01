@@ -10,19 +10,20 @@ use protocol::client::files::WorkspaceFolderRead;
 use protocol::model::{ChatId, FilePath};
 
 use super::file_tab::TabTo;
-use super::{PaneEvent, WorkspacePane};
+use super::{FileMenus, PaneEvent, WorkspacePane};
 use crate::sidebar_tabs::SidebarTab;
 use crate::sides::Side;
 
 impl WorkspacePane {
     pub(super) fn file_links(cx: &Context<Self>) -> client_transcript::FileLinks {
-        let pane = cx.weak_entity();
+        let (pane, menus) = (cx.weak_entity(), FileMenus::of(cx));
         client_transcript::FileLinks::new(move |link, folder, cx| {
             let _ = pane.update(cx, |pane, cx| pane.follow_link(link, folder, cx));
         })
+        .with_menu(move |link, folder, place, menu, _, cx| menus.of_link(link, folder, place, menu, cx))
     }
 
-    fn prepare_file_tab(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(super) fn prepare_file_tab(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.worktree_readable() || self.detail().is_none() {
             cx.emit(PaneEvent::Error("This workspace's files aren't available".into()));
             return false;
@@ -70,7 +71,7 @@ impl WorkspacePane {
 
     /// A link doesn't say whether it names a file or a folder, so one without a line is read as a folder first, and
     /// opened as a file where the worker says it isn't one. A path ending in a slash is only ever a folder.
-    fn follow_link(&mut self, link: &FileLink, folder: Option<&str>, cx: &mut Context<Self>) {
+    pub(super) fn follow_link(&mut self, link: &FileLink, folder: Option<&str>, cx: &mut Context<Self>) {
         if !self.prepare_file_tab(cx) {
             return;
         }
@@ -96,13 +97,13 @@ impl WorkspacePane {
         }
         // The worker reads no folder by an empty path, and the top is always one.
         if path.is_empty() {
-            return self.reveal_folder(&path, cx);
+            return self.show_in_all_files(&path, cx);
         }
         let folder = WorkspaceFolderRead { id: self.workspace().id.clone(), path: path.clone() };
         let (named, only_a_folder) = (link.path.clone(), link.path.ends_with('/'));
         let read = self.linked.ask(folder);
         self.follow(async move { read.recv().await }, cx, move |pane, read, cx| match read {
-            Ok(_) => pane.reveal_folder(&path, cx),
+            Ok(_) => pane.show_in_all_files(&path, cx),
             Err(ClientError::Api(e)) if matches!(e.code, ErrorCode::NotFound | ErrorCode::InvalidRequest) => {
                 if only_a_folder {
                     cx.emit(PaneEvent::Error(format!("{named} isn't a folder in this worktree")));
@@ -135,11 +136,11 @@ impl WorkspacePane {
     }
 
     /// A save the tab was waiting on no longer moves it, as going anywhere else drops that.
-    fn reveal_folder(&mut self, path: &str, cx: &mut Context<Self>) {
+    pub(super) fn show_in_all_files(&mut self, path: &str, cx: &mut Context<Self>) {
         let Some(diff) = &mut self.diff else { return };
         diff.leaving_for = None;
         diff.drop_pending_link();
-        diff.all_files.update(cx, |all, cx| all.reveal_folder(path, cx));
+        diff.all_files.update(cx, |all, cx| all.reveal(path, cx));
         // Whether the sidebar shows is the app's, so it's opened only for the workspace on screen.
         if self.drawn() && !self.changes_open(cx) {
             Side::Right.toggle(cx);

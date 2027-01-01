@@ -104,10 +104,18 @@ pub(in super::super) enum Asked {
     Chat { answers: ChatAnswers, by: Option<LiveChip> },
 }
 
+/// How much of a block's text has been read. A long one starts out as only its start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super) enum TextHere {
+    Whole,
+    Start,
+}
+
 pub(in super::super) struct BlockAround<'a> {
     pub(in super::super) position: usize,
     pub(in super::super) excerpt: bool,
     pub(in super::super) chunked: bool,
+    pub(in super::super) text: TextHere,
     pub(in super::super) key: ItemKey,
     pub(in super::super) fold: Fold,
     pub(in super::super) group: Option<(crate::rows::repeated::Member, bool)>,

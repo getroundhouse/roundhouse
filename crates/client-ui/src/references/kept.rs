@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use client_core::records::{Snapshot, Tie};
 use client_core::{ChipKey, ChipView, RecordsFeed};
-use gpui_kit::{App, ElementId};
+use gpui_kit::{App, ElementId, Window};
 use parking_lot::Mutex;
 use protocol::link::Link;
 use protocol::model::{ChatId, Observed, PullRequestNumber, ReferenceAsk, ReferenceSaid, WorkspaceId};
@@ -81,6 +81,16 @@ impl<W: Waiter> References<W> {
         {
             (self.go_to)(target, cx);
         }
+    }
+
+    /// What a right-click on `link`'s chip offers, which is nothing while it leads nowhere.
+    pub fn link_rows(&self, menu: look::Menu, link: &Link, window: &Window) -> look::Menu {
+        let resolved = self.links.snapshot().and_then(|records| Resolved::read(&records, link));
+        if resolved.and_then(Resolved::destination).is_none() {
+            return menu;
+        }
+        let (references, opened) = (self.clone(), link.clone());
+        crate::roundhouse_link_rows(menu, link, move |cx| references.open(&opened, cx), window)
     }
 
     /// `#1021` in the repository the chat's workspace is on, and `owner/name#41` in another.

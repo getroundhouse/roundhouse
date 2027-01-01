@@ -90,6 +90,14 @@ impl Ui<'_> {
         self.frame();
     }
 
+    pub(crate) fn right_click_at(&mut self, at: Point<Pixels>) {
+        self.frame();
+        self.cx
+            .update_window(self.handle, |_, window, cx| press_and_let_go(window, MouseButton::Right, at, at, cx))
+            .unwrap();
+        self.frame();
+    }
+
     pub(crate) fn click_at(&mut self, at: Point<Pixels>) {
         self.frame();
         self.cx.update_window(self.handle, |_, window, cx| click_at(window, at, cx)).unwrap();

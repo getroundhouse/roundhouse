@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use client_ui::attached::{THUMBNAIL_HEIGHT, bitmap_format, image_size, sent_file, thumbnail_width};
+use client_ui::{ImageFile, ImageMenu};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -37,8 +38,8 @@ impl Loaded {
     pub(crate) fn read(bitmap: Bitmap, bytes: Vec<u8>) -> Loaded {
         match image_size(&bytes) {
             Some(size) => {
-                let image = Drawable::Undecoded(Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes)));
-                Loaded::Ready(Picture { image, size })
+                let file = Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes));
+                Loaded::Ready(Picture { image: Drawable::Undecoded, size, file })
             }
             None => Loaded::Unreadable,
         }
@@ -138,19 +139,20 @@ pub(crate) fn view(
 
 pub(crate) fn whole(file: &Carried, window: &Window, cx: &App) -> AnyElement {
     let Some(picture) = ready(file) else { return not_ready(file, window, cx) };
-    images_that_open::whole(frame(file, cx), picture)
+    let menu = menu(file, &picture);
+    images_that_open::whole(frame(file, cx), picture, menu, window)
 }
 
 fn thumbnail(file: &Carried, window: &Window, cx: &App) -> AnyElement {
     let Some(picture) = ready(file) else { return not_ready(file, window, cx) };
     let width = thumbnail_width(picture.size);
-    let drawn = img(picture.image.inline()).size_full().object_fit(ObjectFit::Contain);
-    images_that_open::opening(frame(file, cx), picture)
-        .h(px(THUMBNAIL_HEIGHT))
-        .w(px(width))
-        .child(drawn)
-        .test_support()
-        .into_any_element()
+    let drawn = img(picture.inline()).size_full().object_fit(ObjectFit::Contain);
+    let menu = menu(file, &picture);
+    images_that_open::opening(frame(file, cx).h(px(THUMBNAIL_HEIGHT)).w(px(width)).child(drawn), picture, menu, window)
+}
+
+fn menu(file: &Carried, picture: &Picture) -> ImageMenu {
+    ImageMenu::new(ImageFile::new(file.attachment.name.clone(), picture.file.clone()))
 }
 
 fn frame(file: &Carried, cx: &App) -> Stateful<Div> {

@@ -41,6 +41,24 @@ Two tabs switch what it lists:
 
 ![All files](../../spec/screens/all-files.png)
 
+## A file's menu
+
+On desktop, right-click a file or a folder in All files or Changes, its chip in a chat, or the file tab.
+
+| Choice | What it does |
+|---|---|
+| **Open diff** | Opens what the workspace changes in the file, from Changes or an edit's chip |
+| **Open file** | Opens the file as it is now |
+| **Show in All files** | Opens the folders on the way to it in All files, without opening the file |
+| **Add to prompt** | Writes its path where the caret was in the composer, and leaves the caret after it to type on |
+| **Copy path** | Copies its path from the top of the worktree |
+| **Copy full path** | Copies its path from the top of the disk it's on |
+| **Show in Finder** | Shows it in Finder. It's **Show in File Explorer** on Windows and **Show in file manager** on Linux |
+| **Open in default app** | Opens it in the app your computer uses for that kind of file |
+| **Close tab** | Closes the file tab |
+
+Each menu has only the choices that work there. For a workspace on another machine, that leaves out Show in Finder and Open in default app, since your computer can't reach its files.
+
 ## The file tab
 
 Clicking a file shows it in the workspace's file tab: its diff from Changes, or the file as it is from All files.

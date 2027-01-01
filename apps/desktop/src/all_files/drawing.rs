@@ -1,13 +1,15 @@
 use std::ops::Range;
 
+use client_ui::{FileIs, FilePlace};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{AnyElement, Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div};
+use gpui_kit::{AnyElement, Context, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Window, div};
 use look::{LineText, Typeset as _, folder_icon};
 
 use super::browser::{AllFiles, AllFilesEvent, Listing};
 use crate::file_comments::current_line;
 use crate::file_tree::{Folder, List, Row, chain, comments_mark, file_frame, file_list, folder_row, split};
+use crate::workspace_pane::{Listed, Opens};
 
 impl AllFiles {
     pub(super) fn draw_rows(
@@ -27,9 +29,9 @@ impl AllFiles {
             .filter_map(|row| match row {
                 Row::Folder { path, names, depth, open } => {
                     let (path, names) = (path.clone(), names.clone());
-                    let chosen =
-                        self.folder_marked.as_ref().is_some_and(|marked| chain(&path, &names).contains(marked));
+                    let chosen = self.revealed.as_ref().is_some_and(|revealed| chain(&path, &names).contains(revealed));
                     let id = format!("all-folder-{path}");
+                    let menu = self.menus.of_row(Listed::folder(FilePlace::AllFiles, &path));
                     let row = folder_row(
                         Folder { id, names: &names, depth: *depth, open: *open, chosen },
                         List::AllFiles,
@@ -44,36 +46,54 @@ impl AllFiles {
                         window,
                         cx,
                     ))
-                    .on_click(cx.listener(move |t, _, _, cx| t.toggle_folder(&path, &names, cx)));
+                    .on_click(cx.listener(move |t, _, _, cx| t.toggle_folder(&path, &names, cx)))
+                    .right_click_menu(menu);
                     Some(row.into_any_element())
                 }
                 Row::File { index, depth } => {
                     let path = listed.paths.get(*index)?.clone();
-                    let showing = self.folder_marked.is_none() && self.showing.as_ref() == Some(&path);
-                    let name = split(&path).1.to_string();
-                    let row = file_frame(format!("all-file-{path}"), &path, *depth, showing, window, cx)
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_ellipsis()
-                                .typeset_code(window, cx)
-                                .child(name),
-                        )
-                        .children(comments_mark::mark(
-                            &path,
-                            commented.get(path.as_ref()).copied().unwrap_or_default(),
-                            &line_text,
-                            window,
-                            cx,
-                        ))
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(AllFilesEvent::Open(path.clone()))));
-                    Some(row.into_any_element())
+                    let count = commented.get(path.as_ref()).copied().unwrap_or_default();
+                    Some(self.file_row(path, *depth, count, &line_text, window, cx))
                 }
             })
             .collect()
+    }
+
+    fn file_row(
+        &self,
+        path: SharedString,
+        depth: usize,
+        comments: usize,
+        line_text: &LineText,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let showing = match &self.revealed {
+            Some(revealed) => *revealed == *path,
+            None => self.showing.as_ref() == Some(&path),
+        };
+        let name = split(&path).1.to_string();
+        let menu = self.menus.of_row(Listed {
+            place: FilePlace::AllFiles,
+            is: FileIs::File,
+            path: path.as_ref().into(),
+            opens: Opens::File,
+        });
+        file_frame(format!("all-file-{path}"), &path, depth, showing, window, cx)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .typeset_code(window, cx)
+                    .child(name),
+            )
+            .children(comments_mark::mark(&path, comments, line_text, window, cx))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(AllFilesEvent::Open(path.clone()))))
+            .right_click_menu(menu)
+            .into_any_element()
     }
 }
 

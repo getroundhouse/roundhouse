@@ -21,7 +21,10 @@ pub(super) fn fetch(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, win
     let mut chip = look::chip(look::ChipKind::Site, look::ChipSize::Regular, site(&fetch.url).to_string());
     if protocol::model::web_site(&fetch.url).is_some() {
         let url = fetch.url.trim().to_string();
-        chip = chip.on_click(toggle.key.element("call-site"), move |cx| cx.open_url(&url));
+        let linked = url.clone();
+        chip = chip
+            .on_click(toggle.key.element("call-site"), move |cx| cx.open_url(&url))
+            .right_click_menu(move |menu, _, _| client_ui::web_link_rows(menu, &linked));
     }
     let line = call_line(toggle.line_id(), IconName::Globe, FETCH).copies(fetch.url.clone()).chip(chip);
     let opened = || Some(fetched(fetch, answer, toggle, window, cx).into_any_element());
@@ -116,9 +119,11 @@ fn link_row(
 ) -> AnyElement {
     let colors = look::colors(cx);
     let (url, title): (SharedString, SharedString) = (link.url.clone().into(), link.title.clone().into());
+    let linked = url.clone();
     look::list_row(id, look::RowSize::Small)
         .link(title.clone())
         .on_click(move |_, _, cx| cx.open_url(&url))
+        .right_click_menu(move |menu, _, _| client_ui::web_link_rows(menu, &linked))
         .child(line_text.body.set(
             div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(find::marked(
                 title.clone(),

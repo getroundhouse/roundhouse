@@ -3,7 +3,7 @@ use desktop::workspace_pane::{
     CONVERSATION_TURN_ON, CONVERSATION_TYPE, LIVE_LINE, SPACE_TALKS_AFTER,
 };
 use dictation::fake::FakeEngine;
-use gpui_kit::{AppContext as _, TestAppContext};
+use gpui_kit::{AppContext as _, ElementId, TestAppContext};
 use protocol::event::EventBody;
 use protocol::model::{ClientDevice, Interaction, InteractionMode};
 use test_hub::events::{first_turn, replied, text, user_prompt};
@@ -58,6 +58,20 @@ fn the_button_turns_conversation_mode_on_and_typing_turns_it_off_with_what_was_t
     ui.wait("the composer to come back", |ui| !ui.has(CONVERSATION_BAR) && !on(ui));
     assert_eq!(ui.composer_text(), "ab", "with what was typed in it");
     assert_eq!(ui.view().latest_error(), None, "a key that asks again before the hub has turned it off isn't refused");
+}
+
+#[gpui_kit::test]
+fn adding_a_file_to_the_prompt_turns_conversation_mode_off_as_typing_does(cx: &mut TestAppContext) {
+    let events = vec![user_prompt("Where is it?"), text("msg-1", "[the lines](src/lib.rs:1)")];
+    let (_fake, mut ui, _, _) = in_conversation_mode_with(cx, &[], events);
+    let chip = ElementId::NamedInteger("file-link/src/lib.rs".into(), 0);
+    ui.wait("the chip", |ui| ui.has(chip.clone()));
+
+    ui.right_click(chip);
+    ui.click_menu_item("Add to prompt");
+
+    ui.wait("the composer to come back", |ui| !ui.has(CONVERSATION_BAR) && !on(ui));
+    assert_eq!(ui.composer_text(), "src/lib.rs ");
 }
 
 /// Space types nothing in the bar, so holding it talks sooner than where it types.

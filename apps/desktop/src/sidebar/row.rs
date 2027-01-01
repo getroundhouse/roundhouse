@@ -19,6 +19,7 @@ use protocol::model::WorkspaceId;
 use super::{Layout, Standing, drag, standing};
 use crate::app::AppView;
 use crate::prompt_cache;
+use crate::reorder::Hold;
 
 const BUTTON: look::ControlSize = look::ControlSize::Small;
 /// The size of the sidebar's icons, so the pencil and the clock at a row's end sit as those do.
@@ -49,7 +50,7 @@ pub(super) fn workspace_row(
     let selected = app.workspace_showing() && app.selected() == Some(&workspace.id);
     let target = client_ui::Destination::Workspace(workspace.id.clone());
     let Standing { signal: mark, work, needs_a_look } = standing(app, workspace, cx);
-    let menu = row_menu(app, workspace, cx);
+    let menu = row_menu(app, workspace, |t| &mut t.sidebar.hold, cx);
     let pinned = app.sidebar.sections.pinned.contains(&workspace.id);
     let showing = app.sidebar.hold.last_showing();
     let mixed = showing.is_some_and(|order| (order.layout != Layout::Project || pinned) && order.filter.is_none());
@@ -261,9 +262,11 @@ fn archive_button(app: &AppView, workspace: &WorkspaceRow, cx: &mut Context<AppV
     div().flex_none().child(button)
 }
 
-fn row_menu(
+/// The same wherever a workspace has a row. `hold` keeps the order of the rows it's among while it's open.
+pub(crate) fn row_menu<V: 'static>(
     app: &AppView,
     workspace: &WorkspaceRow,
+    hold: fn(&mut AppView) -> &mut Hold<V>,
     cx: &Context<AppView>,
 ) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static {
     let this = cx.weak_entity();
@@ -309,7 +312,7 @@ fn row_menu(
     });
     move |opening, window, cx| {
         let opened = opening.open();
-        let _ = this.update(cx, |t, cx| crate::reorder::hold_while_open(t, &opened, |t| &mut t.sidebar.hold, cx));
+        let _ = this.update(cx, |t, cx| crate::reorder::hold_while_open(t, &opened, hold, cx));
         menu(opening, window, cx)
     }
 }

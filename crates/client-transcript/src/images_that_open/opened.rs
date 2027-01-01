@@ -1,6 +1,7 @@
 //! Opened, an image is over the window, as big as it is up to what fits, so the chat doesn't move under it however far
 //! from the bottom its row is. It's in the view an image zooms and moves in wherever it's opened.
 
+use client_ui::ImageMenu;
 use gpui_kit::component::v_flex;
 use gpui_kit::{
     App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
@@ -16,8 +17,8 @@ use super::room::room;
 /// How far the pointer moves between pressing and letting go before it has dragged the image rather than clicked it.
 const A_DRAG: Pixels = px(4.0);
 
-pub(super) fn open(picture: Picture, window: &mut Window, cx: &mut App) {
-    let opened = cx.new(|cx| Opened::new(picture, window, cx));
+pub(super) fn open(picture: Picture, menu: ImageMenu, window: &mut Window, cx: &mut App) {
+    let opened = cx.new(|cx| Opened::new(picture, menu, window, cx));
     let focus = opened.read(cx).focus.clone();
     look::open_plain_dialog(window, cx, move |window, _| {
         // Sized again as the window is resized, so it always fits.
@@ -29,6 +30,7 @@ pub(super) fn open(picture: Picture, window: &mut Window, cx: &mut App) {
 
 struct Opened {
     view: Entity<ImageView>,
+    menu: ImageMenu,
     focus: FocusHandle,
     /// The tiles the image was cut into as it opened, which the GPU lets go of as it closes.
     cut: Option<Tiled>,
@@ -36,9 +38,9 @@ struct Opened {
 }
 
 impl Opened {
-    fn new(picture: Picture, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(picture: Picture, menu: ImageMenu, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let size = picture.size;
-        let Opening { now, cutting } = picture.image.open(window, cx);
+        let Opening { now, cutting } = picture.open(window, cx);
         let view = cx.new(|cx| {
             let mut view = ImageView::new();
             if let Some(now) = now {
@@ -62,7 +64,7 @@ impl Opened {
         })
         .detach();
         cx.observe(&view, |_, _, cx| cx.notify()).detach();
-        Self { view, focus: cx.focus_handle(), cut: None, _cutting: cutting }
+        Self { view, menu, focus: cx.focus_handle(), cut: None, _cutting: cutting }
     }
 }
 
@@ -88,7 +90,7 @@ impl Render for Opened {
             .corners(look::Corner::Card)
             .overflow_hidden()
             .child(bar)
-            .child(picture)
+            .child(self.menu.clone().on(picture.test_support(), window))
             // Nothing a person sees says the tiles have come, which they do from another thread, so a test that
             // looks at what they draw waits for this.
             .children(self.cut.is_some().then(|| div().id("opened-in-tiles").absolute().size_0().test_support()))

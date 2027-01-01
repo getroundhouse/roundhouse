@@ -5,14 +5,17 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use ::transcript::markdown::Label;
+use gpui_kit::base::text::editor_host::LinkMark;
 
 use super::markdown::ATOM;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Leaf {
     shows: String,
     /// One for each [`ATOM`] in `shows`. One the text itself has says itself.
     atoms: Box<[Atom]>,
+    /// By the words in `shows` each is.
+    pub(super) links: Box<[(Range<usize>, LinkMark)]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,7 +44,11 @@ impl Leaf {
     pub(super) fn with_atoms(shows: String, atoms: impl IntoIterator<Item = Atom>) -> Self {
         let mut atoms = atoms.into_iter();
         let atoms = shows.matches(ATOM).map(|atom| atoms.next().unwrap_or_else(|| Atom::plain(atom.into()))).collect();
-        Self { shows, atoms }
+        Self { shows, atoms, links: Box::default() }
+    }
+
+    pub(super) fn with_links(self, links: Vec<(Range<usize>, LinkMark)>) -> Self {
+        Self { links: links.into(), ..self }
     }
 
     /// An [`ATOM`] in it is one its text has, which says itself.

@@ -10,8 +10,8 @@ use gpui_kit::component::attachment::AttachmentGroup;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext as _, Bounds, Context, Div, ElementId, Image, ImageFormat, ImageSource, InteractiveElement as _,
-    ObjectFit, ParentElement, Pixels, ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _,
-    StyledImage as _, TestSupportExt, Window, div, img, px,
+    IntoElement as _, ObjectFit, ParentElement, Pixels, ScrollHandle, Stateful, StatefulInteractiveElement as _,
+    Styled as _, StyledImage as _, TestSupportExt, Window, div, img, px,
 };
 use image::ImageDecoder as _;
 use image::metadata::Orientation;
@@ -22,6 +22,7 @@ use protocol::model::AttachmentId;
 use protocol::prompt::PromptProblem;
 
 pub use crate::attachment_failure::{FailedAttachment, attachment_details, failed_attachment};
+use crate::{ImageFile, ImageMenu};
 
 struct Attached {
     file: FileToSend,
@@ -190,31 +191,35 @@ impl Attachments {
             let element = ElementId::Name(format!("attachment-failure-{id}").into());
             failed_attachment(element, error.name.clone(), error.why.clone()).on_dismiss(remove_one(id.clone()))
         });
-        let items = self
-            .files
-            .iter()
-            .map(|attached| {
-                let file = &attached.file.attachment;
-                let id = file.id.clone();
-                let element = ElementId::Name(format!("attached-{id}").into());
-                let button = (element.clone(), "remove");
-                let remove = remove_one(id);
-                let item = item(element, file, window);
-                if let Some((image, size)) = &attached.preview {
-                    let preview = preview(image.clone().into(), *size, ChipSize::Regular, window, cx);
-                    item.child(look::removable_preview(
-                        button,
-                        format!("Remove {}", file.name),
-                        preview,
-                        remove,
-                        window,
-                        cx,
-                    ))
-                } else {
-                    item.child(file_chip(file, ChipSize::Regular).on_remove(button, remove))
-                }
-            })
-            .map(TestSupportExt::test_support);
+        let items = self.files.iter().map(|attached| {
+            let file = &attached.file.attachment;
+            let id = file.id.clone();
+            let element = ElementId::Name(format!("attached-{id}").into());
+            let button = (element.clone(), "remove");
+            let removes = remove_one(id.clone());
+            let item = item(element, file, window);
+            if let Some((image, size)) = &attached.preview {
+                let preview = preview(image.clone().into(), *size, ChipSize::Regular, window, cx);
+                let item = item.child(look::removable_preview(
+                    button,
+                    format!("Remove {}", file.name),
+                    preview,
+                    removes,
+                    window,
+                    cx,
+                ));
+                let (view, remove) = (cx.weak_entity(), remove.clone());
+                let menu = ImageMenu::new(ImageFile::new(file.name.clone(), image.clone()));
+                let menu = menu.removed_by(Rc::new(move |_, cx| {
+                    let _ = view.update(cx, |t, cx| remove(t, &id, cx));
+                }));
+                menu.on(item.test_support(), window)
+            } else {
+                item.child(file_chip(file, ChipSize::Regular).on_remove(button, removes))
+                    .test_support()
+                    .into_any_element()
+            }
+        });
         let touch_images =
             look::Input::of(window) == look::Input::Touch && self.files.iter().any(|item| item.preview.is_some());
         Some(

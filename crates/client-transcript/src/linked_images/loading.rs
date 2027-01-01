@@ -6,7 +6,8 @@ use client_ui::attached::{bitmap_format, image_size};
 use client_ui::references::Waiter;
 use gpui_kit::component::text::MarkdownExtensions;
 use gpui_kit::{
-    App, AppContext as _, Entity, Image, ImageCacheError, ImageSource, RenderImage, SharedUri, SvgRenderer, Window,
+    App, AppContext as _, Entity, Image, ImageCacheError, ImageFormat, ImageSource, RenderImage, SharedUri,
+    SvgRenderer, Window,
 };
 use image_view::{Drawing, Ground, PixelSize};
 use parking_lot::Mutex;
@@ -17,6 +18,7 @@ use protocol::model::FileContents;
 
 use super::drawn;
 use super::sources::{ReadFrom, Source, embedded};
+use crate::FileLinks;
 use crate::diagrams::{self, NotDrawn};
 use crate::images_that_open::{Decoded, Picture};
 use crate::videos::{Still, VideoPlayer, VideoSource, still};
@@ -51,15 +53,21 @@ enum Linked<W> {
 }
 
 #[derive(Clone)]
-pub(super) struct Ready {
-    pub(super) picture: Picture<Decoded>,
+pub(super) enum Ready {
+    Image(Picture<Decoded>),
     /// Plays where it's drawn alone, and its still is drawn anywhere else.
-    pub(super) player: Option<Entity<VideoPlayer>>,
+    Video {
+        still: Still,
+        player: Entity<VideoPlayer>,
+    },
 }
 
 impl Ready {
     fn preview(&self) -> Arc<RenderImage> {
-        self.picture.image.drawn().clone()
+        match self {
+            Self::Image(picture) => picture.image.drawn().clone(),
+            Self::Video { still, .. } => still.image.clone(),
+        }
     }
 }
 
@@ -87,12 +95,12 @@ impl<W: Waiter> LinkedImages<W> {
         }
         let mut players = Vec::new();
         self.0.images.lock().retain(|source, linked| match linked {
-            Linked::Ready(ready) => {
-                players.extend(ready.player.iter().cloned());
+            Linked::Ready(Ready::Video { player, .. }) => {
+                players.push(player.clone());
                 true
             }
             Linked::Unreadable => matches!(source, Source::Diagram(..)),
-            Linked::Loading(_) | Linked::NotDrawn(_) => true,
+            Linked::Ready(Ready::Image(_)) | Linked::Loading(_) | Linked::NotDrawn(_) => true,
         });
         for player in players {
             player.update(cx, VideoPlayer::stop_for_new_connection);
@@ -108,9 +116,9 @@ impl<W: Waiter> LinkedImages<W> {
                 return true;
             }
             match linked {
-                Linked::Ready(Ready { player: None, .. }) => again.push(source.clone()),
+                Linked::Ready(Ready::Image(_)) => again.push(source.clone()),
                 Linked::Unreadable => return false,
-                Linked::Loading(_) | Linked::Ready(Ready { player: Some(_), .. }) | Linked::NotDrawn(_) => {}
+                Linked::Loading(_) | Linked::Ready(Ready::Video { .. }) | Linked::NotDrawn(_) => {}
             }
             true
         });
@@ -135,9 +143,10 @@ impl<W: Waiter> LinkedImages<W> {
         waiter: W,
         kept: &[LinkedImage],
         skipped: &[SkippedImage],
+        files: Option<&FileLinks>,
         extensions: MarkdownExtensions,
     ) -> MarkdownExtensions {
-        drawn::to_draw(self, waiter, kept, skipped, extensions)
+        drawn::to_draw(self, waiter, (kept, skipped), files, extensions)
     }
 
     /// `None` while it loads, if it can't be shown, or if it isn't one that's drawn.
@@ -213,7 +222,7 @@ impl<W: Waiter> LinkedImages<W> {
                 }
                 Source::Embedded(uri) => embedded(&uri),
                 Source::Diagram(text, palette) => match diagrams::svg(&text, &palette) {
-                    Ok(svg) => return drawing(&svg, Ground::Pane, renderer),
+                    Ok(svg) => return drawing(svg, Ground::Pane, renderer),
                     Err(why) => return Some(Read::NotDrawn(why)),
                 },
             };
@@ -222,12 +231,11 @@ impl<W: Waiter> LinkedImages<W> {
         cx.spawn(async move |cx| {
             let read = loading.await;
             let linked = cx.update(|cx| match read {
-                Some(Read::Image(picture)) => Some(Linked::Ready(Ready { picture, player: None })),
+                Some(Read::Image(picture)) => Some(Linked::Ready(Ready::Image(picture))),
                 Some(Read::NotDrawn(why)) => Some(Linked::NotDrawn(why)),
                 Some(Read::Video(video, still)) => {
-                    let picture = Picture { image: Decoded::Whole(still.image.clone()), size: still.size };
-                    let player = cx.new(|cx| VideoPlayer::new(video, still, cx));
-                    Some(Linked::Ready(Ready { picture, player: Some(player) }))
+                    let player = cx.new(|cx| VideoPlayer::new(video, still.clone(), cx));
+                    Some(Linked::Ready(Ready::Video { still, player }))
                 }
                 // Read on a connection before the one that has caught up now, so it's asked for again as it's next
                 // drawn, rather than kept as unreadable.
@@ -271,23 +279,23 @@ enum Read {
 fn read_image(bytes: Vec<u8>, renderer: SvgRenderer) -> Option<Read> {
     match MediaType::sniff(&bytes).image_kind()? {
         ImageKind::Bitmap(bitmap) => {
-            let image = Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes));
+            let file = Arc::new(Image::from_bytes(bitmap_format(bitmap), bytes));
             // Drawn whole, one too big to draw as one picture would show nothing, so it's held as a smaller copy.
-            if let Some(size) = image_size(image.bytes()).filter(|size| !image_view::fits_one_picture(*size)) {
-                return Decoded::shrunk(&image).map(|image| Read::Image(Picture { image, size }));
+            if let Some(size) = image_size(file.bytes()).filter(|size| !image_view::fits_one_picture(*size)) {
+                return Decoded::shrunk(&file).map(|image| Read::Image(Picture { image, size, file }));
             }
-            let image = image.to_image_data(renderer).ok()?;
+            let image = file.to_image_data(renderer).ok()?;
             let size = pixels(&image)?;
-            Some(Read::Image(Picture { image: Decoded::Whole(image), size }))
+            Some(Read::Image(Picture { image: Decoded::Whole(image), size, file }))
         }
-        ImageKind::Svg => drawing(&bytes, Ground::Transparent, renderer),
+        ImageKind::Svg => drawing(bytes, Ground::Transparent, renderer),
     }
 }
 
-fn drawing(bytes: &[u8], ground: Ground, renderer: SvgRenderer) -> Option<Read> {
-    let drawing = Drawing::parse(bytes, ground, renderer)?;
-    let size = drawing.size();
-    Some(Read::Image(Picture { image: Decoded::Drawing(drawing), size }))
+fn drawing(bytes: Vec<u8>, ground: Ground, renderer: SvgRenderer) -> Option<Read> {
+    let drawing = Drawing::parse(&bytes, ground, renderer)?;
+    let (size, file) = (drawing.size(), Arc::new(Image::from_bytes(ImageFormat::Svg, bytes)));
+    Some(Read::Image(Picture { image: Decoded::Drawing(drawing), size, file }))
 }
 
 /// `None` for one with none, which has no shape to draw it at.

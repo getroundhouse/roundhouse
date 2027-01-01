@@ -1,6 +1,8 @@
 //! The chip a workspace or a chat is drawn as wherever it's named, from what the client holds of it now, with the mark
 //! the sidebar and a chat's tab show. The view holds its references while showing the chips.
 
+use std::rc::Rc;
+
 use client_core::follows::Subject;
 use client_core::records::Snapshot;
 use gpui_kit::{App, ElementId, SharedString};
@@ -16,6 +18,19 @@ pub enum Destination {
     Workspace(WorkspaceId),
     Chat(WorkspaceId, ChatId),
     Proposal(WorkspaceId, ChatId, LinkedProposal),
+}
+
+impl Destination {
+    /// Its address, as it's written in a prompt or a reply.
+    pub fn address(&self) -> protocol::link::Link {
+        use protocol::link::Link;
+        match self {
+            Self::Project(id) => Link::Project(id.clone()),
+            Self::Workspace(id) => Link::Workspace(id.clone()),
+            Self::Chat(_, id) => Link::Chat(id.clone()),
+            Self::Proposal(_, _, proposal) => Link::Proposal(proposal.id.clone()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,8 +120,12 @@ impl LiveChip {
             look::chip(ChipKind::WorkspaceOrChat, ChipSize::Regular, self.name.clone()).doing(self.signal, self.work);
         match &self.link {
             Link::Opening(target) => {
-                let target = target.clone();
-                chip.on_click(id, move |cx| go(target.clone(), cx))
+                let (target, go) = (target.clone(), Rc::new(go));
+                let (shown, opens) = (target.clone(), go.clone());
+                chip.on_click(id, move |cx| go(target.clone(), cx)).right_click_menu(move |menu, window, _| {
+                    let (target, go) = (shown.clone(), opens.clone());
+                    crate::roundhouse_link_rows(menu, &shown.address(), move |cx| go(target.clone(), cx), window)
+                })
             }
             Link::Creating => chip,
             Link::Gone(why) => chip.unresolved(id, *why),

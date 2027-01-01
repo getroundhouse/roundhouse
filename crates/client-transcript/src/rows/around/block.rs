@@ -2,11 +2,11 @@ use ::transcript::calls::typed;
 use client_core::calls::directed;
 use gpui_kit::SharedString;
 use protocol::capability::calls::Call;
-use protocol::client::reader::Item;
+use protocol::client::reader::{Field, Item};
 use protocol::event::ContentBlock;
 use protocol::model::{Seq, ToolUseId};
 
-use super::{Answer, BlockAround, Names, Reply, Subagent};
+use super::{Answer, BlockAround, Names, Reply, Subagent, TextHere};
 use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::transcript::{Directed, DirectedKind, Model};
@@ -32,10 +32,12 @@ impl<'a> BlockAround<'a> {
             .map_or(Reply::Nothing, |item| Reply::linked(item, m, &key, excerpt));
         let server = if let ContentBlock::Call { call, .. } = block { typed::server(call) } else { None };
         let server = server.map(|server| SharedString::from(m.tool_servers.shown(server).to_string()));
+        let partial = item.is_some_and(|item| item.partials.iter().any(|part| part.field == Field::Body));
         let mut drawing = Self {
             position: 0,
             excerpt: excerpt.is_some(),
             chunked: excerpt.is_some() || item.is_some_and(::transcript::chunked),
+            text: if partial { TextHere::Start } else { TextHere::Whole },
             background: item.and_then(|item| item.background.clone()),
             key,
             group,

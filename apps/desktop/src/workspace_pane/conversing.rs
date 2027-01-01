@@ -265,7 +265,7 @@ impl WorkspacePane {
         }
     }
 
-    fn leave_to_type(&mut self, typed: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn leave_to_type(&mut self, typed: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
         self.end_conversation(cx);
         window.focus(&self.composer.input.focus_handle(cx), cx);
         let Some(typed) = typed else { return };

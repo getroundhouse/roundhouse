@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use gpui_kit::base::text::editor_host::LeafGeometry;
 use gpui_kit::{Bounds, Pixels, Point, point, px, size};
 
@@ -49,6 +51,14 @@ impl Geometry {
         let (here, after) = (self.caret(byte), self.caret(next));
         let wraps = after.top() >= here.bottom() - SAME_ROW;
         wraps.then(|| Bounds::new(point(self.bounds().left(), after.top()), here.size))
+    }
+
+    /// Whether what's drawn at `at` is one of `words`, rather than the nearest place between two being in them.
+    pub(super) fn draws(&self, words: &Range<usize>, at: Point<Pixels>, shows: Bounds<Pixels>) -> bool {
+        let near = self.index_for_position(at, shows);
+        let caret = self.caret(near);
+        let before = (caret.top()..caret.bottom()).contains(&at.y) && at.x < caret.left();
+        if before { words.start < near && near <= words.end } else { words.contains(&near) }
     }
 
     /// The blocks its rows are in, with no space between the rows of each: the whole of a leaf of Markdown, and each

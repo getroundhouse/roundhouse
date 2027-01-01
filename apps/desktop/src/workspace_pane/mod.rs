@@ -30,6 +30,8 @@ mod conversing;
 mod dictating;
 mod event;
 mod file_links;
+mod file_menu;
+pub(crate) use file_menu::{FileMenus, Listed, Opens};
 mod file_tab;
 mod finding;
 mod focus;

@@ -29,6 +29,17 @@ pub(crate) struct Parsed {
     pub(in super::super) taken: Taken,
 }
 
+impl Parsed {
+    /// Where the link `under` finds leads, by the words of `leaf` each link is.
+    pub(in super::super) fn link(&self, leaf: u64, under: impl Fn(&Range<usize>) -> bool) -> Option<SharedString> {
+        let leaf = self.leaves.get(usize::try_from(leaf).ok()?)?;
+        let (_, link) = leaf.links.iter().find(|(words, _)| under(words))?;
+        // One written as a reference leads where its definition says, as the kit draws it.
+        let defined = link.identifier.as_ref().and_then(|identifier| self.links.get(identifier));
+        Some(defined.unwrap_or(link).url.clone())
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Start {
     pub(super) byte: usize,
@@ -272,7 +283,7 @@ fn leaf(paragraph: Paragraph, leaves: &mut Vec<Leaf>, prompt: Option<usize>) -> 
         return paragraph;
     }
     let atom = |node: &InlineNode| node.as_image().is_some() || node.as_custom().is_some();
-    let (mut shows, mut atoms) = (String::new(), Vec::new());
+    let (mut shows, mut atoms, mut links) = (String::new(), Vec::new(), Vec::new());
     for (ix, node) in children.iter().enumerate() {
         if atom(node) {
             shows.push(ATOM);
@@ -293,11 +304,13 @@ fn leaf(paragraph: Paragraph, leaves: &mut Vec<Leaf>, prompt: Option<usize>) -> 
         } else {
             let text = node.text();
             atoms.extend(text.matches(ATOM).map(|word| Atom::plain(word.into())));
+            let linked = node.mark_runs().iter().filter_map(|(range, mark)| Some((range, mark.link.clone()?)));
+            links.extend(linked.map(|(range, link)| (shows.len() + range.start..shows.len() + range.end, link)));
             shows.push_str(text);
         }
     }
     let key = next_key(leaves);
-    leaves.push(Leaf::with_atoms(shows, atoms));
+    leaves.push(Leaf::with_atoms(shows, atoms).with_links(links));
     paragraph.with_leaf_key(key)
 }
 

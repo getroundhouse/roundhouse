@@ -54,6 +54,9 @@ Codex reports only the first reroute in each of its turns, so a different model 
 
 ## Selecting text
 
+- **Right-click what's selected and choose Copy,** or press `Cmd-C`.
+- **With nothing selected, right-click a reply and choose Copy reply.** It copies that part as the agent wrote it, with its Markdown. What the agent wrote after a tool call is a separate part.
+- **Right-click a link for Open link and Copy link.** A site's chip in a tool call has the same two.
 - **Shift with an arrow key makes what's selected longer or shorter at the end you moved last,** a character at a time, or a line with up and down. With Option, or Ctrl on Windows and Linux, it goes a word at a time. The chat scrolls to bring that end into view, so held down, it goes on past the window's edge. The keys do the same in a proposal's page and in a Markdown file shown rendered.
 
 ## Tool calls
@@ -229,6 +232,9 @@ The app draws bar and line charts, flowcharts, sequence diagrams and most other 
 ![A reply that points to a screenshot in the workspace](../../../spec/screens/reply-image.png)
 
 - **A click opens it,** as big as it is, up to what fits in the window, whether it's alone on a line or among the reply's words. Escape or a click closes it.
+- **A right-click opens its menu,** in the reply and once it's opened. **Copy image** copies a PNG, whatever kind of image it is. Linux doesn't have it. **Save image as…** saves the file the agent sent. **Open file** shows the file as it is now, and **Copy path** copies where it is in the worktree.
+- **A diagram's menu also has Copy Mermaid,** which copies what the agent wrote. A diagram is saved as a PNG.
+- **An image in your prompt, or from a tool,** can be copied and saved the same way. One attached to a draft can be removed from its menu too.
 - **A large image**, such as a design's board, is drawn smaller in the reply, and opens at all of its pixels.
 - **An image in a link goes where the link does** instead, as a badge does.
 - **Some images open nothing:** one in a heading, a table or a footnote, one written with its address given elsewhere in the reply, as `![The board][board]` is, several together in bold or italics with no words, one beside nothing but HTML, and one in what a subagent did, shown under its call.
@@ -261,6 +267,8 @@ A video the agent's reply points to plays in the reply, if it's a WebM in the wo
 
 On desktop, a link to a file in a reply shows as a file chip. Rest the pointer on it to see its path, or click to open it in the [file tab](../the-diff.md#a-file-opened-from-all-files).
 
+Right-click the chip to add the file to your prompt, find it in All files, copy its path or open it in another app. [A file's menu](../the-diff.md#a-files-menu) has every choice. A file's chip in a tool call has the same menu.
+
 Roundhouse asks agents to link to files by their paths from the top of the worktree. A filename written as plain text stays text.
 
 A full path can open a file outside the worktree, including from a tool call. The file opens [read-only until you choose Edit file](../the-diff.md#editing-a-file). Click the filename to see the current file, or the Read row to see what the agent received.
@@ -280,6 +288,8 @@ A link to a folder in the worktree opens it in All files, at the top of the list
 Click a project name to show it in the sidebar. Roundhouse expands the project and leaves your chat open. On iPhone, tap the name to go to the project in the workspace list.
 
 Click a workspace or chat name in a prompt or reply to open it. The mark beside the name changes as the agent works. On desktop, a link to an archived workspace or one of its chats opens its [read-only history](../../guides/search.md#read-an-archived-workspace). The workspace stays archived.
+
+On desktop, right-click the name and choose **Copy link** to paste it somewhere else.
 
 Paste a Roundhouse link to a project, [workspace](../../guides/link-to-a-workspace.md), chat or proposal into a prompt on desktop, iPhone or iPad to see its name. Links also work in **New workspace**, queued prompts, answers to questions, tool feedback, [proposal answers and notes](#proposals) and comments on files and diffs. Secret answers stay masked. If you type the address, a space after it finishes the link. The agent gets the full address.
 

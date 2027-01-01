@@ -15,7 +15,7 @@ use crate::icon_sizes::IconSizing as _;
 use crate::shape::{Corner, EDGE, Shaped as _};
 use crate::space::Space;
 use crate::typography::Typeset as _;
-use crate::{Hand as _, Input, Moving, MovingMarks, Signal, Tooltipped as _, Work};
+use crate::{Hand as _, Input, Menu, Moving, MovingMarks, RightClickMenu as _, Signal, Tooltipped as _, Work};
 
 /// For a file or a folder, `names` is its path, of which it shows the last part.
 pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> Chip {
@@ -64,8 +64,10 @@ pub struct Chip {
     gives_way: bool,
 }
 
+type BuildMenu = Box<dyn Fn(Menu, &mut Window, &mut App) -> Menu>;
+
 enum Action {
-    Open { open: Box<dyn Fn(&mut App)>, shares_hover: bool },
+    Open { open: Box<dyn Fn(&mut App)>, shares_hover: bool, menu: Option<BuildMenu> },
     Explain(SharedString),
 }
 
@@ -99,7 +101,15 @@ impl Chip {
 
     /// A link within a row. Opening the link leaves the row itself alone.
     pub fn on_click(mut self, id: ElementId, open: impl Fn(&mut App) + 'static) -> Self {
-        self.action = Some((id, Action::Open { open: Box::new(open), shares_hover: false }));
+        self.action = Some((id, Action::Open { open: Box::new(open), shares_hover: false, menu: None }));
+        self
+    }
+
+    /// What a right-click on a link offers.
+    pub fn right_click_menu(mut self, build: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static) -> Self {
+        if let Some((_, Action::Open { menu, .. })) = &mut self.action {
+            *menu = Some(Box::new(build));
+        }
         self
     }
 
@@ -357,12 +367,17 @@ impl Action {
             .when(Input::of(window) == Input::Pointer, |chip| chip.hover(move |style| style.bg(hover)))
             .test_support();
         match self {
-            Action::Open { open, .. } => chip.hand().role(Role::Link).on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                open(cx);
-            }),
-            Action::Explain(why) => chip.says(why, window),
+            Action::Open { open, menu, .. } => {
+                let chip = chip.hand().role(Role::Link).on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    open(cx);
+                });
+                match menu {
+                    Some(menu) => chip.right_click_menu(menu, window).into_any_element(),
+                    None => chip.into_any_element(),
+                }
+            }
+            Action::Explain(why) => chip.says(why, window).into_any_element(),
         }
-        .into_any_element()
     }
 }

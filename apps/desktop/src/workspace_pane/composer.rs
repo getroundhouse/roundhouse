@@ -74,6 +74,36 @@ impl WorkspacePane {
                 && self.active.as_ref().and_then(|id| self.chats.get(id)).is_some_and(|chat| chat.restored))
     }
 
+    /// Shows the chat, then has `write` change its draft. `again` is what to do once a draft that's still loading has.
+    pub(super) fn write_in_draft(
+        &mut self,
+        again: &'static str,
+        cx: &mut Context<Self>,
+        write: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        self.show_chat(cx);
+        let chat = self.active.clone();
+        self.with_window(cx, move |t, window, cx| {
+            if t.active != chat {
+                return;
+            }
+            if !t.can_edit() {
+                return cx.emit(PaneEvent::Error(format!("Wait for the draft to load, then {again}.")));
+            }
+            write(t, window, cx);
+            t.keep_typed(true, cx);
+        });
+    }
+
+    /// Adds `text` to the composer on a new line, and shows the chat with the composer ready to say more.
+    pub(super) fn add_to_composer(&mut self, text: String, cx: &mut Context<Self>) {
+        self.write_in_draft("add the comment again", cx, move |t, window, cx| {
+            let typed = t.composer.text(cx);
+            let joined = if typed.trim().is_empty() { text } else { format!("{}\n{text}", typed.trim_end()) };
+            t.composer.restore_at_end(joined, window, cx);
+        });
+    }
+
     fn ready_to_send(&self) -> bool {
         self.reads.draft_ready
             && self.hub == Hub::Here

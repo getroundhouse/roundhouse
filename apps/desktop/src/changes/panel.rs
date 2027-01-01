@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
+use client_ui::{FileIs, FilePlace};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -19,6 +20,7 @@ use crate::file_tree::{
 use crate::patch::FileStatus;
 use crate::review::{ChangedEntry, ChangedRow, Review};
 use crate::shared_choice::{choose, chosen};
+use crate::workspace_pane::{FileMenus, Listed, Opens};
 
 #[derive(Clone, Debug)]
 pub enum ChangesEvent {
@@ -39,6 +41,7 @@ fn toggle_layout(cx: &mut App) {
 
 pub struct Changes {
     pub(super) review: Entity<Review>,
+    menus: FileMenus,
     pub(super) showing: Option<ChangedEntry>,
     pub(super) closed: HashSet<String>,
     /// Laid out again only when the files, the layout or the folders closed change, since a branch can change
@@ -52,13 +55,14 @@ pub struct Changes {
 impl EventEmitter<ChangesEvent> for Changes {}
 
 impl Changes {
-    pub fn new(review: Entity<Review>, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(review: Entity<Review>, menus: FileMenus, cx: &mut Context<Self>) -> Self {
         let observing = cx.observe(&review, |t, _, cx| {
             t.laid_out = None;
             cx.notify();
         });
         Self {
             review,
+            menus,
             showing: None,
             closed: HashSet::new(),
             rows: Vec::new(),
@@ -142,6 +146,7 @@ impl Changes {
                         window,
                         cx,
                     ))
+                    .right_click_menu(self.menus.of_row(Listed::folder(FilePlace::Changed, &path)))
                     .on_click(cx.listener(move |t, _, _, cx| t.toggle_folder(&path, &names, cx)))
                     .into_any_element(),
                 ),
@@ -149,8 +154,15 @@ impl Changes {
                     let (file, twins) = file?;
                     let showing = open.as_ref().is_some_and(|open| open.is(&file.path, file.untracked, twins.shared));
                     let comments = commented.get(file.path.as_ref()).copied().unwrap_or_default();
-                    let listed = Listed { id: row_id(&file.path, twins.second), depth, showing, comments };
-                    Some(file_row(&file, listed, layout, &line_text, window, cx))
+                    let drawn = Drawn { id: row_id(&file.path, twins.second), depth, showing, comments };
+                    let menu = self.menus.of_row(Listed {
+                        place: FilePlace::Changed,
+                        is: if file.status == FileStatus::Removed { FileIs::Deleted } else { FileIs::File },
+                        path: file.path.as_ref().into(),
+                        opens: Opens::Diff(file.entry()),
+                    });
+                    let row = file_row(&file, drawn, layout, &line_text, window, cx).right_click_menu(menu);
+                    Some(row.into_any_element())
                 }
             })
             .collect()
@@ -263,7 +275,7 @@ fn row_id(path: &str, twinned: bool) -> String {
 }
 
 /// Where a file's row is in the list, and what it shows that the file doesn't say.
-struct Listed {
+struct Drawn {
     id: String,
     depth: usize,
     showing: bool,
@@ -272,13 +284,13 @@ struct Listed {
 
 fn file_row(
     file: &ChangedRow,
-    listed: Listed,
+    drawn: Drawn,
     layout: Layout,
     line_text: &LineText,
     window: &Window,
     cx: &mut Context<Changes>,
-) -> AnyElement {
-    let Listed { id, depth, showing, comments } = listed;
+) -> look::ListRow {
+    let Drawn { id, depth, showing, comments } = drawn;
     let muted = look::colors(cx).text_muted;
     let path = file.path.clone();
     let (folders, name) = split(&path);
@@ -313,7 +325,6 @@ fn file_row(
                 .child(status),
         )
         .on_click(cx.listener(move |_, _, _, cx| cx.emit(ChangesEvent::Open(entry.clone()))))
-        .into_any_element()
 }
 
 /// A folder icon as big as All files' folders, since it stands for its row too.

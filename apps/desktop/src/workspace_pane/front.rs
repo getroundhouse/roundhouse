@@ -31,9 +31,9 @@ impl WorkspacePane {
             if let Some(tab) = &mut diff.tab {
                 tab.in_front = front == Showing::File;
             }
-            // All files marks the file the tab shows once it's in front, rather than a folder a link opened.
+            // All files marks the file the tab shows once it's in front, rather than what a link or a menu led to.
             if front == Showing::File {
-                diff.all_files.update(cx, AllFiles::unmark_folder);
+                diff.all_files.update(cx, AllFiles::unmark_revealed);
             }
         }
         self.subagents.set_in_front(front == Showing::Subagent);

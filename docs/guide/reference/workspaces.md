@@ -120,13 +120,14 @@ You can also [ask the agent to archive its workspace](../guides/archive-and-rest
 
 ## Restoring
 
-Choose an archived workspace on Home or in the [palette](../guides/search.md) to read its chats while it stays archived. To bring it back, choose **Restore workspace** under its chats or **Restore** at the end of its row on Home. Roundhouse makes the worktree again from its branch and runs setup again.
+Choose an archived workspace on Home or in the [palette](../guides/search.md) to read its chats while it stays archived. To bring it back, choose **Restore workspace** under its chats, or **Restore** at the end of its row on Home or in the row's right-click menu. Roundhouse makes the worktree again from its branch and runs setup again.
 
 ## Home
 
 Home, at the top of the sidebar, starts with **Showing all**, so the list includes archived workspaces across all projects. When you return to Home, it keeps your search, filters and sort order.
 
 - **A row is a workspace:** its mark, its title, how many lines it has added and removed, its project, and a button to archive it or bring it back.
+- **A right-click on a row opens the menu it has in the sidebar.** An archived workspace's has **Restore** and **Copy link**.
 - **The search matches a workspace's title or its branch.**
 - **Filter the list** by project or choose **Hiding archived** or **Only archived**.
 - **Sort** by last active, by when each workspace was made, or by title, which the menu calls `Name`.

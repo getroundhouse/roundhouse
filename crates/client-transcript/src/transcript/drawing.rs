@@ -102,7 +102,7 @@ impl Render for Transcript {
         });
         let chat = self.with_diagnostics(chat, window, cx);
         let chat = self.with_connection_warning(chat, window, cx);
-        with_step_keys(self.selection.with_keys(chat), cx)
+        self.selection.with_menu(with_step_keys(self.selection.with_keys(chat), cx), window)
     }
 }
 

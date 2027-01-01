@@ -23,7 +23,7 @@ impl Transcript {
             files,
             |id| {
                 let Loaded::Ready(picture) = model.pictures.get(id)? else { return None };
-                Some((picture.image.inline(), picture.size))
+                Some((picture.inline(), picture.size))
             },
             window,
             cx,

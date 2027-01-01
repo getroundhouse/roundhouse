@@ -9,8 +9,8 @@ use geometry::Geometry;
 use gpui_kit::base::TextSelection;
 use gpui_kit::base::input::{Copy, SelectAll};
 use gpui_kit::{
-    App, Bounds, ClickEvent, ClipboardItem, Div, ElementId, FocusHandle, InteractiveElement as _, MouseButton, Pixels,
-    Point, SharedString, Window,
+    App, Bounds, ClickEvent, ClipboardItem, Div, ElementId, FocusHandle, Hitbox, InteractiveElement as _, MouseButton,
+    Pixels, Point, SharedString, Window,
 };
 use look::motion::ScrollingOn;
 use places::{copied, line_around, selected, word_around};
@@ -68,7 +68,7 @@ pub(crate) struct Selection {
     pub(super) reveal: Reveal,
     pub(super) paging: Paging,
     pub(crate) file_links: Option<crate::FileLinks>,
-    roundhouse: Option<OpenLink>,
+    pub(super) roundhouse: Option<OpenLink>,
 }
 
 #[derive(Default)]
@@ -82,6 +82,8 @@ pub(super) struct Selecting {
     /// In the order they were drawn, which is the chat's.
     pub(super) drawn: Vec<Drawn>,
     pub(super) keyed: Keyed,
+    /// Where the texts are in the frame that's shown, under what's drawn over them.
+    pub(super) surface: Option<Hitbox>,
 }
 
 pub(super) struct Drag {

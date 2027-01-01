@@ -1,13 +1,17 @@
 use ::transcript::markdown::{Chip, Label};
+use client_ui::FilePlace;
 use gpui_kit::base::text::editor_host::InlineNode;
 use gpui_kit::component::text::markdown_ast::Node;
 use gpui_kit::component::text::{
     InlineElement, InlineRenderContext, MarkdownNode, MarkdownParseContext, MarkdownPlugin,
 };
-use gpui_kit::{App, ElementId, InteractiveElement as _, ParentElement as _, TestSupportExt as _, Window, div};
-use look::{Tooltipped as _, Typeset as _};
+use gpui_kit::{
+    App, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _, TestSupportExt as _, Window, div,
+};
+use look::{RightClickMenu as _, Tooltipped as _, Typeset as _};
 
 use super::address::{Address, FileLink};
+use super::opening::FileLinks;
 
 pub(crate) struct FileChip {
     file: FileLink,
@@ -15,7 +19,9 @@ pub(crate) struct FileChip {
     pub(crate) label: Option<Label>,
 }
 
-pub(crate) struct DrawsFileChips;
+pub(crate) struct DrawsFileChips {
+    pub(crate) files: Option<FileLinks>,
+}
 
 pub(crate) struct ReadsFileChips {
     pub(crate) from: usize,
@@ -72,6 +78,10 @@ impl MarkdownPlugin for DrawsFileChips {
         };
         let id = ElementId::NamedInteger(format!("file-link/{}", file.path).into(), u64::try_from(*at).ok()?);
         let chip = div().id(id).apart_from_its_text().child(chip).says(target, window).test_support();
+        let chip = match self.files.as_ref().and_then(|files| files.menu_of(file.clone(), FilePlace::Chip)) {
+            Some(menu) => chip.right_click_menu(menu, window).into_any_element(),
+            None => chip.into_any_element(),
+        };
         Some(InlineElement::new(chip).with_baseline(size.baseline(window, cx)))
     }
 }

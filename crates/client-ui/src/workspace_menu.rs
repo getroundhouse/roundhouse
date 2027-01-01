@@ -8,7 +8,10 @@ use client_core::{Hub, ListWatch};
 use gpui_kit::assets::IconName;
 use gpui_kit::{App, Task, WeakEntity, Window};
 use protocol::client::chat_lists::{ChatList, ChatRow, WorkspaceRow};
+use protocol::link::Link;
+use protocol::model::WorkspaceId;
 
+use crate::link_menu::copy_link;
 use crate::mark_row;
 
 pub type Choose = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -81,11 +84,7 @@ impl WorkspaceMenu {
                 menu
             };
             let menu = match reach {
-                look::Reach::Desk => {
-                    let id = id.clone();
-                    let copy = look::menu_row("Copy link").icon(IconName::Link).copies();
-                    menu.row(copy.on_choose(move |_, cx| crate::references::prompt_links::copy_workspace(&id, cx)))
-                }
+                look::Reach::Desk => menu.row(copy_link(&Link::Workspace(id.clone()))),
                 look::Reach::Handheld => menu,
             };
             let row = look::menu_row("Archive").icon(IconName::Archive).removes().off(cant_archive);
@@ -94,24 +93,24 @@ impl WorkspaceMenu {
     }
 }
 
-/// What a chat's menu offers, and a workspace's starts with.
-pub fn marking_and_renaming(
-    marking: Option<(Mark, Choose)>,
-    rename: Choose,
-) -> impl Fn(look::Menu, &mut Window, &mut App) -> look::Menu + 'static {
-    move |menu, _, _| first_rows(menu, marking.as_ref(), &rename)
+/// For an archived workspace, which is only read until it's restored.
+pub fn archived_workspace_rows(menu: look::Menu, id: &WorkspaceId, restore: &Choose, off: bool) -> look::Menu {
+    let row = look::menu_row("Restore").icon(IconName::ArchiveRestore).off(off);
+    menu.row(choosing(row, restore)).row(copy_link(&Link::Workspace(id.clone())))
 }
 
-fn first_rows(menu: look::Menu, marking: Option<&(Mark, Choose)>, rename: &Choose) -> look::Menu {
+pub(crate) fn choosing(row: look::MenuRow, does: &Choose) -> look::MenuRow {
+    let does = does.clone();
+    row.on_choose(move |window, cx| does(window, cx))
+}
+
+/// What a chat's menu and a workspace's both start with.
+pub(crate) fn first_rows(menu: look::Menu, marking: Option<&(Mark, Choose)>, rename: &Choose) -> look::Menu {
     let menu = match marking {
-        Some((mark, does)) => {
-            let does = does.clone();
-            menu.row(mark_row(*mark).on_choose(move |window, cx| does(window, cx)))
-        }
+        Some((mark, does)) => menu.row(choosing(mark_row(*mark), does)),
         None => menu,
     };
-    let rename = rename.clone();
-    menu.row(look::menu_row("Rename…").icon(IconName::Pencil).on_choose(move |window, cx| rename(window, cx)))
+    menu.row(choosing(look::menu_row("Rename…").icon(IconName::Pencil), rename))
 }
 
 fn read_for_menu<V: 'static>(

@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use desktop::file_view::opened_with_system;
+use desktop::system_opens::opened_with_system;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::attachment::{Attachment, MediaType};
 use protocol::event::LinkedImage;

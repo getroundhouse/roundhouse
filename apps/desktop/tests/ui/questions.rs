@@ -41,7 +41,7 @@ async fn ask_in_turn(turn: &mut AgentTurn, questions: Vec<Question>) {
     turn.event(result);
 }
 
-fn queue_questions(hub: &TestHub, questions: Vec<Question>) {
+pub(crate) fn queue_questions(hub: &TestHub, questions: Vec<Question>) {
     hub.queue_turn(move |mut turn| {
         let questions = questions.clone();
         async move {
