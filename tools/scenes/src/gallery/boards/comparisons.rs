@@ -108,6 +108,7 @@ fn member(n: u64) -> StackMember {
         _ => ChecksRollup::Passed,
     };
     StackMember {
+        state: Some(said.state),
         number: pr.number,
         title: if n == 176 { "List open pull requests".into() } else { said.about.title },
         url: said.about.url,

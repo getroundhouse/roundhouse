@@ -70,6 +70,7 @@ impl Metadata {
 
 fn member(pr: &Value, number: PullRequestNumber) -> Option<StackMember> {
     Some(StackMember {
+        state: Some(PrState::Open),
         number,
         title: pr["title"].as_str()?.to_owned(),
         url: pr["url"].as_str()?.to_owned(),

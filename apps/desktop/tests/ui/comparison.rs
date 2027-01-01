@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
 use protocol::comparison::{BaseChoices, DiffRange, LocalBase};
-use protocol::model::{GitDiff, Local, OwnPullRequest, StackMember, WorkspaceId};
+use protocol::model::{ChecksRollup, GitDiff, Local, OwnPullRequest, PrState, StackMember, WorkspaceId};
 use protocol::worker::{AdvanceBase, ReadBases};
 use test_hub::{TestHub, WorkerAnswer};
 
@@ -25,11 +25,12 @@ fn stack(numbers: &[u64]) -> OwnPullRequest {
         let pr = protocol::fixtures::pull_request(n);
         let said = pr.summary.said;
         StackMember {
+            state: Some(said.state),
             number: pr.number,
             title: said.about.title,
             url: said.about.url,
             head: said.head,
-            base: said.base,
+            base: format!("base-{n}").into(),
             rollup: None,
         }
     });
@@ -50,7 +51,7 @@ fn a_range_follows_stack_order_and_survives_all_files(cx: &mut TestAppContext) {
     assert!(ui.bounds("stack-30").top() < ui.bounds("stack-12").top());
     assert!(ui.bounds("stack-12").top() < ui.bounds("stack-75").top());
     ui.click("stack-30");
-    let one = DiffRange { base: "head-12".to_owned(), tip: Some("head-30".into()) };
+    let one = DiffRange { base: "base-30".to_owned(), tip: Some("head-30".into()) };
     assert_eq!(selected(&ui, &diff), Some(one.clone()));
     ui.click("diff-base");
     ui.hover("stack-75");
@@ -70,6 +71,47 @@ fn a_range_follows_stack_order_and_survives_all_files(cx: &mut TestAppContext) {
     ui.click("stack-checkout");
     assert_eq!(selected(&ui, &diff), None);
     assert_eq!(hub.workspace_record(&id).branch, branch);
+}
+
+#[gpui_kit::test]
+fn a_closed_checkout_keeps_the_selected_pr_as_the_whole_stack_merges(cx: &mut TestAppContext) {
+    let history = |states: [PrState; 3], base: &str| {
+        let mut own = stack(&[75, 12, 30]);
+        own.pull_request.summary.said.state = states[1];
+        own.pull_request.summary.said.base = base.into();
+        let stack = &mut own.pull_request.stack.as_mut().unwrap().said;
+        let members = stack.members.as_mut().unwrap();
+        members[1].base = base.into();
+        for (member, state) in members.iter_mut().zip(states) {
+            member.state = Some(state);
+            member.rollup = Some(ChecksRollup::Failed);
+        }
+        own
+    };
+    let (hub, mut ui, diff, id) = open_on_changes(cx, |hub, id| {
+        checkout(hub, id);
+        let mixed = history([PrState::Merged, PrState::Closed, PrState::Open], "base-12");
+        hub.set_pull_request(id, Some(&mixed));
+    });
+    ui.wait_for_editable_draft();
+    ui.wait("the stack", |ui| ui.has("stack-30"));
+    assert!(ui.bounds("stack-12").contains(&ui.bounds("stack-checkout").center()));
+    ui.click("stack-30");
+    assert_eq!(selected(&ui, &diff), Some(DiffRange { base: "base-30".into(), tip: Some("head-30".into()) }));
+    ui.press("down");
+    assert_eq!(selected(&ui, &diff), Some(DiffRange { base: "base-12".into(), tip: Some("head-12".into()) }));
+
+    hub.set_pull_request(&id, Some(&history([PrState::Merged; 3], "squashed")));
+    let merged = DiffRange { base: "squashed".into(), tip: Some("head-12".into()) };
+    ui.wait("the selected PR’s new base", |ui| selected(ui, &diff).as_ref() == Some(&merged));
+    ui.click("stack-75");
+    assert_eq!(selected(&ui, &diff), Some(DiffRange { base: "base-75".into(), tip: Some("head-75".into()) }));
+    ui.click("stack-30");
+    ui.click("diff-base");
+    ui.click("stack-12");
+    assert_eq!(selected(&ui, &diff), Some(DiffRange { base: "head-12".into(), tip: Some("head-30".into()) }));
+    ui.click("stack-checkout");
+    assert_eq!(selected(&ui, &diff), None);
 }
 
 #[gpui_kit::test]
@@ -209,7 +251,7 @@ fn the_arrow_keys_move_the_range_and_home_returns_to_the_checkout(cx: &mut TestA
     ui.press("shift-down");
     assert_eq!(selected(&ui, &diff), Some(DiffRange { base: "head-75".into(), tip: Some("head-30".into()) }));
     ui.press("down");
-    assert_eq!(selected(&ui, &diff), Some(DiffRange { base: "head-75".into(), tip: Some("head-12".into()) }));
+    assert_eq!(selected(&ui, &diff), Some(DiffRange { base: "base-12".into(), tip: Some("head-12".into()) }));
     ui.press("home");
     assert_eq!(selected(&ui, &diff), None);
 }

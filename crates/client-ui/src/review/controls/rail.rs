@@ -8,19 +8,10 @@ use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, MouseButton, MouseMoveEvent, ParentElement as _,
     Pixels, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div, point, px, size,
 };
-use look::{Corner, Hand as _, Lined as _, Shaped as _, Sign, Space, Strength, Tooltipped as _, Type, Work};
-use protocol::model::{ChecksRollup, StackMember};
+use look::{Corner, Hand as _, Lined as _, Shaped as _, Space, Strength, Tooltipped as _, Type};
 
+use super::status::Status;
 use super::{ComparisonPanel, Picker, row};
-
-pub(super) fn sign(member: &StackMember) -> Option<Sign> {
-    match member.rollup {
-        Some(ChecksRollup::Failed) => Some(Sign::Problem),
-        Some(ChecksRollup::Passed) => Some(Sign::Ready),
-        Some(ChecksRollup::Running) => Some(Sign::Waiting),
-        None | Some(ChecksRollup::Unknown) => None,
-    }
-}
 
 impl ComparisonPanel {
     pub fn home(&mut self, cx: &mut Context<Self>) {
@@ -122,11 +113,9 @@ impl ComparisonPanel {
     fn contents(&self, n: usize, window: &Window, cx: &Context<Self>) -> gpui_kit::Div {
         let colors = look::colors(cx);
         let icon = if let Some(member) = self.selection.member(n) {
-            if let Some(sign) = sign(member) {
-                Icon::new(sign.icon()).text_color(sign.color(Work::Open, colors))
-            } else {
-                Icon::new(Lucide::GitPullRequest).text_color(colors.text_muted)
-            }
+            Status::of(member)
+                .icon(cx)
+                .unwrap_or_else(|| Icon::new(Lucide::GitPullRequest).text_color(colors.text_muted))
         } else {
             Icon::new(Lucide::GitBranch).text_color(colors.text_faint)
         };
@@ -146,12 +135,11 @@ impl ComparisonPanel {
         let label = match self.selection.member(n) {
             None => format!("{} · Stack base", self.selection.at(0).label()),
             Some(pr) if n == self.selection.checkout() => format!(
-                "#{} · {} · Checked out on {}. Click the number for committed changes.",
-                pr.number.get(),
-                pr.title,
+                "{} · Checked out on {}. Click the number for committed changes.",
+                Status::label(pr),
                 self.selection.branch()
             ),
-            Some(pr) => format!("#{} · {}", pr.number.get(), pr.title),
+            Some(pr) => Status::label(pr),
         };
         let id = if pinned {
             "stack-pin".into()

@@ -15,6 +15,7 @@ use look::{ControlSize, FieldKind, IconSize, IconSizing as _, RowSize, Space, Ty
 use protocol::client::workspaces::WorkspacesClient;
 use protocol::comparison::LocalBase;
 
+use super::status::Status;
 use super::{ComparisonPanel, Picker};
 use crate::replace_query;
 use crate::review::Review;
@@ -250,7 +251,7 @@ impl ComparisonPanel {
     fn preview_at(&self, n: usize, width: Pixels, window: &Window, cx: &App) -> Div {
         let colors = look::colors(cx);
         let name = match self.selection.member(n) {
-            Some(pr) => format!("#{} · {}", pr.number.get(), pr.title),
+            Some(pr) => Status::label(pr),
             None => self.selection.at(0).label(),
         };
         let tip = self.selection.at(self.selection.tip()).label();

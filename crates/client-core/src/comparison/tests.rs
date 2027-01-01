@@ -17,6 +17,7 @@ fn stack(numbers: &[u64]) -> Selection {
                 head: said.head,
                 base: said.base,
                 rollup: None,
+                state: None,
             }
         })
         .collect();
@@ -38,6 +39,24 @@ fn the_same_endpoints_can_include_or_exclude_local_edits() {
     assert_eq!(selected.highlight(2, Some(0)), Highlight::Tip);
     assert_eq!(selected.highlight(1, Some(0)), Highlight::Included);
     assert_eq!(selected.highlight(1, Some(1)), Highlight::Outside);
+}
+
+#[test]
+fn a_single_pr_follows_its_recorded_base_but_an_explicit_range_follows_the_chosen_heads() {
+    let mut selected = stack(&[75, 12, 30]);
+    selected.select(2);
+    let one = DiffRange { base: "base".into(), tip: Some("head-12".into()) };
+    assert_eq!(selected.range(), Some(one.clone()));
+    selected.span(2, 2);
+    assert_eq!(selected.range(), Some(one));
+
+    selected.synchronize(stack(&[30, 12, 75]));
+    assert_eq!(selected.range().unwrap().base, "base");
+    assert!(selected.set_base(selected.at(1)));
+    assert_eq!(selected.range().unwrap().base, "head-30");
+    selected.select(2);
+    selected.span(1, 2);
+    assert_eq!(selected.range().unwrap().base, "head-30");
 }
 
 #[test]

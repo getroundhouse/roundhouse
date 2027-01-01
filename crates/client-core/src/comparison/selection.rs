@@ -9,7 +9,8 @@ use crate::records::InWorkspace;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Tip {
     Workspace,
-    PullRequest(PullRequestNumber),
+    Single(PullRequestNumber),
+    Range(PullRequestNumber),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -89,7 +90,9 @@ impl Selection {
         let same = self.branch == next.branch && self.default == next.default;
         if same && (self.edits() || self.committed().is_some_and(|pr| next.positions.contains_key(&pr.number))) {
             next.tip = self.tip;
-            if !next.set_base(self.base.clone()) {
+            if matches!(self.tip, Tip::Single(_)) {
+                next.select(next.tip());
+            } else if !next.set_base(self.base.clone()) {
                 next.home();
             }
         }
@@ -138,7 +141,7 @@ impl Selection {
     pub fn tip(&self) -> usize {
         match self.tip {
             Tip::Workspace => self.checkout,
-            Tip::PullRequest(number) => self.positions[&number],
+            Tip::Single(number) | Tip::Range(number) => self.positions[&number],
         }
     }
 
@@ -159,6 +162,9 @@ impl Selection {
     }
 
     pub fn base_position(&self) -> Option<usize> {
+        if matches!(self.tip, Tip::Single(_)) {
+            return Some(self.tip() - 1);
+        }
         match &self.base {
             Base::Pr(number) => self.positions.get(number).copied(),
             Base::Ref(_) | Base::Commit => (self.base == self.root).then_some(0),
@@ -171,22 +177,35 @@ impl Selection {
         {
             return false;
         }
+        if let Tip::Single(number) = self.tip {
+            self.tip = Tip::Range(number);
+        }
         self.base = base;
         true
     }
 
     pub fn select(&mut self, n: usize) {
         let Some(member) = self.member(n) else { return };
-        self.tip = Tip::PullRequest(member.number);
-        self.base = self.at(n - 1);
+        let number = member.number;
+        // After a squash or rebase the PR below may no longer name this PR's base.
+        self.base = if self.member(n - 1).is_some_and(|previous| previous.head != member.base) {
+            Base::Ref(member.base.to_string())
+        } else {
+            self.at(n - 1)
+        };
+        self.tip = Tip::Single(number);
     }
 
     /// The lower endpoint is excluded. Extending a workspace diff downwards keeps local edits.
     pub fn span(&mut self, a: usize, b: usize) {
         let tip = a.max(b);
         let Some(member) = self.member(tip) else { return };
-        if tip != self.tip() {
-            self.tip = Tip::PullRequest(member.number);
+        if tip != self.tip() || !self.edits() {
+            if a == b {
+                self.select(tip);
+                return;
+            }
+            self.tip = Tip::Range(member.number);
         }
         self.base = self.at(if a == b { tip - 1 } else { a.min(b) });
     }
