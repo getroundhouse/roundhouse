@@ -4,7 +4,7 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as
 use std::path::Component;
 
 use client_core::stand_in_hub::{Does, StandIn};
-use process::testing::{Shipped, files_under};
+use process::testing::files_under;
 use protocol::paths::{DaemonFiles, daemon_version_line, worker_file, worker_version_line};
 
 use super::*;

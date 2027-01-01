@@ -7,11 +7,10 @@ use std::sync::Arc;
 
 use hub_endpoint::{HubEndpoint, LOOPBACK_PORTS, Relays};
 use process::ProcessRecord;
-use process::testing::WholeEnvironment;
+use process::testing::{ENV_TEST_PROCESS, WholeEnvironment};
 use protocol::dialing::{Ticket, TicketSecret, WorkerTicket};
 use protocol::model::InstanceId;
 use protocol::paths::{LAUNCHED_RECORD_FILE, WORKER_LOCK_FILE, WORKER_RECORD_FILE, worker_log};
-use protocol::testing::ENV_TEST_PROCESS;
 use providers::local::{LocalConfig, LocalProvider};
 use providers::{Provider as _, ProviderError, WorkerBuilds};
 

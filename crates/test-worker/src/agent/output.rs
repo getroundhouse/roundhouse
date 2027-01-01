@@ -1,5 +1,5 @@
 //! In-order delivery of scripted output and barriers for tests waiting on publication.
-use agents::{AgentOutput, ExecutionReport};
+use agent_interface::{AgentOutput, ExecutionReport};
 use tokio::sync::{mpsc, oneshot};
 
 pub(super) enum Saying {

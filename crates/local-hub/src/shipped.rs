@@ -1,9 +1,8 @@
 use std::path::Path;
 use std::{fs, io};
 
+use process::testing::{install_bundle, install_bundle_helper, install_program};
 use protocol::paths::{DaemonFiles, daemon_file};
-
-use super::{install_bundle, install_program};
 
 /// How a build ships its daemon. Nothing in a bundle's files needs a Mac, so a test of what's done with one runs
 /// wherever the plain program's does, where a bundle is only a folder.
@@ -33,10 +32,7 @@ impl Shipped {
             }
             Self::Bundle => {
                 let daemon = DaemonFiles::bundle_in(dir);
-                let helper = daemon.worker();
-                fs::create_dir_all(daemon.whole().join("Contents/Helpers"))?;
-                install_program(worker, &helper)?;
-                super::bundle::seal(&helper)?;
+                install_bundle_helper(worker, &daemon.worker())?;
                 install_bundle(source, daemon.whole(), &daemon.program())?;
                 Ok(daemon)
             }

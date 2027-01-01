@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use fetching::serving::Reply;
-use process::testing::Shipped;
+use local_hub::Shipped;
 use protocol::client::switches::{HubSwitchesClient, SetOutcome, Switch};
 use protocol::client::updates::{Channel, HubUpdatesClient, UpdateAttempt, UpdateOutcome, UpdateRefusal, UpdateStatus};
 

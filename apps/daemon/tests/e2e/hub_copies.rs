@@ -4,7 +4,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use process::testing::Shipped;
+use local_hub::Shipped;
 use protocol::StampedBuild;
 use protocol::paths::{DaemonFiles, Paths};
 

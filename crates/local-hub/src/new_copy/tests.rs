@@ -4,16 +4,16 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use process::testing::{Shipped, files_under};
+use process::testing::files_under;
 use protocol::Build;
 use protocol::paths::{DAEMON_NAME, DaemonFiles, Paths, worker_file};
 
 use super::publish_copy;
-use crate::Daemon;
 use crate::tests::{
     VERSION, build, build_dir, daemon_script, files_in, install, names_of, paths_in, ship, ship_pair, stamped,
     wait_for, worker_script,
 };
+use crate::{Daemon, Shipped};
 
 /// Reads its original from a pipe, so it can be caught halfway.
 struct CopyFromPipe {

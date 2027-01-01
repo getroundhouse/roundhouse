@@ -173,7 +173,8 @@ fn relink(target: &Path, at: &Path) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use process::testing::{Shipped, files_under};
+    use local_hub::Shipped;
+    use process::testing::files_under;
 
     use super::*;
     use crate::service::testing::{names_in, unpacked};

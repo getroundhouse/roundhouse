@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
-use agents::{
+use agent_interface::{
     Activity, AgentError, AgentOutput, AgentProcess, CliProcess, ExecutionReport, Handoff, HandoffOutcome,
     HubToolServer, NotHandedOff,
 };

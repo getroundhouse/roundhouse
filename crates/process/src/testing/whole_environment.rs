@@ -3,8 +3,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::process::Command;
 
-use protocol::testing::ENV_TEST_PROCESS;
-
+use super::ENV_TEST_PROCESS;
 use crate::Environment;
 
 const KEPT: &[&str] =

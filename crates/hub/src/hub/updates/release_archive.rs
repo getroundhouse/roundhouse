@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use flate2::write::GzEncoder;
-use process::testing::Shipped;
+use local_hub::Shipped;
 use protocol::paths::{cli_file, daemon_file, worker_file};
 use tar::EntryType;
 

@@ -7,7 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# A test's client key, hub environment and record of hubs to stop.
+# A test's client key, installed daemon, hub environment and record of hubs to stop.
 testing = ["process/testing", "dep:rrpc", "dep:rrpc-iroh", "dep:rrpc-runtime"]
 
 [dependencies]

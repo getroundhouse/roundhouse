@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use process::testing::{Shipped, files_under};
+use local_hub::Shipped;
+use process::testing::files_under;
 use protocol::StampedBuild;
 use protocol::paths::{DaemonFiles, Paths, cli_file, worker_file};
 

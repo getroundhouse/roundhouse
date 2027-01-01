@@ -25,6 +25,15 @@ pub fn install_bundle(source: &Path, bundle: &Path, program: &Path) -> io::Resul
     seal(bundle)
 }
 
+/// Install and sign a helper before [`install_bundle`] seals the bundle that contains it.
+pub fn install_bundle_helper(source: &Path, helper: &Path) -> io::Result<()> {
+    if let Some(dir) = helper.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    install_program(source, helper)?;
+    seal(helper)
+}
+
 /// The identifier is no bundle's that ships, so nothing a Mac records of a test's bundle is put down to one.
 fn info(program: &str) -> String {
     format!(
@@ -46,7 +55,7 @@ fn info(program: &str) -> String {
 
 /// Replaces any signature the program came with, which was only for the program.
 #[cfg(target_os = "macos")]
-pub(super) fn seal(bundle: &Path) -> io::Result<()> {
+fn seal(bundle: &Path) -> io::Result<()> {
     let signed = std::process::Command::new("codesign").args(["--force", "--sign", "-"]).arg(bundle).output()?;
     if signed.status.success() {
         return Ok(());
@@ -57,6 +66,6 @@ pub(super) fn seal(bundle: &Path) -> io::Result<()> {
 
 #[cfg(not(target_os = "macos"))]
 #[expect(clippy::unnecessary_wraps, reason = "it takes the place of a Mac's `seal`, which can fail")]
-pub(super) fn seal(_bundle: &Path) -> io::Result<()> {
+fn seal(_bundle: &Path) -> io::Result<()> {
     Ok(())
 }

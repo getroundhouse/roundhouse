@@ -6,11 +6,10 @@ use std::io;
 use std::path::Path;
 use std::time::Duration;
 
-use process::testing::Shipped;
 use protocol::paths::{DIR_NAME, DaemonFiles, ENV_HOME, HOME_VAR, LauncherFiles, resolve};
 
 use super::asking::once_started;
-use crate::Daemon;
+use crate::{Daemon, Shipped};
 
 /// launchd does nothing the first time, as while the launcher of the hub before is still running.
 #[test]

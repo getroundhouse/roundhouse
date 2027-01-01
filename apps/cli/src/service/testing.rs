@@ -6,7 +6,7 @@ pub(crate) use std::os::unix::fs::symlink as link;
 pub(crate) use std::os::windows::fs::symlink_dir as link;
 use std::path::{Path, PathBuf};
 
-use process::testing::Shipped;
+use local_hub::Shipped;
 use protocol::paths::{DaemonFiles, ENV_HOME, HOME_VAR, Paths, cli_file, resolve};
 
 /// The paths of someone whose home is the folder `home` of `dir`, with their data in the folder `data` of it.

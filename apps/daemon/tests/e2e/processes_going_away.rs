@@ -3,10 +3,10 @@
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use process::testing::ENV_TEST_PROCESS;
 use protocol::client::chat_controls::ChatStatus;
 use protocol::client::chats::ChatRefusal;
 use protocol::event::{EventBody, ExitReason};
-use protocol::testing::ENV_TEST_PROCESS;
 
 use crate::support::{
     Gate, TestDaemon, assert_gapless, assistant_text, fake_agent, is_alive, parent_of, pending_approval, signal,
