@@ -193,7 +193,9 @@ impl Kept {
         let said = match found {
             Some(Reference::PullRequest(pr)) => {
                 let (brief, fields) = FullFields::split(pr);
-                self.record_brief(item, brief, fields.read_at_ms, update);
+                // A full read needs both rows after reopening. Its compact fields must last at least as long as
+                // the summary, even when the response carries an earlier timestamp than the cache read.
+                self.record_brief(item, brief, fields.read_at_ms.max(read_at_ms), update);
                 Said::Pull(Box::new(fields))
             }
             Some(Reference::Issue(issue)) => Said::Issue(Box::new(issue)),
