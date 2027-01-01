@@ -1,139 +1,169 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use github::Checks;
-use parking_lot::Mutex;
-use protocol::model::{CommitId, History, Read, Stack};
-use serde::Serialize;
+use github::{Checks, FacetsRead, PullFacets, PullRead};
+use protocol::model::{CommitId, History, IssueNumber, Read};
 use serde::de::DeserializeOwned;
-use tracing::warn;
 
 use super::file::Row;
 use super::kept::{KEPT_FOR, millis};
-use super::keys::{Facet, Item, Subject};
+use super::keys::{Facet, Item, StackOf, Subject};
+use super::rules::KeptRules;
+use super::stacks::{Place, StackDetail, Stacks};
+use super::summary::Kept;
+use super::told::Update;
 
-/// A read of them that fails says why to whoever asked, so nothing's kept of why.
+/// Read the PR and its stack together so even a summary-only refresh has one effect on all their callers.
 #[derive(Default)]
-pub(super) struct KeptPulls(Mutex<HashMap<Item, Pull>>);
+pub(super) struct Records {
+    pub(super) items: HashMap<Item, Kept>,
+    pulls: HashMap<Item, Pull>,
+    stacks: Stacks,
+    pub(super) rules: KeptRules,
+}
 
 #[derive(Default)]
 struct Pull {
     history: Option<Read<History>>,
-    stack: Option<Read<Stack>>,
-    /// Of the head they were last read at, which are another commit's than those its next head has.
+    stack: Option<Read<Place>>,
     checks: Option<Read<Checks>>,
     asked_at_ms: i64,
 }
 
-pub(super) struct PastSummary {
-    pub(super) history: Option<Read<History>>,
-    pub(super) stack: Option<Read<Stack>>,
-    pub(super) checks: Option<Read<Checks>>,
+impl Pull {
+    fn stack(&self) -> Option<&StackOf> {
+        self.stack.as_ref()?.said.stack()
+    }
+
+    fn checks_for(&self, head: &CommitId) -> Option<&Read<Checks>> {
+        self.checks.as_ref().filter(|checks| &checks.said.head == head)
+    }
 }
 
-fn fresh<T>(read: &Read<T>, fresh_for: Duration, now_ms: i64) -> bool {
-    now_ms - read.read_at_ms < millis(fresh_for)
+fn read<T: DeserializeOwned>(row: &Row) -> Option<Read<T>> {
+    Some(Read { said: serde_json::from_str(&row.said).ok()?, read_at_ms: row.read_at_ms })
 }
 
-fn row<T: Serialize>(item: &Item, facet: Facet, said: &T, read_at_ms: i64) -> Option<Row> {
-    let said = serde_json::to_string(said)
-        .inspect_err(|error| {
-            warn!(
-                name: "github_cache.facet_unencoded",
-                %error,
-                "Couldn't write a pull request's facet for the cache's file"
-            );
-        })
-        .ok()?;
-    Some(Row { subject: Subject::Item(item.clone()), facet, said, read_at_ms })
-}
-
-/// `None` for what this build can't read.
-fn read<T: DeserializeOwned>(said: &str, read_at_ms: i64) -> Option<Read<T>> {
-    Some(Read { said: serde_json::from_str(said).ok()?, read_at_ms })
-}
-
-impl KeptPulls {
-    pub(super) fn load(&self, row: &Row) {
+impl Records {
+    pub(super) fn load(&mut self, row: &Row) {
+        if let (Subject::Branch(branch), Facet::Rules) = (&row.subject, row.facet) {
+            return self.rules.load(branch, row);
+        }
+        if let (Subject::Stack(key), Facet::Membership) = (&row.subject, row.facet) {
+            return self.stacks.load(key, row);
+        }
         let Subject::Item(item) = &row.subject else { return };
-        let mut kept = self.0.lock();
-        let pull = kept.entry(item.clone()).or_default();
+        if matches!(row.facet, Facet::Brief | Facet::Summary) {
+            return self.items.entry(item.clone()).or_default().load(row);
+        }
+        let pull = self.pulls.entry(item.clone()).or_default();
         pull.asked_at_ms = pull.asked_at_ms.max(row.read_at_ms);
-        let (said, at) = (row.said.as_str(), row.read_at_ms);
         match row.facet {
-            Facet::History => pull.history = read(said, at),
-            Facet::Stack => pull.stack = read(said, at),
-            Facet::Checks => pull.checks = read(said, at),
-            Facet::Summary | Facet::Rules => {}
+            Facet::History => pull.history = read(row),
+            Facet::Stack => {
+                pull.stack = read::<Place>(row)
+                    .filter(|place| place.said.stack().is_none_or(|stack| stack.in_repository_of(item)));
+            }
+            Facet::Checks => pull.checks = read(row),
+            Facet::Brief | Facet::Summary | Facet::Rules | Facet::Membership => {}
         }
         if pull.history.is_none() && pull.stack.is_none() && pull.checks.is_none() {
-            kept.remove(item);
+            self.pulls.remove(item);
         }
     }
 
-    pub(super) fn complete(&self, item: &Item, head: &CommitId, now_ms: i64) -> bool {
-        let mut kept = self.0.lock();
-        let Some(pull) = kept.get_mut(item) else { return false };
+    pub(super) fn has_details(&mut self, item: &Item, url: &str, now_ms: i64) -> bool {
+        let Some(member) = self.items.get_mut(item).and_then(|kept| kept.linked(url, now_ms)) else { return false };
+        let number = member.number;
+        let Some(pull) = self.pulls.get_mut(item) else { return false };
         pull.asked_at_ms = now_ms;
         pull.history.is_some()
-            && pull.stack.is_some()
-            && pull.checks.as_ref().is_some_and(|checks| checks.said.head == *head)
+            && pull.checks_for(&member.head).is_some()
+            && pull.stack.as_ref().is_some_and(|place| self.stacks.available(place, number, &self.items))
     }
 
-    /// Counts as its being asked about. Kept from one read, so they're of one moment.
-    pub(super) fn fresh(&self, item: &Item, head: &CommitId, fresh_for: Duration, now_ms: i64) -> Option<PastSummary> {
-        let mut kept = self.0.lock();
-        let pull = kept.get_mut(item)?;
+    pub(super) fn known(
+        &mut self,
+        item: &Item,
+        detail: StackDetail,
+        now_ms: i64,
+        fresh_for: Option<Duration>,
+    ) -> Option<PullRead> {
+        let kept = self.items.get_mut(item)?;
+        let mut pr = kept.pull()?;
+        kept.asked_at_ms = Some(now_ms);
+        let Some(pull) = self.pulls.get_mut(item) else {
+            return fresh_for.is_none().then_some(pr);
+        };
         pull.asked_at_ms = now_ms;
-        let (history, stack, checks) = (pull.history.as_ref()?, pull.stack.as_ref()?, pull.checks.as_ref()?);
-        let fresh =
-            fresh(history, fresh_for, now_ms) && fresh(stack, fresh_for, now_ms) && fresh(checks, fresh_for, now_ms);
-        (fresh && checks.said.head == *head).then(|| PastSummary {
-            history: Some(history.clone()),
-            stack: Some(stack.clone()),
-            checks: Some(checks.clone()),
-        })
-    }
-
-    /// Counts as its being asked about.
-    pub(super) fn known(&self, item: &Item, head: &CommitId, now_ms: i64) -> PastSummary {
-        let mut kept = self.0.lock();
-        let Some(pull) = kept.get_mut(item) else { return PastSummary { history: None, stack: None, checks: None } };
-        pull.asked_at_ms = now_ms;
-        PastSummary {
-            history: pull.history.clone(),
-            stack: pull.stack.clone(),
-            checks: pull.checks.clone().filter(|checks| checks.said.head == *head),
+        let checks = pull.checks_for(&pr.summary.said.head);
+        if let Some(fresh_for) = fresh_for {
+            let oldest = pr
+                .summary
+                .read_at_ms
+                .min(pull.history.as_ref()?.read_at_ms)
+                .min(pull.stack.as_ref()?.read_at_ms)
+                .min(checks?.read_at_ms);
+            if now_ms - oldest >= millis(fresh_for) {
+                return None;
+            }
         }
+        pr.history.clone_from(&pull.history);
+        if let Some(place) = &pull.stack
+            && let Some(said) = self.stacks.resolve(place, &pr, &self.items, detail)
+        {
+            pr.stack = Some(Read { said, read_at_ms: place.read_at_ms });
+        }
+        if fresh_for.is_some() {
+            pr.stack.as_ref()?;
+        }
+        pr.checks = checks.cloned();
+        Some(pr)
     }
 
-    /// Keeps what `read` found, but for those a read begun since has kept.
-    pub(super) fn keep(&self, read: Vec<(Item, History, Stack, Checks, i64)>) -> Vec<Row> {
-        let mut kept = self.0.lock();
-        let mut rows = Vec::new();
-        for (item, history, stack, checks, now_ms) in read {
-            let newer =
-                kept.get(&item).and_then(|pull| pull.history.as_ref()).is_some_and(|kept| kept.read_at_ms > now_ms);
-            if newer {
+    pub(super) fn keep(&mut self, read: Vec<FacetsRead>, update: &mut Update) {
+        let mut seen = HashSet::new();
+        for FacetsRead { repository, number, facets, read_at_ms } in read {
+            let Ok(number) = IssueNumber::try_from(number.get()) else { continue };
+            let item = Item::new(&repository, number);
+            let PullFacets { summary, history, stack, membership, checks } = facets;
+            let key = membership.map(|membership| {
+                let key = StackOf::new(&item, membership.id.clone());
+                if seen.insert((key.clone(), read_at_ms)) {
+                    self.stacks.keep(&key, stack.destination.clone(), &membership, read_at_ms, &mut self.items, update);
+                }
+                key
+            });
+            let place = Place::new(key, stack, summary);
+            let pull = self.pulls.entry(item.clone()).or_default();
+            if pull.history.as_ref().is_some_and(|kept| kept.read_at_ms > read_at_ms) {
                 continue;
             }
-            rows.extend(row(&item, Facet::History, &history, now_ms));
-            rows.extend(row(&item, Facet::Stack, &stack, now_ms));
-            rows.extend(row(&item, Facet::Checks, &checks, now_ms));
-            let pull = Pull {
-                history: Some(Read { said: history, read_at_ms: now_ms }),
-                stack: Some(Read { said: stack, read_at_ms: now_ms }),
-                checks: Some(Read { said: checks, read_at_ms: now_ms }),
-                asked_at_ms: now_ms,
+            update.rows.extend(Row::new(Subject::Item(item.clone()), Facet::History, &history, read_at_ms));
+            update.rows.extend(Row::new(Subject::Item(item.clone()), Facet::Stack, &place, read_at_ms));
+            update.rows.extend(Row::new(Subject::Item(item.clone()), Facet::Checks, &checks, read_at_ms));
+            *pull = Pull {
+                history: Some(Read { said: history, read_at_ms }),
+                stack: Some(Read { said: place, read_at_ms }),
+                checks: Some(Read { said: checks, read_at_ms }),
+                asked_at_ms: read_at_ms,
             };
-            kept.insert(item, pull);
+            update.told.kept.insert(item);
         }
-        rows
+        self.stacks.changed_by(update);
+        if !update.changed.is_empty() {
+            update.told.stack_changed = self
+                .pulls
+                .iter()
+                .filter(|(_, pull)| pull.stack().is_some_and(|key| update.changed.contains(key)))
+                .map(|(item, _)| item.clone())
+                .collect();
+        }
     }
 
-    pub(super) fn forget_unasked(&self, now_ms: i64) -> Vec<(Subject, Facet)> {
-        let mut forgotten = Vec::new();
-        self.0.lock().retain(|item, pull| {
+    pub(super) fn forget_unasked(&mut self, now_ms: i64, forgotten: &mut Vec<(Subject, Facet)>) {
+        self.rules.forget_unasked(now_ms, forgotten);
+        self.pulls.retain(|item, pull| {
             let keep = now_ms - pull.asked_at_ms < millis(KEPT_FOR);
             if !keep {
                 let facets = [Facet::History, Facet::Stack, Facet::Checks];
@@ -141,12 +171,34 @@ impl KeptPulls {
             }
             keep
         });
-        forgotten
+        let used = self.pulls.values().filter_map(Pull::stack).collect();
+        let members = self.stacks.forget_unused(&used, forgotten);
+        self.items.retain(|item, kept| {
+            if let Some(asked_at_ms) = kept.asked_at_ms {
+                if now_ms - asked_at_ms < millis(KEPT_FOR) {
+                    return true;
+                }
+                kept.forget_summary();
+                forgotten.push((Subject::Item(item.clone()), Facet::Summary));
+            }
+            if members.contains(item) {
+                return true;
+            }
+            if kept.brief().is_some() {
+                forgotten.push((Subject::Item(item.clone()), Facet::Brief));
+            }
+            false
+        });
     }
 
     #[cfg(test)]
-    pub(super) fn age(&self, by: Duration) {
-        for pull in self.0.lock().values_mut() {
+    pub(super) fn age(&mut self, by: i64) {
+        self.rules.age(by);
+        self.stacks.age(by);
+        for kept in self.items.values_mut() {
+            kept.age(by);
+        }
+        for pull in self.pulls.values_mut() {
             for read_at_ms in [
                 pull.history.as_mut().map(|read| &mut read.read_at_ms),
                 pull.stack.as_mut().map(|read| &mut read.read_at_ms),
@@ -155,9 +207,9 @@ impl KeptPulls {
             .into_iter()
             .flatten()
             {
-                *read_at_ms -= millis(by);
+                *read_at_ms -= by;
             }
-            pull.asked_at_ms -= millis(by);
+            pull.asked_at_ms -= by;
         }
     }
 }

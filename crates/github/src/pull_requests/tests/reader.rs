@@ -1,4 +1,4 @@
-//! Reading #7 needs #3 below it and only the stack entry of #8 above it.
+//! Following #7 needs #3 below it and only the stack entry of #8 above it.
 
 use protocol::model::{ChecksRollup, GithubRepositoryName, GithubToken, PullRequestSelection};
 
@@ -60,7 +60,7 @@ pub(super) fn pull_request(number: u64) -> Value {
         "reviews":{"nodes":[]},"timelineItems":{"nodes":[]},"stackEntry":{"position":if number==7 {2} else {1}},
         "createdAt":"2026-01-01T00:00:00Z","author":{"login":"ada"},"comments":{"totalCount":2},"bodyText":"Why",
         "labels":{"nodes":[]},"additions":3,"deletions":1,"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"PENDING"}}}]},
-        "stack":{"baseRefName":"main","entries":connection(&entries(),None,3)},
+        "stack":{"id":"S1","baseRefName":"main","entries":connection(&entries(),None,3)},
         "baseRef":{"compare":{"behindBy":0,"baseTarget":{"oid":base},"headTarget":{"oid":head}}},
         "statusCheckRollup":{"commit":{"oid":head},"contexts":connection(&[reported("checks",&head,number==7)],None,1)}})
 }
@@ -72,32 +72,35 @@ pub(super) fn rules() -> Value {
 
 fn looked_at() -> Value {
     let mut first = pull_request(7);
-    first["stack"]["entries"] = connection(&[entries()[0].clone()], Some("stack-2"), 3);
     first["statusCheckRollup"]["contexts"] = connection(&[reported("checks", "head-7", true)], Some("checks-2"), 2);
     first
 }
 
-/// A read of #7 in four rounds: it, then the rest of its stack and checks, then #3 under it, then `main`'s rules with
-/// both confirmed.
+/// Read #7, then two pages of its stack and the rest of its checks, then #3. Confirm both and the stack with
+/// the rules of `main`.
 fn rounds(confirmed: Value) -> Vec<Answer> {
-    let mut stack = json!({"headRefOid":"head-7"});
-    stack["stack"] = json!({"baseRefName":"main","entries":connection(&entries()[1..], None, 3)});
+    let first = json!({"stack":{"id":"S1","entries":connection(&entries()[..1], Some("stack-2"), 3)}});
+    let rest = json!({"stack":{"id":"S1","entries":connection(&entries()[1..], None, 3)}});
     let mut checks = json!({"headRefOid":"head-7","potentialMergeCommit":null});
     checks["statusCheckRollup"] =
         json!({"commit":{"oid":"head-7"},"contexts":connection(&[reported("extra", "head-7", false)], None, 2)});
     vec![
         answer(vec![repository(0, "project", &[("p7", looked_at())])]),
-        answer(vec![repository(0, "project", &[("s7", stack), ("c7", checks)])]),
+        answer(vec![repository(0, "project", &[("s7", first), ("c7", checks)])]),
+        answer(vec![repository(0, "project", &[("s7", rest)])]),
         answer(vec![repository(0, "project", &[("p3", pull_request(3))])]),
-        answer(vec![repository(0, "project", &[("b0", rules()), ("v3", pull_request(3)), ("v7", confirmed)])]),
+        answer(vec![repository(
+            0,
+            "project",
+            &[("b0", rules()), ("s3", confirmed.clone()), ("v3", pull_request(3)), ("v7", confirmed)],
+        )]),
     ]
 }
 
 fn unmoved() -> Value {
-    let mut pr = looked_at();
-    pr["stack"]["entries"]["nodes"][0]["pullRequest"] = json!({"number":8, "state":"OPEN"});
-    pr
+    pull_request(7)
 }
+
 fn moved() -> Value {
     let mut moved = looked_at();
     moved["headRefOid"] = json!("new-head");
@@ -105,14 +108,9 @@ fn moved() -> Value {
 }
 
 pub(super) fn ask(name: &'static str, numbers: &[u64]) -> PullRequestsAsk {
-    PullRequestsAsk {
-        repository: GithubRepositoryName::new("example", name).unwrap(),
-        selection: PullRequestSelection::try_from(
-            numbers.iter().map(|n| PullRequestNumber::try_from(*n).unwrap()).collect::<Vec<_>>(),
-        )
-        .unwrap(),
-        known_rules: Vec::new(),
-    }
+    let repository = GithubRepositoryName::new("example", name).unwrap();
+    let numbers = numbers.iter().map(|n| PullRequestNumber::try_from(*n).unwrap()).collect::<Vec<_>>();
+    PullRequestsAsk::selected(repository, PullRequestSelection::try_from(numbers).unwrap()).with_open_dependencies()
 }
 
 pub(super) async fn read(
@@ -153,15 +151,18 @@ fn a_queue_removal_keeps_its_date_even_without_a_reason_and_a_merge_isnt_a_probl
 async fn a_read_takes_in_what_is_under_it_reads_every_page_and_confirms_nothing_moved() {
     let (read, queries) = read(rounds(unmoved()), vec![ask("project", &[7])]).await;
 
-    let snapshot = read.answers.into_iter().next().unwrap().unwrap();
+    let pulls = read.answers.into_iter().next().unwrap().unwrap();
+    let snapshot = &pulls.snapshot;
+    assert!(snapshot.pull_requests.iter().all(|pr| pr.stack_said().unwrap().members.is_none()));
     assert_eq!(snapshot.repository.name_with_owner, "example/project");
     assert_eq!(snapshot.pull_requests.iter().map(|row| row.number).collect::<Vec<_>>(), [number(3), number(7)]);
-    let upper = snapshot.get(number(7)).unwrap();
+    let upper = pulls.with_stack(number(7)).unwrap();
     let (stack, checks) = (upper.stack_said().unwrap(), upper.checks_said().unwrap());
     assert_eq!(stack.dependencies, [number(3)]);
     let members = stack.members.as_ref().unwrap();
     let positions: Vec<_> = members.iter().map(|member| (member.number.get(), member.rollup)).collect();
-    assert_eq!(positions, [(3, Some(ChecksRollup::Passed)), (7, Some(ChecksRollup::Running)), (8, None)]);
+    assert_eq!(positions, [(3, Some(ChecksRollup::Running)), (7, Some(ChecksRollup::Running)), (8, None)]);
+    assert_eq!(members[0].title, snapshot.get(number(3)).unwrap().said().about.title);
     let above = &members[2];
     assert_eq!(above.title, "Change 8");
     assert_eq!(above.url, "https://example.test/pull/8");
@@ -169,21 +170,27 @@ async fn a_read_takes_in_what_is_under_it_reads_every_page_and_confirms_nothing_
     assert_eq!(checks.checks.len(), 2);
     assert_eq!(stack.linear, Some(true));
     assert!(checks.checks.iter().any(|check| check.required && check.state == CheckState::Pending));
-    let asked = ["p7: pullRequest", "s7: pullRequest", "p3: pullRequest", "v7: pullRequest"];
+    let asked = ["p7: pullRequest", "s7: pullRequest", "s7: pullRequest", "p3: pullRequest", "v7: pullRequest"];
     for (query, asked) in queries.iter().zip(asked) {
         assert!(query.contains(asked), "{asked} in {query}");
     }
-    assert!(queries[1].contains("c7: pullRequest") && queries[3].contains("b0: ref("), "{queries:?}");
-    assert!(queries[3].contains("compare(headRef:") && queries.len() == 4, "{queries:?}");
-    let member_fields = "title url headRefOid baseRefOid statusCheckRollup { state }";
-    assert!(queries[..2].iter().all(|query| query.contains(member_fields)));
-    assert!(!queries[3].contains(member_fields));
+    assert!(queries[1].contains("c7: pullRequest") && queries[4].contains("b0: ref("), "{queries:?}");
+    assert!(queries[4].contains("compare(headRef:") && queries.len() == 5, "{queries:?}");
+    for page in [&queries[1], &queries[2], &queries[4]] {
+        assert!(page.contains("pullRequest { number state headRefOid baseRefOid"), "{page}");
+    }
+    let member_fields = "title url statusCheckRollup { state }";
+    assert!(queries[1..3].iter().all(|query| query.contains(member_fields)));
+    assert!(!queries[3].contains("entries("));
+    assert!(!queries[4].contains(member_fields));
+    assert_eq!(queries[4].matches("entries(").count(), 1);
 }
 
 #[tokio::test]
 async fn the_summary_kept_is_the_one_confirmed() {
     let mut retitled = unmoved();
     retitled["title"] = json!("Retitled");
+    retitled["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["state"] = json!("SUCCESS");
 
     let (read, _) = read(rounds(retitled), vec![ask("project", &[7])]).await;
 
@@ -192,6 +199,12 @@ async fn the_summary_kept_is_the_one_confirmed() {
     assert_eq!(title.as_deref(), Some("Retitled"));
     let facets = read.facets.iter().find(|read| read.number == number(7)).unwrap();
     assert_eq!(facets.facets.summary.about.title, "Retitled");
+    let pulls = read.answers[0].as_ref().unwrap();
+    let direct = pulls.with_stack(number(7)).unwrap();
+    let members = direct.stack_said().unwrap().members.as_ref().unwrap();
+    assert_eq!(members[1].title, direct.said().about.title);
+    assert_eq!(members[1].rollup, Some(ChecksRollup::Passed));
+    assert_eq!(members, &facets.facets.membership.as_ref().unwrap().members);
 }
 
 #[tokio::test]
@@ -201,11 +214,13 @@ async fn rules_an_ask_knows_arent_read_again() {
     assert_eq!(branches, ["main"]);
     let known_rules = first.rules.into_iter().map(|read| (read.branch, read.rules)).collect();
 
-    let (again, queries) = read(rounds(unmoved()), vec![PullRequestsAsk { known_rules, ..ask("project", &[7]) }]).await;
+    let mut next = ask("project", &[7]);
+    next.known_rules = known_rules;
+    let (again, queries) = read(rounds(unmoved()), vec![next]).await;
 
     assert!(again.rules.is_empty(), "{:?}", again.rules);
     assert!(queries.iter().all(|query| !query.contains("b0: ref(")), "{queries:?}");
-    let snapshot = again.answers.into_iter().next().unwrap().unwrap();
+    let snapshot = again.answers.into_iter().next().unwrap().unwrap().snapshot;
     let upper = snapshot.get(number(7)).unwrap();
     let checks = &upper.checks_said().unwrap().checks;
     assert!(checks.iter().any(|check| check.required && check.state == CheckState::Pending), "{upper:?}");
@@ -221,24 +236,24 @@ async fn a_read_whose_pull_requests_moved_under_it_reads_again_and_fails_once_th
     let (read_once, asked_once) = read(once, vec![ask("project", &[7])]).await;
     let (read_always, asked_always) = read(always, vec![ask("project", &[7])]).await;
 
-    let snapshot = read_once.answers.into_iter().next().unwrap().unwrap();
+    let snapshot = read_once.answers.into_iter().next().unwrap().unwrap().snapshot;
     assert_eq!(snapshot.get(number(7)).unwrap().said().head.as_str(), "head-7");
-    assert_eq!(asked_once.len(), 8);
+    assert_eq!(asked_once.len(), 10);
     let unread = read_always.answers.into_iter().next().unwrap().unwrap_err();
     assert_eq!((unread.error.code, unread.affected), (ErrorCode::Conflict, vec![number(7)]));
-    assert_eq!(asked_always.len(), 12);
+    assert_eq!(asked_always.len(), 15);
 }
 
 #[tokio::test]
 async fn a_pull_request_under_it_that_github_doesnt_have_fails_the_read_about_it_and_those_above_it() {
     let mut answers = rounds(unmoved());
     let not_found = json!({"type":"NOT_FOUND","path":["r0","p3"],"message":"Could not resolve to a PullRequest."});
-    answers[2] = answer_with(json!({"r0":{"nameWithOwner":"example/project","url":"u","p3":null}}), 4900, &[not_found]);
+    answers[3] = answer_with(json!({"r0":{"nameWithOwner":"example/project","url":"u","p3":null}}), 4900, &[not_found]);
 
     let (read, queries) = read(answers, vec![ask("project", &[7])]).await;
 
     let unread = read.answers.into_iter().next().unwrap().unwrap_err();
     assert_eq!((unread.error.code, unread.about), (ErrorCode::NotFound, Some(number(3))));
     assert_eq!(unread.affected, [number(3), number(7)]);
-    assert_eq!(queries.len(), 3, "nothing more once it failed");
+    assert_eq!(queries.len(), 4, "nothing more once it failed");
 }

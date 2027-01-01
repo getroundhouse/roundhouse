@@ -72,6 +72,27 @@ async fn an_archived_workspaces_pull_request_the_cache_has_only_the_summary_of_i
 }
 
 #[tokio::test]
+async fn an_archived_workspace_recovers_its_whole_merged_stack_from_the_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, pulls, github) = archived_with_a_merged_pull_request(dir.path()).await;
+    pulls.set_from(3, PullRequestState::Merged, "lower");
+    pulls.stack(&[3, 7]);
+    forget_github(&hub);
+    let api = WorkspacesClient::new(hub.seven_for_test("phone", tokio::runtime::Handle::current()));
+    let _list = api.list().watch().await.unwrap();
+    tokio::spawn(hub.clone().watch_followed_references());
+
+    let stack = || hub.observation_value::<WorkspacePullRequestDetail>(&"w".into())?.pull_request?.stack;
+    waiting::task::wait("merged stack in workspace detail", || stack().is_some_and(|s| s.members.is_some())).await;
+
+    let stack = stack().unwrap();
+    assert!(stack.dependencies.is_empty());
+    let members: Vec<_> = stack.members.unwrap().into_iter().map(|m| (m.number.get(), m.state)).collect();
+    assert_eq!(members, [(3, Some(PrState::Merged)), (7, Some(PrState::Merged))]);
+    assert!(github.asked().iter().all(|query| !query.contains("p3: pullRequest")));
+}
+
+#[tokio::test]
 async fn an_archived_workspaces_pull_request_that_couldnt_be_read_again_is_tried_again() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, github) = archived_with_a_merged_pull_request(dir.path()).await;

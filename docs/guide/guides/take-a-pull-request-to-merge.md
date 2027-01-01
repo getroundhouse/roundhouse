@@ -44,7 +44,7 @@ While it's waiting on GitHub or on someone else, such as checks running or a rev
 
 An agent starts a follow when its next step depends on a pull request. You can keep talking to it meanwhile. You can also ask it to follow specific PR numbers until their required checks pass, all reported checks pass, or the PRs merge.
 
-A follow includes lower PRs in the same stack, so a conflict below your PR wakes the agent while CI is still running. The same follow tracks new pushes. Asking the agent to follow the same PRs again changes what the follow waits for.
+A follow includes open PRs lower in the same stack, so a conflict below your PR wakes the agent while CI is still running. The same follow tracks new pushes. Asking the agent to follow the same PRs again changes what the follow waits for.
 
 **If you follow several PRs together**, the agent hears when one closes without merging. The follow keeps watching the others. If the closed PR reopens while the follow is active, it counts again. A push to a PR whose checks passed can also put it back in the running.
 

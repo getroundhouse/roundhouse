@@ -53,14 +53,14 @@ impl Chips {
     }
 
     pub(super) async fn told(&mut self, hub: &Hub, told: &Told) {
-        let Told { kept, forgotten } = told;
+        let Told { kept, forgotten, .. } = told;
         for ask in self.asks(hub) {
             let item = item_of(&ask);
             if forgotten.contains(&item) {
                 self.read.remove(&ask);
                 hub.observation_gone::<Referenced>(ask).await;
-            } else if kept.contains(&item) {
-                if self.followed.contains(&ask) {
+            } else if kept.contains(&item) || told.brief_changed.contains(&item) {
+                if kept.contains(&item) && self.followed.contains(&ask) {
                     self.read.insert(ask.clone());
                 }
                 hub.work_out_chip(&ask, self.read.contains(&ask)).await;

@@ -267,6 +267,40 @@ fn ended(hub: &Hub, wait: &protocol::model::FollowId) -> Option<protocol::model:
 }
 
 #[tokio::test]
+async fn a_workspace_gets_the_stack_without_asking_for_lower_checks_until_a_follow_needs_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, pulls, github) = hub_on_github(dir.path()).await;
+    pulls.set_from(2, PullRequestState::Closed, "dropped");
+    pulls.set_from(3, PullRequestState::Merged, "merged");
+    pulls.set_from(6, PullRequestState::Open, "lower");
+    pulls.set(7, PullRequestState::Open);
+    pulls.stack(&[2, 3, 6, 7]);
+
+    let workspace = hub.workspace_pull_request("w".into()).await.unwrap().unwrap();
+    let stack = workspace.pull_request.stack_said().unwrap();
+    assert_eq!(stack.members.as_ref().unwrap().len(), 4);
+    assert_eq!(stack.dependencies.iter().map(|n| n.get()).collect::<Vec<_>>(), [6]);
+    assert!(queries(&github).iter().all(|query| !query.contains("p6: pullRequest")));
+
+    let wait = waiting_until_merged(&hub, &[7]).await;
+    assert!(queries(&github).iter().any(|query| query.contains("p6: pullRequest")));
+    pulls.set(6, PullRequestState::Merged);
+    let after = hub.workspace_pull_request("w".into()).await.unwrap().unwrap();
+    let stack = after.pull_request.stack_said().unwrap();
+    assert!(stack.dependencies.is_empty());
+    assert_eq!(stack.members.as_ref().unwrap()[2].state, Some(PrState::Merged));
+    assert_eq!(ended(&hub, &wait), None);
+
+    pulls.set(7, PullRequestState::Merged);
+    let merged = hub.workspace_pull_request("w".into()).await.unwrap().unwrap();
+    assert_eq!(merged.pull_request.stack_said().unwrap().members.as_ref().unwrap().len(), 4);
+    assert_eq!(ended(&hub, &wait), Some(protocol::model::FollowEnd::Merged));
+    for read in queries(&github) {
+        assert!(!read.contains("p2: pullRequest") && !read.contains("p3: pullRequest"));
+    }
+}
+
+#[tokio::test]
 async fn a_follow_on_the_workspaces_own_pull_request_ends_as_its_read_finds_it_merged() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, pull_requests, github) = hub_on_github(dir.path()).await;

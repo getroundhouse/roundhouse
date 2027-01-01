@@ -61,6 +61,6 @@ pub(super) fn stacked(pr: &mut Value, number: u64, stack: &[u64], member: impl F
         .collect();
     let position = stack.iter().position(|&entry| entry == number).map_or(0, |at| at + 1);
     pr["stackEntry"] = json!({"position": position});
-    pr["stack"] = json!({"baseRefName": "main", "entries": {"nodes": entries, "totalCount": stack.len(),
+    pr["stack"] = json!({"id": format!("stack-{}", stack[0]), "baseRefName": "main", "entries": {"nodes": entries, "totalCount": stack.len(),
         "pageInfo": {"hasNextPage": false, "endCursor": null}}});
 }

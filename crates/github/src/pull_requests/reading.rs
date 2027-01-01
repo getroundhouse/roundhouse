@@ -2,16 +2,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    BranchName, GitHubRepository, GithubRepositoryName, PrState, PullRequest, PullRequestNumber, PullRequestsSnapshot,
-    Reference, StackMember,
+    BranchName, CommitId, GitHubRepository, GithubRepositoryName, PrState, PullRequestNumber, PullRequestsSnapshot,
+    Reference,
 };
 use serde_json::Value;
 
-use super::asked::{PullRequestsAsk, Unread};
+use super::asked::{PullRequestsAsk, Pulls, Unread};
 use super::facets::{self, Checks, PullFacets, Rules};
 use super::parse::{self, Metadata, Policy, ReportedCheck};
 use super::query::Part;
-use super::said::{array, changed, incomplete, next, not_there, string};
+use super::said::{changed, incomplete, next, not_there, string};
+use super::stacks::{Memberships, Stacks};
 use crate::references::pull_request_reference;
 
 pub(super) struct Reading {
@@ -29,15 +30,13 @@ pub(super) struct Reading {
 
 /// What's been read of one pull request.
 struct Looked {
-    pr: Value,
-    entries: Vec<Value>,
-    stack_after: Option<String>,
-    metadata: Option<Metadata>,
-    members: Option<Vec<StackMember>>,
+    revision: Option<CommitId>,
+    metadata: Metadata,
+    dependencies: Option<Vec<PullRequestNumber>>,
     checks: Vec<ReportedCheck>,
     checks_after: Option<String>,
     /// What it was when looked at again, once every other part of the read was in.
-    confirmed: Option<Value>,
+    confirmed: Option<PullFacets>,
 }
 
 struct Branch {
@@ -64,32 +63,71 @@ impl Reading {
         }
     }
 
-    /// Pull requests and their further pages first, then once those are in, each branch's rules, with each pull request
-    /// looked at again to confirm it hasn't moved. Empty once done or failed.
-    pub(super) fn parts(&self) -> Vec<Part> {
+    /// Resolve the selection and its stacks before confirming any of them.
+    pub(super) fn parts(&mut self, stacks: &Stacks) -> Vec<Part> {
         if self.failed.is_some() {
             return Vec::new();
         }
-        let mut parts: Vec<Part> = self.to_look.iter().copied().map(Part::Look).collect();
-        for (number, looked) in &self.looked {
-            if let Some(after) = &looked.stack_after {
-                parts.push(Part::Stack(*number, after.clone()));
-            }
+        let mut parts = Vec::new();
+        for (&number, looked) in &mut self.looked {
             if let Some(after) = &looked.checks_after {
-                parts.push(Part::Checks { number: *number, after: after.clone() });
+                parts.push(Part::Checks { number, after: after.clone() });
             }
+            let Some(place) = &looked.metadata.place else { continue };
+            let stack = match stacks.read(&place.id) {
+                Err(error) => {
+                    self.fail(error, Some(number));
+                    return Vec::new();
+                }
+                Ok(None) => {
+                    parts.extend(stacks.page(number, &place.id));
+                    continue;
+                }
+                Ok(Some(stack)) => stack,
+            };
+            if looked.dependencies.is_some() {
+                continue;
+            }
+            let dependencies = match stack.dependencies(&looked.metadata) {
+                Ok(dependencies) => dependencies,
+                Err(error) => {
+                    self.fail(error, Some(number));
+                    return Vec::new();
+                }
+            };
+            if looked.metadata.state == PrState::Open && self.ask.expands(number) {
+                for lower in &dependencies {
+                    self.dependents.entry(*lower).or_default().insert(number);
+                    self.to_look.insert(*lower);
+                }
+            }
+            looked.dependencies = Some(dependencies);
         }
-        if !parts.is_empty() {
-            return parts;
+        self.to_look.retain(|number| !self.looked.contains_key(number));
+        parts.extend(self.to_look.iter().copied().map(Part::Look));
+        parts
+    }
+
+    pub(super) fn confirmations(&self, stacks: &Stacks) -> Vec<Part> {
+        if self.failed.is_some() {
+            return Vec::new();
         }
+        let mut parts = Vec::new();
         for (index, branch) in self.branches.iter().enumerate().filter(|(_, branch)| !branch.read) {
             parts.push(Part::Branch { index, branch: branch.name.clone(), after: branch.after.clone() });
         }
-        for (number, looked) in self.looked.iter().filter(|(_, looked)| looked.confirmed.is_none()) {
-            let metadata = looked.metadata.as_ref();
-            let lower = metadata.is_some_and(|metadata| !metadata.dependencies.is_empty());
-            let head = metadata.filter(|_| lower).map(|metadata| metadata.head.as_str().to_owned());
-            parts.push(Part::Confirm { number: *number, head });
+        for (&number, looked) in &self.looked {
+            if let Some(place) = &looked.metadata.place {
+                parts.extend(stacks.page(number, &place.id));
+            }
+            if looked.confirmed.is_none() {
+                let head = looked
+                    .dependencies
+                    .as_ref()
+                    .filter(|lower| looked.metadata.state == PrState::Open && !lower.is_empty())
+                    .map(|_| looked.metadata.head.as_str().to_owned());
+                parts.push(Part::Confirm { number, head });
+            }
         }
         parts
     }
@@ -105,16 +143,17 @@ impl Reading {
         }
     }
 
-    pub(super) fn take(&mut self, part: &Part, answered: &Value) {
+    pub(super) fn take(&mut self, part: &Part, answered: &Value, stacks: &mut Stacks) {
         if self.failed.is_some() {
             return;
         }
         let taken = match part {
             Part::Look(number) => self.take_look(*number, answered),
-            Part::Stack(number, _) => self.take_stack_page(*number, answered),
+            // A bad page affects every ask sharing this stack. Each sees that failure on its next round.
+            Part::Stack { id, .. } => return stacks.take(id, answered),
             Part::Checks { number, .. } => self.take_checks_page(*number, answered),
             Part::Branch { index, .. } => self.take_branch(*index, answered),
-            Part::Confirm { number, .. } => self.take_confirmed(*number, answered),
+            Part::Confirm { number, .. } => self.take_confirmed(*number, answered, stacks),
         };
         if let Err(error) = taken {
             self.fail(error, part.about());
@@ -139,63 +178,13 @@ impl Reading {
         if pr.is_null() {
             return Err(not_there(number));
         }
-        let mut looked = Looked {
-            pr: pr.clone(),
-            entries: Vec::new(),
-            stack_after: None,
-            metadata: None,
-            members: None,
-            checks: Vec::new(),
-            checks_after: None,
-            confirmed: None,
-        };
-        if !pr.get("stack").ok_or_else(incomplete)?.is_null() {
-            let connection = &pr["stack"]["entries"];
-            looked.entries.extend(array(connection, "nodes")?.iter().cloned());
-            looked.stack_after = next(connection)?;
-        }
         let summary = self.summary(pr);
         self.summaries.push((number, summary));
-        // Only an open one's checks can still matter.
-        let rollup = &pr["statusCheckRollup"];
-        if !rollup.is_null() && pr["state"] == "OPEN" {
-            parse::checks(rollup, pr, &mut looked.checks)?;
-            looked.checks_after = next(&rollup["contexts"])?;
-        }
-        self.looked.insert(number, looked);
-        self.stack_read(number)
-    }
-
-    fn take_stack_page(&mut self, number: PullRequestNumber, pr: &Value) -> Result<(), ApiError> {
-        let looked = self.looked.get_mut(&number).ok_or_else(incomplete)?;
-        if string(pr, "headRefOid")? != string(&looked.pr, "headRefOid")? {
+        let metadata = Metadata::read(pr)?;
+        if metadata.number != number {
             return Err(changed());
         }
-        let connection = &pr["stack"]["entries"];
-        looked.entries.extend(array(connection, "nodes")?.iter().cloned());
-        looked.stack_after = next(connection)?;
-        self.stack_read(number)
-    }
-
-    fn stack_read(&mut self, number: PullRequestNumber) -> Result<(), ApiError> {
-        let looked = self.looked.get_mut(&number).ok_or_else(incomplete)?;
-        if looked.stack_after.is_some() {
-            return Ok(());
-        }
-        let total = looked.pr["stack"]["entries"]["totalCount"].as_u64();
-        if !looked.pr["stack"].is_null() && total != u64::try_from(looked.entries.len()).ok() {
-            return Err(changed());
-        }
-        let mut metadata = Metadata::read(&looked.pr)?;
-        looked.members = metadata.include(std::mem::take(&mut looked.entries))?;
-        for lower in &metadata.dependencies {
-            self.dependents.entry(*lower).or_default().insert(number);
-            if !self.looked.contains_key(lower) {
-                self.to_look.insert(*lower);
-            }
-        }
-        let open = metadata.state == PrState::Open;
-        if open && !self.branches.iter().any(|branch| branch.name == metadata.destination) {
+        if metadata.state == PrState::Open && !self.branches.iter().any(|branch| branch.name == metadata.destination) {
             let name = metadata.destination.clone();
             let known = self.ask.known_rules.iter().find(|(branch, _)| branch.as_str() == name);
             self.branches.push(match known {
@@ -203,15 +192,27 @@ impl Reading {
                 None => Branch { name, policy: Policy::default(), after: None, read: false, known: false },
             });
         }
-        if let Some(looked) = self.looked.get_mut(&number) {
-            looked.metadata = Some(metadata);
+        let mut looked = Looked {
+            revision: pr["statusCheckRollup"]["commit"]["oid"].as_str().map(Into::into),
+            dependencies: metadata.place.is_none().then(Vec::new),
+            metadata,
+            checks: Vec::new(),
+            checks_after: None,
+            confirmed: None,
+        };
+        // Only an open one's checks can still matter.
+        let rollup = &pr["statusCheckRollup"];
+        if !rollup.is_null() && pr["state"] == "OPEN" {
+            parse::checks(rollup, pr, &mut looked.checks)?;
+            looked.checks_after = next(&rollup["contexts"])?;
         }
+        self.looked.insert(number, looked);
         Ok(())
     }
 
     fn take_checks_page(&mut self, number: PullRequestNumber, pr: &Value) -> Result<(), ApiError> {
         let looked = self.looked.get_mut(&number).ok_or_else(incomplete)?;
-        if string(pr, "headRefOid")? != string(&looked.pr, "headRefOid")? {
+        if string(pr, "headRefOid")? != looked.metadata.head.as_str() {
             return Err(changed());
         }
         let rollup = &pr["statusCheckRollup"];
@@ -233,23 +234,30 @@ impl Reading {
     }
 
     /// It has to be what it was when looked at first, in the same place in the same stack.
-    fn take_confirmed(&mut self, number: PullRequestNumber, pr: &Value) -> Result<(), ApiError> {
-        let looked = self.looked.get_mut(&number).ok_or_else(incomplete)?;
-        let earlier = looked.metadata.as_ref().ok_or_else(incomplete)?;
-        if pr.is_null() {
-            return Err(changed());
-        }
-        let mut now = Metadata::read(pr)?;
-        now.dependencies.clone_from(&earlier.dependencies);
-        if now != *earlier || !same_entries(pr, &looked.pr)? {
-            return Err(changed());
-        }
-        looked.confirmed = Some(pr.clone());
-        // Keeps what it was confirmed to be, as its facets do, rather than what it was first.
+    fn take_confirmed(&mut self, number: PullRequestNumber, pr: &Value, stacks: &mut Stacks) -> Result<(), ApiError> {
         let summary = self.summary(pr);
-        if let Some((_, kept)) = self.summaries.iter_mut().find(|(looked_at, _)| *looked_at == number) {
-            *kept = summary;
+        let looked = self.looked.get_mut(&number).ok_or_else(incomplete)?;
+        if pr.is_null() || Metadata::read(pr)? != looked.metadata {
+            return Err(changed());
         }
+        let (_, kept) = self.summaries.iter_mut().find(|(n, _)| *n == number).ok_or_else(incomplete)?;
+        *kept = summary;
+        let Reference::PullRequest(pull) = kept.as_ref().map_err(Clone::clone)? else { return Err(incomplete()) };
+        if let Some(place) = &looked.metadata.place {
+            stacks.confirmed(place, pull);
+        }
+        let dependencies = std::mem::take(looked.dependencies.as_mut().ok_or_else(incomplete)?);
+        looked.confirmed = Some(PullFacets {
+            summary: pull.said().clone(),
+            history: facets::history(pr)?,
+            stack: facets::stack(pr, &looked.metadata, dependencies)?,
+            membership: None,
+            checks: Checks {
+                head: looked.metadata.head.clone(),
+                revision: looked.revision.take(),
+                reported: std::mem::take(&mut looked.checks),
+            },
+        });
         Ok(())
     }
 
@@ -268,62 +276,36 @@ impl Reading {
         read.map(|branch| (BranchName::from(branch.name.as_str()), branch.policy.clone())).collect()
     }
 
-    pub(super) fn finish(mut self) -> Result<(PullRequestsSnapshot, Vec<(PullRequestNumber, PullFacets)>), Unread> {
-        if let Some(failed) = self.failed.take() {
+    pub(super) fn finish(
+        self,
+        memberships: &Memberships,
+    ) -> Result<(Pulls, Vec<(PullRequestNumber, PullFacets)>), Unread> {
+        if let Some(failed) = self.failed {
             return Err(failed);
         }
-        let observed = std::mem::take(&mut self.looked)
-            .into_iter()
-            .map(|(number, looked)| self.observed(number, looked).map_err(|e| (e, number)));
-        let observed: Result<Vec<_>, _> = observed.collect();
-        let (pull_requests, facets) = match observed {
-            Ok(observed) => observed.into_iter().unzip(),
-            Err((error, number)) => {
-                self.fail(error, Some(number));
-                return Err(self.failed.take().unwrap_or_else(|| Unread::whole(incomplete())));
+        let repository = self.repository.ok_or_else(|| Unread::whole(incomplete()))?;
+        let name = GithubRepositoryName::try_from(repository.name_with_owner.clone())
+            .map_err(|_| Unread::whole(incomplete()))?;
+        let mut pull_requests = Vec::with_capacity(self.looked.len());
+        let mut facets = Vec::with_capacity(self.looked.len());
+        let mut stacks = BTreeMap::new();
+        for (number, looked) in self.looked {
+            let mut read = looked.confirmed.ok_or_else(|| Unread::whole(incomplete()))?;
+            if let Some(place) = &looked.metadata.place
+                && let Some(stack) = memberships.get(&place.id)
+            {
+                read.membership = Some(stack.clone());
+                stacks.insert(number, stack.clone());
             }
-        };
-        let repository = self.repository.take().ok_or_else(|| Unread::whole(incomplete()))?;
-        Ok((PullRequestsSnapshot { repository, observed_at_ms: self.began_ms, pull_requests }, facets))
+            let rules = self
+                .branches
+                .iter()
+                .find(|branch| read.summary.state == PrState::Open && branch.name == read.stack.destination.as_str())
+                .map(|branch| &branch.policy);
+            pull_requests.push(read.observe(name.clone(), number, rules, self.began_ms));
+            facets.push((number, read));
+        }
+        let snapshot = PullRequestsSnapshot { repository, observed_at_ms: self.began_ms, pull_requests };
+        Ok((Pulls { snapshot, stacks }, facets))
     }
-
-    fn observed(
-        &self,
-        number: PullRequestNumber,
-        looked: Looked,
-    ) -> Result<(PullRequest, (PullRequestNumber, PullFacets)), ApiError> {
-        let Looked { pr, metadata, members, checks, confirmed, .. } = looked;
-        let (metadata, confirmed) = (metadata.ok_or_else(incomplete)?, confirmed.ok_or_else(incomplete)?);
-        let revision = pr["statusCheckRollup"]["commit"]["oid"].as_str().map(Into::into);
-        // A merged or closed one may go into a branch since deleted, whose rules no longer matter.
-        let rules = self
-            .branches
-            .iter()
-            .find(|branch| metadata.state == PrState::Open && branch.name == metadata.destination)
-            .map(|branch| &branch.policy);
-        let facets = PullFacets {
-            summary: crate::references::summary(&confirmed)?,
-            history: facets::history(&confirmed)?,
-            stack: facets::stack(&confirmed, &metadata, members)?,
-            checks: Checks { head: metadata.head.clone(), revision, reported: checks },
-        };
-        let name = (self.repository.as_ref())
-            .and_then(|repository| GithubRepositoryName::try_from(repository.name_with_owner.clone()).ok())
-            .ok_or_else(incomplete)?;
-        Ok((facets::observe(name, number, facets.clone(), rules, self.began_ms), (number, facets)))
-    }
-}
-
-/// Confirmation asks only for what can change the order or dependencies, since checks can change during a read.
-fn same_entries(now: &Value, earlier: &Value) -> Result<bool, ApiError> {
-    fn place(entry: &Value) -> (&Value, &Value, &Value) {
-        let pr = &entry["pullRequest"];
-        (&entry["position"], &pr["number"], &pr["state"])
-    }
-    if earlier["stack"].is_null() {
-        return Ok(now["stack"].is_null());
-    }
-    let (a, b) = (&now["stack"]["entries"], &earlier["stack"]["entries"]);
-    Ok(a["totalCount"] == b["totalCount"]
-        && array(a, "nodes")?.iter().map(place).eq(array(b, "nodes")?.iter().map(place)))
 }

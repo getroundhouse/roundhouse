@@ -2,21 +2,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use protocol::client::ApiError;
 use protocol::model::{
-    CheckFailure, CheckState, CommitId, ObservedCheck, PrState, PullRequestNumber, QueueState, Review, StackMember,
+    CheckFailure, CheckState, CommitId, ObservedCheck, PrState, PullRequestNumber, QueueState, Review,
 };
 use serde_json::Value;
 
 use super::said::{array, changed, incomplete, string};
+use super::stacks::Place;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Metadata {
     pub(super) head: CommitId,
     pub(super) base: CommitId,
     pub(super) destination: String,
-    pub(super) dependencies: Vec<PullRequestNumber>,
     pub(super) state: PrState,
-    position: Option<u64>,
-    number: u64,
+    pub(super) place: Option<Place>,
+    pub(super) number: PullRequestNumber,
     merge_commit: Option<String>,
 }
 
@@ -24,60 +24,25 @@ impl Metadata {
     pub(super) fn read(pr: &Value) -> Result<Self, ApiError> {
         let stacked = !pr.get("stack").ok_or_else(incomplete)?.is_null();
         let destination = if stacked { string(&pr["stack"], "baseRefName")? } else { string(pr, "baseRefName")? };
-        let position = if stacked { Some(pr["stackEntry"]["position"].as_u64().ok_or_else(incomplete)?) } else { None };
+        let place = if stacked {
+            Some(Place {
+                id: string(&pr["stack"], "id")?.into(),
+                position: pr["stackEntry"]["position"].as_u64().ok_or_else(incomplete)?,
+            })
+        } else {
+            None
+        };
+        let number = pr["number"].as_u64().ok_or_else(incomplete)?;
         Ok(Self {
             head: string(pr, "headRefOid")?.into(),
             base: string(pr, "baseRefOid")?.into(),
             destination,
-            dependencies: Vec::new(),
             state: serde_json::from_value(pr["state"].clone()).map_err(|_| incomplete())?,
-            position,
-            number: pr["number"].as_u64().ok_or_else(incomplete)?,
+            place,
+            number: PullRequestNumber::try_from(number).map_err(|_| incomplete())?,
             merge_commit: pr["potentialMergeCommit"]["oid"].as_str().map(str::to_owned),
         })
     }
-
-    pub(super) fn include(&mut self, entries: Vec<Value>) -> Result<Option<Vec<StackMember>>, ApiError> {
-        let mut open = BTreeMap::new();
-        let mut positions = BTreeSet::new();
-        let mut found_self = self.position.is_none();
-        for entry in entries {
-            let position = entry["position"].as_u64().ok_or_else(incomplete)?;
-            if !positions.insert(position) {
-                return Err(changed());
-            }
-            let pr = &entry["pullRequest"];
-            let number = pr["number"].as_u64().ok_or_else(incomplete)?;
-            let number = PullRequestNumber::try_from(number).map_err(|_| incomplete())?;
-            found_self |= self.position == Some(position) && self.number == number.get();
-            match pr["state"].as_str() {
-                Some("OPEN") => {
-                    open.insert(position, (number, member(pr, number)));
-                }
-                Some("MERGED" | "CLOSED") => {}
-                _ => return Err(incomplete()),
-            }
-        }
-        if !found_self {
-            return Err(incomplete());
-        }
-        let Some(at) = self.position else { return Ok(None) };
-        self.dependencies = open.range(..at).map(|(_, (number, _))| *number).collect();
-        // Missing display fields leave the dependency list usable, but a partial stack would mislead the sidebar.
-        Ok(open.into_values().map(|(_, member)| member).collect())
-    }
-}
-
-fn member(pr: &Value, number: PullRequestNumber) -> Option<StackMember> {
-    Some(StackMember {
-        state: Some(PrState::Open),
-        number,
-        title: pr["title"].as_str()?.to_owned(),
-        url: pr["url"].as_str()?.to_owned(),
-        head: pr["headRefOid"].as_str()?.into(),
-        base: pr["baseRefOid"].as_str()?.into(),
-        rollup: pr["statusCheckRollup"]["state"].as_str().map(crate::references::checks),
-    })
 }
 
 /// `visible_contexts` are the names GitHub shows of a branch protection it hides the rest of.

@@ -1,7 +1,7 @@
 //! Each repository asked of goes under a different alias, and each part in it under one that says which, so one query
 //! carries many asks and each part of the answer finds its way back.
 
-use protocol::model::{GithubRepositoryName, PullRequestNumber};
+use protocol::model::{GithubRepositoryName, GithubStackId, PullRequestNumber};
 use serde_json::Value;
 
 pub(super) const FIELDS: &str = "headRefName potentialMergeCommit { oid } \
@@ -9,14 +9,14 @@ pub(super) const FIELDS: &str = "headRefName potentialMergeCommit { oid } \
     timelineItems(itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT],last:1) { nodes { \
     ... on RemovedFromMergeQueueEvent { createdAt reason } } }";
 
-const MEMBER: &str = "title url headRefOid baseRefOid statusCheckRollup { state }";
+const PLACE: &str = "stackEntry { position } stack { id baseRefName }";
 
 /// `Confirm` reads a pull request again to confirm none moved while it was read, and for one with lower pull requests,
 /// how far its head is behind its base's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Part {
     Look(PullRequestNumber),
-    Stack(PullRequestNumber, String),
+    Stack { number: PullRequestNumber, id: GithubStackId, after: Option<String>, confirming: bool },
     Checks { number: PullRequestNumber, after: String },
     Branch { index: usize, branch: String, after: Option<String> },
     Confirm { number: PullRequestNumber, head: Option<String> },
@@ -26,7 +26,7 @@ impl Part {
     pub(super) fn about(&self) -> Option<PullRequestNumber> {
         match self {
             Part::Look(number)
-            | Part::Stack(number, _)
+            | Part::Stack { number, .. }
             | Part::Checks { number, .. }
             | Part::Confirm { number, .. } => Some(*number),
             Part::Branch { .. } => None,
@@ -36,7 +36,7 @@ impl Part {
     pub(super) fn alias(&self) -> String {
         match self {
             Part::Look(number) => format!("p{}", number.get()),
-            Part::Stack(number, _) => format!("s{}", number.get()),
+            Part::Stack { number, .. } => format!("s{}", number.get()),
             Part::Checks { number, .. } => format!("c{}", number.get()),
             Part::Branch { index, .. } => format!("b{index}"),
             Part::Confirm { number, .. } => format!("v{}", number.get()),
@@ -48,14 +48,16 @@ impl Part {
         match self {
             Part::Look(number) => {
                 let (rollup, summary) = (rollup(*number, None), crate::references::pull_request_summary());
-                format!(
-                    "{alias}: pullRequest(number:{}) {{ {FIELDS} {summary} {} {rollup} }}",
-                    number.get(),
-                    stack(None, MEMBER)
-                )
+                format!("{alias}: pullRequest(number:{}) {{ {FIELDS} {summary} {PLACE} {rollup} }}", number.get())
             }
-            Part::Stack(number, after) => {
-                format!("{alias}: pullRequest(number:{}) {{ headRefOid {} }}", number.get(), stack(Some(after), MEMBER))
+            Part::Stack { number, after, confirming, .. } => {
+                let details = if *confirming { "" } else { "title url statusCheckRollup { state }" };
+                format!(
+                    "{alias}: pullRequest(number:{}) {{ stack {{ id entries(first:100{}) {{ totalCount nodes {{ position \
+                    pullRequest {{ number state headRefOid baseRefOid {details} }} }} pageInfo {{ hasNextPage endCursor }} }} }} }}",
+                    number.get(),
+                    cursor(after.as_deref())
+                )
             }
             Part::Checks { number, after, .. } => {
                 format!(
@@ -73,11 +75,7 @@ impl Part {
                     )
                 });
                 let summary = crate::references::pull_request_summary();
-                format!(
-                    "{alias}: pullRequest(number:{}) {{ {FIELDS} {summary} {} {compare} }}",
-                    number.get(),
-                    stack(None, "")
-                )
+                format!("{alias}: pullRequest(number:{}) {{ {FIELDS} {summary} {PLACE} {compare} }}", number.get())
             }
         }
     }
@@ -117,14 +115,6 @@ pub(super) fn quote(value: &str) -> String {
 
 fn cursor(after: Option<&str>) -> String {
     after.map_or_else(String::new, |after| format!(",after:{}", quote(after)))
-}
-
-fn stack(after: Option<&str>, details: &str) -> String {
-    format!(
-        "stackEntry {{ position }} stack {{ baseRefName entries(first:100{}) {{ totalCount nodes {{ position \
-        pullRequest {{ number state {details} }} }} pageInfo {{ hasNextPage endCursor }} }} }}",
-        cursor(after)
-    )
 }
 
 fn rollup(number: PullRequestNumber, after: Option<&str>) -> String {

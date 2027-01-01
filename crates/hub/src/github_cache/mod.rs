@@ -6,6 +6,9 @@ mod kept;
 mod keys;
 mod pulls;
 mod rules;
+#[cfg(test)]
+mod stack_tests;
+mod stacks;
 mod summary;
 #[cfg(test)]
 mod tests;

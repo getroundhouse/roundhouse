@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use github::{Leaving, PullRequestsAsk};
 use parking_lot::Mutex;
 use protocol::client::ApiError;
-use protocol::model::{ProjectId, PullRequestLink, PullRequestNumber, PullRequestSelection, WorkspaceStatus};
+use protocol::model::{ProjectId, PullRequestLink, PullRequestNumber, WorkspaceStatus};
 
 use super::super::Hub;
 use crate::github_cache::Item;
@@ -98,8 +98,7 @@ impl Hub {
         let asks = (links.iter())
             .filter_map(|link| {
                 let number = PullRequestNumber::try_from(link.number.get()).ok()?;
-                let selection = PullRequestSelection::from(number);
-                Some(PullRequestsAsk { repository: link.repository.clone(), selection, known_rules: Vec::new() })
+                Some(PullRequestsAsk::selected(link.repository.clone(), number))
             })
             .collect();
         let read = self.read_pull_requests(&reads_as, &token, asks, Leaving::ForOthers).await;

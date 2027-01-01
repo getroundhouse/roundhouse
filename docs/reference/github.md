@@ -14,6 +14,10 @@ How GitHub and `gh`, its command line, behave, where more than one place in the 
 - **A pull request's place in the merge queue and its stack are in GraphQL only.** REST has neither.
 - **GraphQL has no conditional requests.** Only REST has them. `docs/decisions/github-batched-graphql.md` says what the hub does without them.
 
+## Stacked pull requests
+
+**GitHub can still report a stack after all its pull requests have merged.** Each member has the same `stack.id`. Its `stackEntry.position` matches its position in `stack.entries`, starting at 1 for the lowest pull request. Each entry's `pullRequest` supplies its state and both commit IDs, `baseRefOid` and `headRefOid`. A read of the stack can therefore identify the commits to compare without looking up the old branches.
+
 ## Leaving the merge queue
 
 **A successful merge also removes the pull request from the queue.** GitHub records a `RemovedFromMergeQueueEvent` with reason `merged`, which can appear before the merge itself. The [reason](https://docs.github.com/en/graphql/reference/pulls#removedfrommergequeueevent) is an optional string. Other values include `failed_checks`, `merge_conflict`, `manual` and `stack_invalidated`.

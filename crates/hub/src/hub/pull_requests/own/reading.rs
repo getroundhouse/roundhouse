@@ -2,11 +2,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use github::{Headed, HeadsAsk, HeadsUnread, PullRequestsAsk, RateLimit, Unread};
+use github::{Headed, HeadsAsk, HeadsUnread, PullRequestsAsk, Pulls, RateLimit, Unread};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{
-    Branch, BranchName, GithubRepositoryName, GithubToken, Local, OwnPullRequest, PullRequestNumber,
-    PullRequestsSnapshot, Workspace, WorkspaceId,
+    Branch, BranchName, GithubRepositoryName, GithubToken, Local, OwnPullRequest, PullRequestNumber, Workspace,
+    WorkspaceId,
 };
 use protocol::worker::GitStatus;
 
@@ -154,7 +154,7 @@ fn reading(
 impl Reading {
     fn answered(
         &mut self,
-        answers: &mut impl Iterator<Item = Result<PullRequestsSnapshot, Unread>>,
+        answers: &mut impl Iterator<Item = Result<Pulls, Unread>>,
         uncommitted: &HashMap<WorkspaceId, u32>,
     ) -> WorkspaceRead {
         let mut own = self.settled.take();
@@ -165,7 +165,7 @@ impl Reading {
                 own = Some(self.own_found(&answer, number, into, on, uncommitted).map_err(OwnUnread::from));
             }
             if let Some(repository) = scope.waited {
-                waits.push(WaitsRead { repository, read: answer });
+                waits.push(WaitsRead { repository, read: answer.map(|pulls| pulls.snapshot) });
             }
         }
         WorkspaceRead { own: own.unwrap_or_else(|| Err(couldnt_read().into())), waits }
@@ -173,7 +173,7 @@ impl Reading {
 
     fn own_found(
         &self,
-        answer: &Result<PullRequestsSnapshot, Unread>,
+        answer: &Result<Pulls, Unread>,
         number: PullRequestNumber,
         into: GithubRepositoryName,
         on: BranchName,
@@ -181,7 +181,7 @@ impl Reading {
     ) -> Result<Found, ApiError> {
         let snapshot = answer.as_ref().map_err(|unread| unread.error.clone())?;
         let pull_request =
-            snapshot.get(number).ok_or_else(|| ApiError::new(ErrorCode::Worker, "GitHub left it out"))?.clone();
+            snapshot.with_stack(number).ok_or_else(|| ApiError::new(ErrorCode::Worker, "GitHub left it out"))?;
         let url = &pull_request.said().about.url;
         let known = self.known_uncommitted.as_ref().filter(|(known, _)| known == url).map(|(_, files)| *files);
         let files = uncommitted.get(&self.workspace.id).copied().or(known);
