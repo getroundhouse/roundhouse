@@ -22,7 +22,7 @@
 - **Can a fresh snapshot bring the reader up to date?** If so, use `State` or `Live`. On reconnect, rRPC [replaces the whole value](../../crates/rrpc/README.md#recovery). For `Events`, choose a [processing policy](../../crates/rrpc/README.md#processing-events) according to whether the reader can tolerate gaps or repeats.
 - **Send small things whole.** For anything too large, send a summary and let the app fetch the detail it shows.
 
-**Before a connection is ready, wait for the [state the app needs from the start](../../crates/client-core/src/client/feed/required.rs).** That could be something it can't work without, or something that would visibly change the layout by arriving late. Let everything else load as it's needed, since a timeout in any required subscription fails the connection.
+**Weigh the cost of waiting at startup.** A timeout in any [required subscription](../../crates/client-core/src/client/feed/required.rs) fails the whole connection. Wait for state the app can't work without. For anything else, does the cost of late arrival, such as controls moving under the pointer, justify delaying every connection? Otherwise load it as needed.
 
 **In the hub, tie refresh work to the subscription.** When the hub needs to poll or watch something on a subscriber's behalf, have the subscription hold the [`Following`](../../crates/hub/src/hub/followers/list.rs) returned by `Hub::follow` until it closes. Listening for changes alone won't make the hub check GitHub.
 

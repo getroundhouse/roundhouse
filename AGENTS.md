@@ -6,7 +6,19 @@ An open source app for running coding agents in parallel, each in its own worksp
 
 ### Treat complexity as a design signal
 
-**When a solution introduces complexity, question the design and the requirement.** Is something missing from the model? Could a different representation, ownership boundary or abstraction make the problem disappear? Does the user need the guarantee we're trying to provide? If relaxing a requirement would yield a better tradeoff, prefer that option.
+**When a solution introduces complexity, question the design.** Is the complexity inherent in the problem or a consequence of how we've modeled it? Is something missing from the model? Could a different representation, ownership boundary or abstraction make the problem disappear?
+
+### Question the requirement
+
+**Does the user need what we're trying to provide?** What would they lose without it? Does the benefit justify the complexity of implementing, testing and maintaining it? If relaxing a requirement would yield a better tradeoff, prefer that option.
+
+### Establish guarantees once and trust them
+
+**As the implementer of an abstraction, make it worthy of trust.** Give each guarantee a clear owner. Prefer designs that make guarantees hold by construction. Make it easy for callers to understand what they can rely on.
+
+**As the consumer of an abstraction, extend it that trust.** When a guarantee is missing, consider strengthening the abstraction responsible for it. Repeated defensive checks, workarounds and tests across callers are a sign that something may be missing from the design.
+
+Before adding a check, fallback or test, ask **if every dependency fulfilled its guarantees, could this still go wrong?**
 
 ### Prefer the simplest safe recovery
 
@@ -17,48 +29,48 @@ Sometimes it’s enough to tell the user what went wrong. If it’s safe to try 
 ## Rules
 
 - **Commit only when the user asks,** and add a PR to the merge queue only when the owner asks.
-- **Report only what you've verified,** and say what's unverified. "Running" only means an agent hasn't exited, so check processes and file timestamps before describing what it's doing.
-- **Ask only about the owner's decisions** in `docs/standards/who-decides.md`, including dropping a requirement. Ask before acting. Use the question tool with one decision per question and two to four options with costs, recommendation first.
-- **Put everything else the owner needs to see in the final message.** They may be in another workspace.
-- **Owner docs and files enforcing standards need the owner's approval.** Propose changes when you see a better way.
-- **Record findings and decisions in a doc or issue** as part of the work, per `docs/standards/documentation.md`. Keep them out of agent memory.
-- **Update `docs/guide/` when a change alters a user-facing concept or workflow,** and `README.md` or the site where they say it, in the same PR. Search the guide for stale pages and build it if you change one.
-- **Check git history before changing behaviour that looks odd or deliberate.** `docs/decisions/` records consequential choices.
-- **Restructure what's in the way.** Don't copy a workaround you find. See `docs/standards/workarounds.md`.
-- **Keep client data, credentials and private matters out of the repo.** Fixtures are synthetic, and docs use aggregate numbers only. `docs/standards/documentation.md` says what's private.
-- **Conductor is an inspiration, not a spec.** Describe this product on its own terms. Don't copy Conductor's code, icons or other assets, use its name, or call this a clone or a replacement.
+- **Report only what you've verified,** and say what's unverified. "Running" only means an agent hasn't exited. Check processes and file timestamps before describing its work.
+- **Ask only about [owner decisions](docs/standards/who-decides.md)**, including dropping a requirement. Ask before acting. Use the question tool with one decision per question and two to four options with costs, recommendation first.
+- **Include everything else the owner needs in the final message.** They may be in another workspace.
+- **Owner docs and files enforcing standards need owner approval.** Propose improvements.
+- **Record findings and decisions in [docs or issues](docs/standards/documentation.md).** Keep them out of agent memory.
+- **When user-facing concepts or workflows change**, update `docs/guide/` and any affected `README.md` or site text in the same PR. Search for stale pages. Build the guide after editing it.
+- **Check git history before changing surprising or deliberate behavior.** See [decisions](docs/decisions/).
+- **Restructure what's in the way.** Never copy a [workaround](docs/standards/workarounds.md).
+- **Keep client data, credentials and [private matters](docs/standards/documentation.md#kept-private) out of the repo.** Use synthetic fixtures. Docs use aggregate numbers only.
+- **Conductor is inspiration only.** Describe this product on its own terms. Don't copy Conductor's code, icons or other assets, use its name, or call this a clone or a replacement.
 
 ## Running things
 
-**Run `cargo test --locked -p policy` locally, even for docs.** Also run the narrowest tests that cover the change, such as `cargo test --locked -p tool-sign-in chatgpt`. On a Mac, run the galleries the change could affect. Reuse passing results until inputs change, even before pushing. Leave broad checks to CI.
+**Run `cargo test --locked -p policy` locally, even for docs.** Run the narrowest relevant tests. Reuse passing results until inputs change, even before pushing. Leave broad checks to CI.
 
-On a Mac, when only board files change, run `cargo run --locked -p boards -- gallery AREA/NAME ...` for the changed boards. For a deleted or renamed board, run `cargo test --locked -p boards gallery`. Shared drawing code needs all three galleries.
+**On a Mac, run affected galleries.** Shared drawing code needs all three. For board-only changes, run `cargo run --locked -p boards -- gallery AREA/NAME ...` for changed boards and `cargo test --locked -p boards gallery` for deletions or renames.
 
-Building needs Zig 0.17 on the PATH. See `docs/reference/commands.md` for commands and prerequisites.
+- [Building](docs/reference/commands.md) needs Zig 0.17 on the PATH.
+- **Explain each app launch with `--note`** to distinguish copies. If stderr says "Quit by whoever had it open", don't investigate or reopen unless asked.
+- `cargo run` and `cargo test` use an isolated hub in `.context/dev`. Leave `dev`, `gallery`, `clips` and `site` in `.context/` to their tools.
 
-- **Say why with `--note` whenever you open the app** so people can tell copies apart. If stderr says "Quit by whoever had it open", don't investigate or reopen unless asked.
-- **`cargo run` and `cargo test` use a separate hub** in `.context/dev`, isolated from the installed app.
-- **Leave `dev`, `gallery`, `clips` and `site` in `.context/` to the tools that write them.**
+## Before you start
 
-## Read before you…
+Follow every row that applies.
 
-| Before you… | Read |
+| Task | Guides |
 |---|---|
-| start a new feature | `docs/standards/product-development.md` |
-| write a doc, an issue, a PR or a comment | `docs/standards/writing.md`, `docs/standards/documentation.md` and `docs/standards/comments.md` |
-| decide where a change goes | `docs/principles/state.md`, and the rest of `docs/principles/` for the part you're changing |
-| change what a chat's rows say | `docs/principles/transcript.md` |
-| write Rust | `docs/standards/rust.md` and `docs/standards/platforms.md` |
-| add or migrate a client operation | `docs/principles/protocol.md`, `docs/principles/layers.md` and `docs/standards/concurrency.md` |
-| write async code, start background work or change shutdown | `docs/standards/concurrency.md` |
-| write a test | `docs/standards/testing.md` and `docs/standards/test-levels.md` |
-| design or write UI | `docs/standards/design.md`, `docs/standards/gpui.md` and `docs/standards/components.md` |
-| change the kit | `third_party/README.md` |
-| add a dependency | `docs/standards/dependencies.md` |
-| run a timing test | `docs/reference/performance.md` |
-| split a change | `docs/standards/stacks.md` |
-| leave something undone, or file, change or comment on an issue | `docs/standards/issues.md` |
-| open a PR | `docs/standards/pull-requests.md` |
-| push, queue or merge | `docs/standards/merging.md` |
-| review a change | `docs/standards/reviews.md` |
-| use one of the project's words | `docs/reference/terms.md` |
+| New feature | [Product development](docs/standards/product-development.md) |
+| Docs, issues, PRs or comments | [Writing](docs/standards/writing.md), [documentation](docs/standards/documentation.md), [comments](docs/standards/comments.md) |
+| Deciding where a change belongs | [State](docs/principles/state.md) and relevant [principles](docs/principles/) |
+| Chat rows | [Transcript](docs/principles/transcript.md) |
+| Rust | [Rust](docs/standards/rust.md), [platforms](docs/standards/platforms.md) |
+| Client operations | [Protocol](docs/principles/protocol.md), [layers](docs/principles/layers.md), [concurrency](docs/standards/concurrency.md) |
+| Async, background work or shutdown | [Concurrency](docs/standards/concurrency.md) |
+| Tests | [Testing](docs/standards/testing.md), [test levels](docs/standards/test-levels.md) |
+| UI | [Design](docs/standards/design.md), [GPUI](docs/standards/gpui.md), [components](docs/standards/components.md) |
+| gpui-kit changes | [Third-party code](third_party/README.md) |
+| New dependency | [Dependencies](docs/standards/dependencies.md) |
+| Timing tests | [Performance](docs/reference/performance.md) |
+| Splitting changes | [Stacks](docs/standards/stacks.md) |
+| Unfinished work or issues | [Issues](docs/standards/issues.md) |
+| Opening PRs | [Pull requests](docs/standards/pull-requests.md) |
+| Pushing, queuing or merging | [Merging](docs/standards/merging.md) |
+| Reviews | [Reviews](docs/standards/reviews.md) |
+| Project terminology | [Terms](docs/reference/terms.md) |

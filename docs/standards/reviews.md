@@ -21,9 +21,9 @@ Each reviewer is a fresh agent and can cover several lanes. If there are several
 
 **Read the description for intent.** Skip a claim-by-claim audit. If code and description disagree, flag broken promises against the code and inaccurate descriptions as minor.
 
-**Leave the checkout untouched.** Don't create another. The builder verifies what it can, such as whether a test catches a deliberate break. Judge tests from the code and the builder's account of those checks. If in doubt, ask the builder in a finding to break the code and check.
+**Leave the checkout untouched.** Don't create another. Judge tests from the code and the builder's account of the checks.
 
-**Trace the applicable rules.** In each assigned lane, use [the index](../README.md) to find and read the principles and standards governing the change. Follow their guarantees through it. The lane lists are starting points. Give anything outside your lanes one line.
+**Apply the [golden rules](../../AGENTS.md#golden-rules) to the change and your proposed fixes.** In each assigned lane, use [the index](../README.md) to find and read the relevant principles and standards. Trace each guarantee from its owner to its callers. Do callers assume more than the owner promises? Do they recheck or retest what the owner already guarantees? The lane lists are starting points. Give anything outside your lanes one line.
 
 For example, if a rename times out, [the caller doesn't know the outcome](../principles/protocol.md#mutations) and [the handler can keep running](concurrency.md#choose-an-owner). Could an automatic retry overwrite a newer name?
 
@@ -61,7 +61,7 @@ Send findings to the builder. [File nothing](documentation.md#github). Say when 
 3. Explain what extra states, coordination, special cases or recovery paths buy. Recommend the simplest safe option and explain the cost to the user. Ask before changing direction or dropping a requirement too. Continue any work that doesn't depend on the answer.
 4. Fix each must fix or explain why it's wrong or why the downside is worth accepting. Give each answer a paragraph in [PR part 3](pull-requests.md#description) or, without a PR, in the report.
 5. Fix every bug the change caused. Address minor findings when the fix takes a few lines and is plainly right. For other bugs, follow [When to file](issues.md#when-to-file). Drop remaining minor findings.
-6. Check fixes like any other work, for example by breaking one to see its test fail.
+6. Check fixes like any other work.
 
 Use fresh reviewers to check fixes or repeat the review only when the owner asks. Waiting for successive reviewers to find nothing can go on indefinitely.
 
@@ -108,13 +108,12 @@ Don't hunt for other edge cases. Report any you notice that meet the bar in [Fin
 
 ### Tests
 
-Would the tests catch a regression?
+**What does each test establish, and is it worth protecting here?** Before asking for another [test](testing.md), explain what can still go wrong given the design's guarantees, what the user would lose and why existing checks fall short.
 
-- Could an assertion pass either way? Check waits that pass immediately, coincidentally equal values such as places and `seq`s, and preservation checks where nothing could remove the item.
+- Could an assertion pass either way? Check waits satisfied by a previous result, coincidentally equal values such as places and `seq`s, and preservation checks where nothing could remove the item.
 - Does a fake hide real behavior? Compare the fake agent with [Claude CLI behavior](../reference/claude-cli.md) and [captured output](../../crates/agents/tests/).
-- Is each guarantee tested at the [right level](test-levels.md)? Allow [one wiring example](testing.md#writing-tests) per caller or higher level. Flag callers retesting shared behavior and new tests differing from existing ones only in an input or assertion. Name the existing test that should take the case.
+- Could a [narrower test](test-levels.md) prove the same thing? What risk does this caller or combination of parts introduce? Flag repeated coverage of shared behavior. If only an input or assertion differs, name the test that should take the case.
 - Did someone make a test pass by hiding a failure? Check [sleeps, retries and longer timeouts](workarounds.md) for justification and [flaky tests](merging.md#a-flaky-test) for weakened assertions.
-- Is the intended case covered? Are failures the structure should contain covered, such as one unresponsive part while others continue?
 
 ### Architecture
 
@@ -158,4 +157,4 @@ Compare the whole stack with its design. Leave single-PR findings to that PR's r
 - Does code needed only [between PRs](stacks.md) exceed what's allowed or survive at the top?
 - At the top, does each [message](../principles/protocol.md#peers-on-different-builds) have one serialized form? Are obsolete readers gone?
 - Do [supported versions](../principles/versions.md) work together? Does migration produce the same result as the live path for identical input?
-- Does a test follow data across layers? Are docs true at the top?
+- What risks arise only when the layers work together? Do they warrant a test across layers? Are docs true at the top?

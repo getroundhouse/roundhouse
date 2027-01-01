@@ -22,9 +22,11 @@
 
 ## Make state transitions explicit
 
-**Model facts that can change independently as small state machines.** A [chat can be closed](../../crates/hub/src/hub/chats/chat_calls.rs) while its agent is still running. Combine their current states to decide what can happen next and what to show.
+**Which facts can change independently?** A [chat can be closed](../../crates/hub/src/hub/chats/chat_calls.rs) while its agent is still running. Model those transitions separately. Combine their current states to decide what can happen next and what to show.
 
-For each operation, answer five questions.
+**Derive a value when its owner has the inputs and the rule is simple.** Keep state that records a choice or history, such as the revision an edit began on. If removing a field would couple independent parts or force callers to reconstruct the past, keep it.
+
+Use these questions to reason about an operation's transitions.
 
 1. What states are possible, and how can we tell which one applies when an outcome is unknown?
 2. Who owns that state?

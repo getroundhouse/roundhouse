@@ -22,7 +22,7 @@ Keep this order and the last four labels exactly as shown so the owner can scan 
 6. **Checked:** Give each check and result a line or two. Separate local checks from work left to CI. Say why if no local checks applied.
    - For a changed concept or workflow, name the guide pages you updated or say why none needed changes.
    - Say what each changed test covers. For a new test, say why the case didn't fit an existing test.
-   - Say what you broke on purpose and which test failed.
+   - If you deliberately broke the behavior to check a test, say what you changed and what the test showed.
    - For manual checks, give the machine, OS, action and result.
    - For a requested review, name the lanes and the findings that changed the PR. Say whether fixes were checked, which must fixes you answered without a change and which bugs you passed on, filed or dropped. Describe fixes in part 3. Report a whole stack's review in its top PR.
 7. **Not checked:** Say what remains unverified and why.

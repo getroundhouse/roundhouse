@@ -34,7 +34,7 @@ A README beside code says how to build, run or change that code, and agents keep
 | `docs/standards/components.md` | How code makes and uses the components screens are built from, and how a component's API is laid out |
 | `docs/standards/area-components.md` | How a piece of one area of the app is made a component |
 | `docs/standards/test-levels.md` | Where each kind of test goes, and the hub it runs on |
-| `docs/standards/testing.md` | What a test runs in, and how a test is written |
+| `docs/standards/testing.md` | What deserves a test, how to write it and what to wait for |
 | `docs/standards/workarounds.md` | The kinds of workaround, and what one needs before it's kept |
 | `docs/standards/pull-requests.md` | How a pull request and its commit are written |
 | `docs/standards/stacks.md` | Where to split a change into stacked pull requests, and in what order |
