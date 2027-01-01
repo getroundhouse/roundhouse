@@ -28,6 +28,12 @@ impl TranscriptLog {
         self.waiting.as_ref()?.retry.filter(|_| self.pending.is_empty())
     }
 
+    /// The end of the turn that `request` failed, if it's loaded.
+    pub fn failed_reply(&self, request: Seq) -> Option<Seq> {
+        let ended = |item: &&Arc<Item>| matches!(item.body, Body::TurnEnded { .. }) && item.order.id.seq > request;
+        self.items().iter().find(ended).map(|item| item.order.id.seq)
+    }
+
     pub(super) fn waits_for(&mut self, waiting: Waiting) {
         self.waiting = Some(Arc::new(waiting));
         self.changes.waiting = true;
@@ -38,8 +44,8 @@ impl TranscriptLog {
 mod tests {
     use protocol::client::reader::{Approval, Document, ItemId};
     use protocol::client::window::{Change, Delta, Window};
-    use protocol::event::{EventBody, NoticeLevel};
-    use protocol::fixtures::{approval_request, event, to_run};
+    use protocol::event::{EventBody, NoticeLevel, TurnOutcome};
+    use protocol::fixtures::{approval_request, event, request_failed, to_run, turn_ended};
     use protocol::model::{Place, QueuedPrompt};
     use protocol::prompt::{Prompt, PromptFrom};
 
@@ -102,6 +108,21 @@ mod tests {
         assert_eq!(open(&log), [12]);
         assert!(log.take_changes().waiting);
         assert_eq!(log.failed_request(), None);
+    }
+
+    #[test]
+    fn a_failed_request_is_named_by_the_end_of_the_turn_it_failed() {
+        let item = |seq, body| recorded(&event(Seq::new(seq), body), 0).unwrap();
+        let earlier = item(5, turn_ended(TurnOutcome::Success));
+        let failed = item(9, request_failed("refused", None));
+        let mut log = TranscriptLog::default();
+
+        deliver(&mut log, rows(vec![earlier.clone(), failed.clone()]), None);
+        assert_eq!(log.failed_reply(Seq::new(9)), None, "its end isn't loaded");
+
+        let ended = item(10, turn_ended(TurnOutcome::Error));
+        deliver(&mut log, rows(vec![earlier, failed, ended]), None);
+        assert_eq!(log.failed_reply(Seq::new(9)), Some(Seq::new(10)));
     }
 
     #[test]

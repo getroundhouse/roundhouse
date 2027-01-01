@@ -128,7 +128,8 @@ impl Transcript {
                 return;
             }
             m.retrying_fresh = Some(card);
-            m.at_work.reply_seq
+            // The chat's record can arrive after the log offers Retry.
+            self.log.failed_reply(card).unwrap_or(m.at_work.reply_seq)
         };
         self.follow_retry(cx);
         self.list.go_to_latest();
