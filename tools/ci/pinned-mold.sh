@@ -1,41 +1,74 @@
 #!/usr/bin/env bash
-# Install the linker Clang finds for -fuse-ld=mold, under the name it looks for on each system. Ubuntu 22.04 ships an
-# older version.
+# Clang looks for ld.mold or ld64.mold. On Windows rustc calls mold-link.exe directly.
 set -euo pipefail
 
 arch=$(uname -m)
-platform=linux
-linker=ld.mold
-case "$(uname -s)-$arch" in
-  Darwin-arm64)
-    # renovate: depName=rui314/mold datasource=github-release-attachments
-    tag=v3.1.0
-    sha256=32602187f7f472116b528c996ff0f2b6ec86c0f63f2fc0aeb166e5006ac4ba30
-    platform=macos
-    linker=ld64.mold
+extension=tar.gz
+case "$(uname -s)" in
+  Darwin) platform=macos; linker=ld64.mold ;;
+  Linux) platform=linux; linker=ld.mold ;;
+  *_NT-*)
+    platform=windows
+    linker=mold-link.exe
+    extension=zip
+    # Git Bash reports x86_64 on the Windows ARM64 runner.
+    if [[ "${RUNNER_ARCH:-$PROCESSOR_ARCHITECTURE}" == ARM64 ]]; then arch=arm64; fi
     ;;
-  Linux-aarch64)
+  *) echo "error: no mold pin for $(uname -s)" >&2; exit 1 ;;
+esac
+
+case "$platform-$arch" in
+  macos-arm64)
     # renovate: depName=rui314/mold datasource=github-release-attachments
-    tag=v3.1.0
-    sha256=0d909d590c4e4bdba49722cf7a6c5afabc1475823d27e5af677eb58bb8f4118e
+    tag=v3.2.0
+    sha256=de7f518a185be98fc7396b4f848155553225f0ab26a4a9f275e72be92747a842
     ;;
-  Linux-x86_64)
+  linux-aarch64)
     # renovate: depName=rui314/mold datasource=github-release-attachments
-    tag=v3.1.0
-    sha256=9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d
+    tag=v3.2.0
+    sha256=70a69c4df91862fc9eb56d0c154f1cc067cf4762510e1444092d7cdaa6ddcd1a
     ;;
-  *) echo "error: no mold pin for $(uname -s)-$arch" >&2; exit 1 ;;
+  linux-x86_64)
+    # renovate: depName=rui314/mold datasource=github-release-attachments
+    tag=v3.2.0
+    sha256=3174680d11e98014a3e40f4c9e7746bdb895154762d711d017cf55fd2e5ca02d
+    ;;
+  windows-arm64)
+    # renovate: depName=rui314/mold datasource=github-release-attachments
+    tag=v3.2.0
+    sha256=bbdfbe2d84c7e0a06f8b6b139eb467efc09d38e9557a13a11811ecf5708ef8a4
+    ;;
+  windows-x86_64)
+    # renovate: depName=rui314/mold datasource=github-release-attachments
+    tag=v3.2.0
+    sha256=855b1a7ae4ffc74899c23089893ba01de9cb69d74da618677aacd834461e55f1
+    ;;
+  *) echo "error: no mold pin for $platform-$arch" >&2; exit 1 ;;
 esac
 
 bin="${1:-$HOME/.local/bin}"
-if [[ -n "${GITHUB_PATH:-}" ]]; then echo "$bin" >> "$GITHUB_PATH"; fi
+if [[ -n "${GITHUB_PATH:-}" ]]; then
+  if [[ "$platform" == windows ]]; then
+    cygpath -w "$bin" >> "$GITHUB_PATH"
+  else
+    echo "$bin" >> "$GITHUB_PATH"
+  fi
+fi
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then echo "sha256=$sha256" >> "$GITHUB_OUTPUT"; fi
 if [[ "$("$bin/$linker" --version 2>/dev/null)" == mold*" ${tag#v} "* ]]; then exit 0; fi
 
 mkdir -p "$bin"
 work=$(mktemp -d "$bin/.mold.XXXXXXXX")
 trap 'rm -r "$work"' EXIT
 name="mold-${tag#v}-$arch-$platform"
-curl -fsSL --retry 3 "https://github.com/rui314/mold/releases/download/$tag/$name.tar.gz" -o "$work/mold.tar.gz"
-echo "$sha256  $work/mold.tar.gz" | sha256sum -c -
-tar -xzf "$work/mold.tar.gz" -C "$work" "$name/bin/mold"
-mv -f "$work/$name/bin/mold" "$bin/$linker"
+archive="$work/$name.$extension"
+curl -fsSL --retry 3 "https://github.com/rui314/mold/releases/download/$tag/$name.$extension" -o "$archive"
+echo "$sha256  $archive" | sha256sum -c -
+if [[ "$platform" == windows ]]; then
+  # Windows ships bsdtar, which reads ZIPs. Git Bash's GNU tar doesn't.
+  "$(cygpath -S)/tar.exe" -xf "$archive" -C "$work" "bin/$linker"
+  mv -f "$work/bin/$linker" "$bin/$linker"
+else
+  tar -xzf "$archive" -C "$work" "$name/bin/mold"
+  mv -f "$work/$name/bin/mold" "$bin/$linker"
+fi

@@ -152,7 +152,9 @@ fn cargo(action: &str, programs: &[&Program]) -> Command {
 
 fn compile(stamp: &Stamp, programs: &[&Program], dest: &Path, library: bool) -> anyhow::Result<()> {
     let mut cargo = cargo("build", programs);
+    // rustc passes no optimization level to the Mac linker, so ask it to fold identical functions in releases.
     cargo
+        .args(["--config", "target.aarch64-apple-darwin.rustflags=['-C','link-arg=-Wl,-deduplicate']"])
         .arg("--message-format=json-render-diagnostics")
         .env("ROUNDHOUSE_BUILD", &stamp.build)
         .env("ROUNDHOUSE_BUILD_NUMBER", &stamp.number);

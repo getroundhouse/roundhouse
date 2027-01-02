@@ -64,8 +64,6 @@ jobs:
         uses: ./.github/actions/homelab-rust
         with:
           extra-caches: zig
-      - name: Install mold
-        run: tools/ci/pinned-mold.sh
       - name: Set up Zig
         run: .github/mac-tools/zig.sh
       - name: Set up nextest
