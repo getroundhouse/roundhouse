@@ -11,8 +11,8 @@ case "$(uname -s)" in
     platform=windows
     linker=mold-link.exe
     extension=zip
-    # Git Bash itself can run under x64 emulation on ARM64.
-    if [[ "${PROCESSOR_ARCHITEW6432:-$PROCESSOR_ARCHITECTURE}" == ARM64 ]]; then arch=arm64; fi
+    # Git Bash reports x86_64 on the Windows ARM64 runner.
+    if [[ "${RUNNER_ARCH:-$PROCESSOR_ARCHITECTURE}" == ARM64 ]]; then arch=arm64; fi
     ;;
   *) echo "error: no mold pin for $(uname -s)" >&2; exit 1 ;;
 esac
@@ -60,9 +60,10 @@ archive="$work/$name.$extension"
 curl -fsSL --retry 3 "https://github.com/rui314/mold/releases/download/$tag/$name.$extension" -o "$archive"
 echo "$sha256  $archive" | sha256sum -c -
 if [[ "$platform" == windows ]]; then
-  unzip -p "$archive" "bin/$linker" > "$work/$linker"
+  # Windows ships bsdtar, which reads ZIPs. Git Bash's GNU tar doesn't.
+  "$(cygpath -S)/tar.exe" -xf "$archive" -C "$work" "bin/$linker"
+  mv -f "$work/bin/$linker" "$bin/$linker"
 else
-  tar -xzf "$archive" -O "$name/bin/mold" > "$work/$linker"
-  chmod +x "$work/$linker"
+  tar -xzf "$archive" -C "$work" "$name/bin/mold"
+  mv -f "$work/$name/bin/mold" "$bin/$linker"
 fi
-mv -f "$work/$linker" "$bin/$linker"
