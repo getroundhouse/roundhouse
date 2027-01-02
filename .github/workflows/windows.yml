@@ -15,6 +15,7 @@ on:
       - .github/workflows/ci-windows.yml
       - .github/actions/homelab-rust/**
       - .github/actions/nextest/**
+      - tools/ci/pinned-mold.sh
       - tools/ci/setup-rust.ps1
       - tools/ci/windows-smoke.sh
       # On a PR, only this compiles libvpx with MSVC.

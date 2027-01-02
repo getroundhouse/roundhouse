@@ -55,11 +55,12 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: release-windows-${{ inputs.arch }}-${{ inputs.runner }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: release-windows-${{ inputs.arch }}-${{ inputs.runner }}-
+          key: release-windows-${{ inputs.arch }}-${{ inputs.runner }}-${{ hashFiles('tools/ci/pinned-mold.sh') }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: release-windows-${{ inputs.arch }}-${{ inputs.runner }}-${{ hashFiles('tools/ci/pinned-mold.sh') }}-
       - if: *github-hosted
         uses: ./.github/actions/release-cache
 
+      - run: tools/ci/pinned-mold.sh
       - run: rustup target add "$CARGO_BUILD_TARGET"
       - id: build
         uses: ./.github/actions/release-app-build

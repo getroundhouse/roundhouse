@@ -144,6 +144,9 @@ fn describe_providers(plan: &Plan<'_>, dest: &Path) -> anyhow::Result<()> {
 fn cargo(action: &str, programs: &[&Program]) -> Command {
     let mut cargo = Command::new("cargo");
     cargo.args([action, "--locked", "--release"]).env("CARGO_RESOLVER_FEATURE_UNIFICATION", "selected");
+    // rustc optimizes release code without passing an optimization level to the Mac linker. Fold identical
+    // functions in the binaries we ship and skip that work on development builds.
+    cargo.env("CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS", "-C link-arg=-Wl,-deduplicate");
     for program in programs {
         cargo.args(["-p", program.package, "--bin", program.binary]);
     }

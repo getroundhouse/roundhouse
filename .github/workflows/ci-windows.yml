@@ -51,6 +51,7 @@ jobs:
         uses: ./.github/actions/homelab-rust
         with:
           extra-caches: zig
+      - run: tools/ci/pinned-mold.sh
       - name: Set up nextest
         uses: ./.github/actions/nextest
       # Some test targets only build on Unix, so Clippy checks the regular targets.
