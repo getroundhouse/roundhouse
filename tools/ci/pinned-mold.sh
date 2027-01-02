@@ -48,8 +48,13 @@ esac
 
 bin="${1:-$HOME/.local/bin}"
 if [[ -n "${GITHUB_PATH:-}" ]]; then
-  if [[ "$platform" == windows ]]; then cygpath -w "$bin"; else echo "$bin"; fi >> "$GITHUB_PATH"
+  if [[ "$platform" == windows ]]; then
+    cygpath -w "$bin" >> "$GITHUB_PATH"
+  else
+    echo "$bin" >> "$GITHUB_PATH"
+  fi
 fi
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then echo "sha256=$sha256" >> "$GITHUB_OUTPUT"; fi
 if [[ "$("$bin/$linker" --version 2>/dev/null)" == mold*" ${tag#v} "* ]]; then exit 0; fi
 
 mkdir -p "$bin"

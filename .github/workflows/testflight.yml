@@ -52,8 +52,6 @@ jobs:
           # The action prunes each target directory separately. Keep the iOS build in its own
           # directory so a run that builds only the helper leaves the app's dependencies intact.
           extra-caches: cargo-target
-      # Links the helper and the build scripts, which run on the Mac.
-      - run: tools/ci/pinned-mold.sh
       - run: rustup target add aarch64-apple-ios
       - name: Find the last successful TestFlight run on main
         env:

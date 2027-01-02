@@ -1,5 +1,5 @@
 name: Set up Rust on a self-hosted runner
-description: Prepare the checkout's Rust toolchain and compiler caches on self-hosted runners
+description: Prepare the checkout's Rust toolchain, mold and compiler caches on self-hosted runners
 inputs:
   extra-caches:
     description: Sticky cache entries in addition to rustup, one per line
@@ -18,6 +18,9 @@ runs:
     - if: runner.os == 'Windows'
       shell: pwsh
       run: ./tools/ci/setup-rust.ps1
+    - name: Install mold
+      shell: bash
+      run: tools/ci/pinned-mold.sh
     - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       with:
         version: v0.23.0

@@ -46,6 +46,9 @@ jobs:
           persist-credentials: false
       - if: *github-hosted
         uses: ./.github/actions/zig
+      - id: mold
+        if: *github-hosted
+        run: tools/ci/pinned-mold.sh
       - id: cache
         if: *github-hosted
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -55,12 +58,11 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: release-windows-${{ inputs.arch }}-${{ inputs.runner }}-${{ hashFiles('tools/ci/pinned-mold.sh') }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: release-windows-${{ inputs.arch }}-${{ inputs.runner }}-${{ hashFiles('tools/ci/pinned-mold.sh') }}-
+          key: release-windows-${{ inputs.arch }}-${{ inputs.runner }}-${{ steps.mold.outputs.sha256 }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: release-windows-${{ inputs.arch }}-${{ inputs.runner }}-${{ steps.mold.outputs.sha256 }}-
       - if: *github-hosted
         uses: ./.github/actions/release-cache
 
-      - run: tools/ci/pinned-mold.sh
       - run: rustup target add "$CARGO_BUILD_TARGET"
       - id: build
         uses: ./.github/actions/release-app-build

@@ -262,8 +262,6 @@ jobs:
       - *checkout
       - name: Set up Rust and compiler caches
         uses: ./.github/actions/homelab-rust
-      - name: Install mold
-        run: tools/ci/pinned-mold.sh
       - name: Fetch guide screenshots
         run: tools/guide/pull-screens.sh
       - name: Build the guide
