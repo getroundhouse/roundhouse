@@ -9,20 +9,20 @@ linker=ld.mold
 case "$(uname -s)-$arch" in
   Darwin-arm64)
     # renovate: depName=rui314/mold datasource=github-release-attachments
-    tag=v3.1.0
-    sha256=32602187f7f472116b528c996ff0f2b6ec86c0f63f2fc0aeb166e5006ac4ba30
+    tag=v3.2.0
+    sha256=de7f518a185be98fc7396b4f848155553225f0ab26a4a9f275e72be92747a842
     platform=macos
     linker=ld64.mold
     ;;
   Linux-aarch64)
     # renovate: depName=rui314/mold datasource=github-release-attachments
-    tag=v3.1.0
-    sha256=0d909d590c4e4bdba49722cf7a6c5afabc1475823d27e5af677eb58bb8f4118e
+    tag=v3.2.0
+    sha256=70a69c4df91862fc9eb56d0c154f1cc067cf4762510e1444092d7cdaa6ddcd1a
     ;;
   Linux-x86_64)
     # renovate: depName=rui314/mold datasource=github-release-attachments
-    tag=v3.1.0
-    sha256=9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d
+    tag=v3.2.0
+    sha256=3174680d11e98014a3e40f4c9e7746bdb895154762d711d017cf55fd2e5ca02d
     ;;
   *) echo "error: no mold pin for $(uname -s)-$arch" >&2; exit 1 ;;
 esac
